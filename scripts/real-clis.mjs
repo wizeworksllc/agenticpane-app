@@ -1,6 +1,6 @@
 /**
- * Checks the daemon with the real Claude Code and the real Codex, on the logins of the person who runs it.
- * It costs two very small tasks. Usage: node scripts/real-clis.mjs <a git folder that both CLIs trust>
+ * Checks the daemon with the real Claude Code, Codex and Copilot, on the logins of the person who runs it.
+ * It costs two very small tasks for each. Usage: node scripts/real-clis.mjs <a git folder that they trust> [claude codex copilot]
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,12 +10,14 @@ import { findProgram } from '../packages/adapters/src/index.ts';
 import { runtimeHere } from '../packages/daemon/src/index.ts';
 import { Client, connectOrStart, pipePath, readOrMakeSecret } from '../packages/wire/src/index.ts';
 
-const project = process.argv[2];
+const [, , project, ...only] = process.argv;
+const which = only.length ? only : ['claude', 'codex', 'copilot'];
 if (!project) throw new Error('Give a project folder.');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-real-'));
 const data = path.join(root, 'data');
-const env = { ...process.env };
+// Its own settings folder, so that this test does not add to the folders that the user trusts.
+const env = { ...process.env, COPILOT_HOME: path.join(root, 'copilot') };
 
 // The cheapest models are enough here.
 const cheap = {
@@ -25,6 +27,7 @@ const cheap = {
 const bin = path.join(root, 'bin');
 fs.mkdirSync(bin);
 for (const [name, extra] of Object.entries(cheap)) {
+  if (!which.includes(name)) continue;
   const p = findProgram(name);
   if (!p) throw new Error(`${name} is not installed`);
   const js = path.join(bin, `${name}.js`);
@@ -93,11 +96,18 @@ async function check(cli) {
     const how = cli === 'codex' ? ' with escalated permissions (sandbox_permissions=require_escalated)' : '';
     const ask = (n) => `Run this command${how}: node ap-${cli}.cjs ${n} -- then say only OK. Do not ask me in text first.`;
     ({ id } = await c.call('agent.start', { workspaceId: w.id, cli, task: ask(1) }));
-    let a = await until(id, (x) => x.status === 'needs' && x.question.answerable, 'a question');
+    const copilot = cli === 'copilot';
+    if (copilot) {
+      await until(id, (x) => x.question?.title.includes('trust'), 'the question about trust');
+      await c.call('term.write', { id, data: '\r' });
+    }
+    const real = (x) => x.status === 'needs' && (copilot ? x.question.title === 'Run this command?' : x.question.answerable);
+    let a = await until(id, real, 'a question');
     await sleep(2500); // the title settles: the question must still be there
     a = await agent(id);
     if (a.status !== 'needs') throw new Error(`${cli}: the question went away by itself`);
-    await c.call('agent.answer', { id, questionId: a.question.id, yes: true });
+    if (copilot) await c.call('term.write', { id, data: '\r' });
+    else await c.call('agent.answer', { id, questionId: a.question.id, yes: true });
     await until(id, (x) => x.status === 'done', 'the end of the task');
     if (!fs.existsSync(mark(1))) throw new Error(`${cli}: the command did not run after Yes`);
 
@@ -107,13 +117,31 @@ async function check(cli) {
     await c.call('term.write', { id, data: '\r' });
     await until(id, (x) => x.status === 'needs', 'a second question');
     await sleep(1500);
-    await c.call('term.write', { id, data: cli === 'claude' ? '1' : 'y' });
+    await c.call('term.write', { id, data: { claude: '1', codex: 'y', copilot: '\r' }[cli] });
     await until(id, (x) => x.status === 'done', 'the second end');
     if (!fs.existsSync(mark(2))) throw new Error(`${cli}: the command did not run after a Yes in the terminal`);
 
+    // The daemon reads all files of this computer for the first time now, the newest first.
+    let tokens;
+    for (const end = Date.now() + 40_000; !tokens && Date.now() < end; await sleep(300))
+      tokens = (await c.call('usage.agents', {}))[id];
+    if (!tokens) throw new Error(`${cli}: no tokens were counted`);
+    const { limits } = await c.call('usage.read', { from: null, to: null, step: 'week' });
+    const mine = limits.filter((l) => l.cli === cli).map((l) => `${l.minutes / 60} hours: ${l.percent}%`);
+    console.log(`       ${cli} used ${tokens.fresh} new and ${tokens.cached} old tokens. Plan: ${mine.join(', ') || '-'}`);
+    if (process.env.SHOW) console.log(await host.call('screen', { id }));
+
+    // Once in two steps, and once in one.
     await c.call('agent.stop', { id });
     await c.call('agent.resume', { id });
-    a = await until(id, (x) => ['idle', 'done', 'needs'].includes(x.status), 'ready after resume');
+    await until(id, (x) => ['idle', 'done', 'needs'].includes(x.status), 'ready after resume');
+    await sleep(1500);
+    await c.call('agent.restart', { id });
+    a = await until(id, (x) => ['idle', 'done', 'needs'].includes(x.status), 'ready after restart');
+    if (copilot && a.question?.title.includes('trust')) {
+      await c.call('term.write', { id, data: '\r' });
+      await until(id, (x) => x.status === 'idle', 'ready after the question about trust');
+    }
     if (a.question?.title.includes('update')) {
       await c.call('term.write', { id, data: '2' }); // "Skip"
       await sleep(400);
@@ -131,7 +159,7 @@ async function check(cli) {
     for (const f of [`ap-${cli}-1.txt`, `ap-${cli}-2.txt`, `ap-${cli}.cjs`]) fs.rmSync(path.join(project, f), { force: true });
   }
 }
-await Promise.all(['claude', 'codex'].map(check));
+await Promise.all(which.map(check));
 console.log((await c.call('state')).clis.map((x) => `${x.label} ${x.version} signed in: ${x.signedIn}`).join(' | '));
 await c.call('shutdown', { stopAgents: true }).catch(() => {});
 host.close();

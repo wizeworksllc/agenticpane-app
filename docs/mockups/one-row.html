@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>AgenticPane mockup: title bar and tabs in one row</title>
+<style>
+@font-face { font-family: Manrope; src: url(../../packages/brand/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: JB; src: url(../../packages/brand/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2); }
+:root { --b1:#101214; --b2:#191b1e; --b3:#25282c; --line:#33373d; --ink:#f5f5f5; --ink2:#a1a1aa; --claude:#12b3b0; --codex:#8b6cf6; --copilot:#c22a86; --amber:#ffb000; --brand:#ffb000; --desk:#2b2e33; color-scheme:dark; }
+[data-theme=light] { --b1:#fff; --b2:#f3f4f5; --b3:#e5e7ea; --line:#d3d6da; --ink:#111315; --ink2:#52525b; --claude:#0ea5a5; --codex:#6d4fe0; --copilot:#b3206f; --brand:#8a5200; --desk:#c9cdd2; color-scheme:light; }
+* { box-sizing:border-box } html,body { margin:0; min-height:100% } [hidden] { display:none !important }
+body { background:var(--desk); color:var(--ink); font:500 14px/1.4 Manrope,"Segoe UI",system-ui,sans-serif; padding:14px; }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0 }
+:focus-visible { outline:2px solid #3b82f6; outline-offset:-2px }
+svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+
+/* The controls of this mockup */
+.note { max-width:1280px; margin:0 auto 12px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center }
+.seg { display:flex; border:1px solid var(--line); border-radius:6px; background:var(--b2); overflow:hidden } .seg button { height:32px; padding:0 12px } .seg button:hover { background:var(--b3) }
+.seg button[aria-pressed=true] { background:var(--ink); color:var(--b1); font-weight:700 }
+.room { margin-left:auto; font-variant-numeric:tabular-nums } .room b { font-size:16px }
+
+/* The app */
+.app { position:relative; width:1280px; height:820px; margin:auto; background:var(--b1); display:flex; flex-direction:column; overflow:hidden; border-radius:8px; box-shadow:0 18px 50px #0006 }
+.app.narrow { width:800px }
+.icon { width:32px; height:32px; border-radius:6px; display:grid; place-items:center; flex:none } .icon:hover { background:var(--b3) }
+.win { display:flex; align-self:stretch; flex:none; margin-left:4px } .win i { width:46px; display:grid; place-items:center } .win svg { width:10px; height:10px; stroke-width:1; stroke-linecap:butt } .win i:hover { background:var(--b3) }
+.new { display:flex; align-items:center; gap:6px; background:var(--amber); color:#111315; border-radius:6px; font-weight:700; white-space:nowrap; flex:none } .new:hover { background:#ffc233 } .new svg { width:16px; height:16px }
+.row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--b3) }
+
+.tablist { display:flex; align-self:stretch; min-width:0 }
+.tab { position:relative; display:flex; align-items:center; gap:8px; height:100%; padding:0 14px; white-space:nowrap; color:var(--ink2); flex:none } .tab:hover { color:var(--ink) }
+.tab[aria-selected=true] { color:var(--ink); font-weight:700 } .tab[aria-selected=true]::after { content:""; position:absolute; inset:auto 8px 0; height:3px; border-radius:2px 2px 0 0; background:var(--amber) }
+.count { background:#9a3412; color:#fff; border-radius:5px; padding:0 7px; font-size:12px; line-height:18px; font-weight:700 }
+
+/* Now: two rows */
+.top { height:54px; background:var(--b2); position:relative; padding-left:6px; font-size:16px } .top .logo { width:212px } .top .name { position:absolute; left:50%; translate:-50% }
+.top .find { margin-left:auto; display:flex; gap:10px; align-items:center; height:32px; border:1px solid var(--ink); border-radius:6px; padding:0 12px; font-size:12px }
+.tabs { height:56px; padding:0 12px 0 6px; font-size:16px } .tabs .tab { padding:0 16px } .tabs .tab[aria-selected=true]::after { height:4px } .tabs .new { height:40px; padding:0 18px; margin-left:8px; font-size:16px }
+
+/* My idea: one row */
+.one { height:44px; background:var(--b2); font-size:15px } .one .brand { display:flex; align-items:center; justify-content:center; width:60px; flex:none } .one .mark { width:30px }
+.wide:not(.narrow) .one .brand { width:268px; justify-content:flex-start; padding-left:12px } .wide .one .logo { width:178px }
+.one .tablist { flex:none }
+.one .new { height:30px; padding:0 12px; margin:0 4px 0 6px; font-size:14px }
+.one .free { flex:1 1 40px; min-width:40px; align-self:stretch } .show .free { background:repeating-linear-gradient(-45deg,transparent 0 6px,var(--line) 6px 7px) }
+.more { display:flex; align-items:center; gap:5px; height:30px; padding:0 8px; border-radius:6px; flex:none; font-size:14px } .more:hover,.more[aria-expanded=true] { background:var(--b3) } .more svg { width:15px; height:15px }
+.menu { position:absolute; top:42px; z-index:9; min-width:230px; background:var(--b2); border:1px solid var(--line); border-radius:8px; padding:5px; box-shadow:0 14px 40px #0008 }
+.menu button { display:flex; width:100%; align-items:center; gap:10px; padding:7px 10px; border-radius:6px; text-align:left } .menu button:hover { background:var(--b3) } .menu .count { margin-left:auto } .menu svg { width:17px; height:17px }
+
+.mid { flex:1; display:flex; min-height:0 }
+.main { flex:1; min-width:0; display:flex; flex-direction:column }
+.side { width:60px; flex:none; background:var(--b2); border-right:1px solid var(--b3); display:flex; flex-direction:column; align-items:center; padding-top:8px; font-size:11px }
+.tile { position:relative; width:36px; height:36px; border-radius:6px; background:var(--b3); display:grid; place-items:center; font-size:14px; font-weight:700; margin:5px 0 } .tile.on { background:var(--amber); color:#111315 }
+.sign { position:absolute; top:-6px; right:-8px; width:16px; height:16px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:11px; font-weight:700; box-shadow:0 0 0 2px var(--b2) }
+.side hr { width:36px; border:0; border-top:1px solid var(--line); margin:10px 0 }
+.ag { width:52px; padding:9px 2px 4px; display:grid; justify-items:center; gap:2px; border-radius:6px } .ag.on { background:var(--b3) } .ag span { position:relative } .ag svg { width:24px; height:24px } .ag em { font-style:normal; width:48px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center }
+.wide .side { width:268px; align-items:stretch; padding:10px 12px; font-size:16px } .side h2 { font-size:14px; margin:0; padding:0 8px; display:flex; align-items:center } .side h2 span { margin-right:auto }
+.side p { margin:0; padding:8px; border-radius:6px; display:flex; gap:12px; align-items:center } .side p.on { background:color-mix(in srgb,var(--amber) 25%,transparent); font-weight:700 } .side p b { margin-left:auto; font-size:14px; font-weight:500; color:var(--ink2) } .wide .side hr { width:auto; margin:12px 8px }
+.ses { padding:6px 8px; font-weight:600; border-radius:6px } .ses.on { background:var(--b3) } .ses small { display:flex; font-size:13px; font-weight:500; color:var(--ink2) }
+
+.panes { flex:1; min-height:0; padding:9px; display:grid; grid-template:1fr 1fr / 1fr 1fr; gap:6px }
+.pane { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#101214; display:flex; flex-direction:column; min-width:0; min-height:0 } .pane.on { outline:2px solid var(--amber); outline-offset:-2px }
+.pane header { height:44px; flex:none; background:var(--b2); display:flex; align-items:center; gap:10px; padding:0 12px; white-space:nowrap } .pane header b { font-size:16px } .pane header .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.badge { color:#fff; border-radius:5px; padding:1px 8px; font-weight:600; font-size:13px }
+.term { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; padding:6px 10px } pre { margin:0; color:#f5f5f5; font:13px/19px JB,Consolas,monospace } pre i { font-style:normal; color:#7aa7ff } pre u { text-decoration:none; color:#22c55e } pre s { text-decoration:none; color:#8a8f98 }
+.bar { height:28px; flex:none; background:var(--b2); border-top:1px solid var(--b3); display:flex; align-items:center; gap:14px; padding:0 12px; font-size:12px; white-space:nowrap; overflow:hidden } .bar i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px }
+.dim { color:var(--ink2) }
+</style>
+</head>
+<body>
+<div class="note" id="note"></div>
+<div class="app" id="app"></div>
+<script>
+const I = {
+  open: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+  close: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  split: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+  out: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
+  term: '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+};
+const svg = (n, more = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${more}>${I[n]}</svg>`;
+const icon = (n, name, more = '') => `<button class="icon" type="button" title="${name}" aria-label="${name}" ${more}>${svg(n)}</button>`;
+const PACK = '../../images/AgenticPane-Logo-Pack';
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+
+const start = new URLSearchParams(location.hash.slice(1));
+const v = { rows: 'one', side: 'small', tabs: '3', size: 'big', theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark', ...Object.fromEntries(start) };
+const CHOICES = [
+  ['rows', [['two', 'Now: two rows'], ['one', 'My idea: one row']]],
+  ['side', [['small', 'Small sidebar'], ['wide', 'Wide']]],
+  ['tabs', [['3', '3 tabs'], ['9', '9 tabs']]],
+  ['size', [['big', 'Big window'], ['small', 'Small']]],
+  ['theme', [['light', 'Light'], ['dark', 'Dark']]],
+];
+const NAMES = ['AgenticPane', 'WizeLens', 'SilicaUI', 'kanNINJA', 'jotacular', 'sparx', 'RocketEase', 'AGCONN', 'wize-infrastructure'];
+const WAIT = { WizeLens: 1, RocketEase: 2 };
+let active = 'AgenticPane';
+const count = (n) => (n ? `<span class="count" title="${n} need input">${n}</span>` : '');
+const tab = (n) => `<button class="tab" role="tab" type="button" data-tab="${n}" aria-selected="${n === active}">${n}${count(WAIT[n])}</button>`;
+const TOOLS = [['grid', 'Make all panes the same size'], ['split', 'Show two workspaces side by side'], ['out', 'Move this workspace to a new window']];
+const tools = () => TOOLS.map(([n, name]) => icon(n, name)).join('');
+const win = '<div class="win" aria-hidden="true"><i><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></i><i><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg></i><i><svg viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></svg></i></div>';
+const logo = () => `<img class="logo" alt="AgenticPane" src="${PACK}/logos/svg/wordmark-color-${v.theme}.svg" />`;
+const newPane = `<button class="new" type="button">${svg('plus')}New pane</button>`;
+const names = () => NAMES.slice(0, +v.tabs);
+
+const two = () => `
+  <div class="row top">${logo()}<span class="name"><span class="dim">WizeWorks /</span> ${active}</span><button class="find" type="button" title="Search">${svg('search', 'style="width:16px"')}Ctrl+Shift+K</button>${icon('settings', 'Settings')}${win}</div>`;
+const twoTabs = () => `<div class="row tabs"><div class="tablist" role="tablist" style="overflow:hidden">${names().map(tab).join('')}</div>${icon('plus', 'Open a project')}<span style="flex:1"></span>${tools()}${newPane}</div>`;
+const one = () => `
+  <div class="row one">
+    <span class="brand">${v.side === 'wide' && v.size === 'big' ? logo() : `<img class="mark" alt="AgenticPane" src="${PACK}/marks/svg/mark-amber.svg" />`}</span>
+    <div class="tablist" role="tablist">${names().map(tab).join('')}</div>
+    <button class="more" id="rest" type="button" aria-expanded="false" hidden></button>
+    ${icon('plus', 'Open a project')}
+    <span class="free" title="Empty place: hold it to move the window"></span>
+    ${icon('search', 'Search (Ctrl+Shift+K)')}
+    ${v.size === 'big' ? tools() : icon('dots', 'More', 'id="dots" aria-expanded="false"')}
+    ${newPane}${icon('settings', 'Settings')}${win}
+  </div>`;
+
+const RUN = ['#1d4ed8', 'Running'], OK = ['#166534', 'Completed'], ASK = ['#9a3412', 'Needs input'];
+const AGENTS = [
+  ['claude', 'Claude Code', 'Implement pane persistence', RUN, '↻'],
+  ['codex', 'Codex', 'Review terminal lifecycle', RUN, '↻'],
+  ['copilot', 'Copilot', 'Add workspace tests', OK, '✓'],
+  ['claude', 'Claude Code', 'Audit keyboard navigation', OK, '✓'],
+];
+const files = ['store', 'layout', 'persistence', 'panes', 'tabs', 'window', 'daemon', 'pty', 'session', 'queue', 'grid', 'keys', 'focus', 'theme', 'usage', 'branch', 'status', 'names'];
+const text = (i) => files.map((f, n) => (n % 6 === 0 ? `<i>Reading src/workspace/${f}.ts ...</i>` : n % 6 === 5 ? `<s>  ${3 + n + i} tests passed</s>` : `<u>✓</u> Updated src/workspace/${f}.ts`)).join('\n');
+const sign = ([color], s) => `<b class="sign" style="background:${color}">${s}</b>`;
+
+const side = () => v.side === 'small'
+  ? `<aside class="side">${icon('open', 'Make the sidebar wide', 'data-side')}${icon('plus', 'Open a project')}
+      ${[['AP', 'AgenticPane', RUN, '↻'], ['WL', 'WizeLens', ASK, '1'], ['SU', 'SilicaUI']].map(([a, n, st, s]) => `<button class="tile ${n === active ? 'on' : ''}" type="button" data-tab="${n}" title="${n}">${a}${st ? sign(st, s) : ''}</button>`).join('')}
+      <hr />${AGENTS.map(([t, , title, st, s], i) => `<div class="ag ${i ? '' : 'on'}"><span style="color:var(--${t})">${svg('term')}${sign(st, s)}</span><em>${title}</em></div>`).join('')}</aside>`
+  : `<aside class="side"><h2><span>WORKSPACES</span>${icon('plus', 'Open a project')}${icon('close', 'Make the sidebar small', 'data-side')}</h2>
+      ${[['AgenticPane', 4], ['WizeLens', 1], ['SilicaUI', '']].map(([n, c]) => `<p class="${n === active ? 'on' : ''}">${svg('folder')}${n}<b>${c}</b></p>`).join('')}
+      <hr /><h2 style="margin-bottom:6px"><span>SESSIONS</span></h2>${AGENTS.map(([, n, title], i) => `<div class="ses ${i ? '' : 'on'}">${n}<small>${title}</small></div>`).join('')}</aside>`;
+const panes = () => AGENTS.map(([t, n, title, [color, word]], i) => `<section class="pane ${i ? '' : 'on'}"><header><span style="color:var(--${t});display:flex">${svg('term')}</span><b>${n}</b><span class="t">${title}</span><span class="badge" style="background:${color}">${word}</span></header><div class="term"><pre>${text(i)}</pre></div></section>`).join('');
+const bar = () => `<footer class="bar"><span><i style="background:#22c55e"></i>danzxt</span><span>${active}</span><span>main</span><span style="flex:1"></span><span class="dim">5 days</span><span>Claude Code 5.1M</span><span>Codex 2.5M</span><span><i style="background:#3b82f6"></i>2 running</span><span>4 panes</span></footer>`;
+
+/** Takes tabs out of the row until the rest fits. The active tab always stays. */
+function fit() {
+  const list = $('.one .tablist'), rest = $('#rest');
+  if (!list) return;
+  const row = $('.one'), out = [];
+  const wide = () => [...row.children].reduce((a, e) => a + (e.hidden ? 0 : e.classList.contains('free') ? 40 : e.getBoundingClientRect().width + parseFloat(getComputedStyle(e).marginLeft) + parseFloat(getComputedStyle(e).marginRight)), 0);
+  while (wide() > row.clientWidth) {
+    const t = $$('.one .tab').findLast((x) => x.dataset.tab !== active);
+    if (!t) break;
+    out.unshift(t.dataset.tab);
+    t.remove();
+    const waiting = out.reduce((a, n) => a + (WAIT[n] ?? 0), 0);
+    rest.hidden = false;
+    rest.title = `${out.length} more tabs`;
+    rest.innerHTML = `${out.length} more${count(waiting)}${svg('down')}`;
+  }
+  rest.onclick = () => menu(rest, out.map((n) => `<button type="button" data-tab="${n}">${n}${count(WAIT[n])}</button>`).join(''));
+  const dots = $('#dots');
+  if (dots) dots.onclick = () => menu(dots, TOOLS.map(([n, name]) => `<button type="button">${svg(n)}${name}</button>`).join(''));
+}
+function shut() { $('.menu')?.remove(); for (const b of $$('[aria-expanded=true]')) b.setAttribute('aria-expanded', 'false'); }
+function menu(from, html) {
+  const was = from.getAttribute('aria-expanded') === 'true';
+  shut();
+  if (was) return;
+  from.setAttribute('aria-expanded', 'true');
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.innerHTML = html; // fixed text from this file
+  $('#app').append(m);
+  const a = $('#app').getBoundingClientRect(), b = from.getBoundingClientRect();
+  m.style.left = `${Math.min(b.left - a.left, a.width - m.offsetWidth - 8)}px`;
+}
+
+function draw() {
+  document.documentElement.dataset.theme = v.theme;
+  const app = $('#app'), isOne = v.rows === 'one';
+  app.className = `app ${v.side === 'wide' ? 'wide' : ''} ${v.size === 'small' ? 'narrow' : ''}`;
+  app.innerHTML = `${isOne ? one() : two()}<div class="mid">${side()}<main class="main">${isOne ? '' : twoTabs()}<div class="panes">${panes()}</div></main></div>${bar()}`;
+  fit();
+  const h = Math.round($('.panes').getBoundingClientRect().height);
+  $('#note').innerHTML = CHOICES.map(([k, list]) => `<div class="seg" role="group">${list.map(([id, name]) => `<button type="button" data-set="${k}" data-to="${id}" aria-pressed="${v[k] === id}">${name}</button>`).join('')}</div>`).join('')
+    + `<span class="room">Height for the panes: <b>${h}</b> pixels</span>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!e.target.closest('.menu, [aria-expanded]')) shut();
+  if (!b) return;
+  if (b.dataset.set) v[b.dataset.set] = b.dataset.to;
+  else if (b.dataset.tab) { active = b.dataset.tab; if (!names().includes(active)) v.tabs = '9'; }
+  else if ('side' in b.dataset) v.side = v.side === 'small' ? 'wide' : 'small';
+  else return;
+  draw();
+});
+addEventListener('keydown', (e) => e.key === 'Escape' && shut());
+draw();
+document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

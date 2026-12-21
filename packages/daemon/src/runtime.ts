@@ -3,12 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Where the three background programs are, and which Node runs them. */
+/** Where the background programs are, and which Node runs them. */
 export interface Runtime {
   node: string;
   daemon: string;
   ptyHost: string;
   codexBridge: string;
+  /** Counts tokens, in a thread of the daemon. */
+  usage: string;
+  statusLine: string;
   /** In the installed app, Node is the app's own program with a switch. */
   env?: Record<string, string>;
 }
@@ -24,6 +27,8 @@ export function runtimeHere(node = process.execPath): Runtime {
       daemon: path.join(here, 'daemon.mjs'),
       ptyHost: built,
       codexBridge: path.join(here, 'codex-bridge.mjs'),
+      usage: path.join(here, 'usage-worker.mjs'),
+      statusLine: path.join(here, 'statusline.mjs'),
       env,
     };
   }
@@ -33,6 +38,8 @@ export function runtimeHere(node = process.execPath): Runtime {
     daemon: path.join(packages, 'daemon', 'src', 'main.ts'),
     ptyHost: path.join(packages, 'pty-host', 'src', 'main.ts'),
     codexBridge: path.join(packages, 'adapters', 'src', 'codex-bridge.ts'),
+    usage: path.join(packages, 'daemon', 'src', 'usage-worker.ts'),
+    statusLine: path.join(packages, 'adapters', 'src', 'statusline.ts'),
     env,
   };
 }

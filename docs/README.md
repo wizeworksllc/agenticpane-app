@@ -26,3 +26,5 @@ These are the first ideas, with sample data. The app now follows the newer pictu
 | Review and land | [open](mockups/desktop.html#review) | [png](mockups/img/desktop-review.png) |
 | Devices | [open](mockups/desktop.html#devices) | [png](mockups/img/desktop-devices.png) |
 | Phone | [open](mockups/phone.html) | [png](mockups/img/phone.png) |
+| Token usage (built; the app has the newer look) | [open](mockups/usage.html) | [png](mockups/img/usage.png), [customize](mockups/img/usage-customize.png) |
+| Title bar and tabs in one row (built, but the main window has no tabs: the side bar already lists the workspaces) | [open](mockups/one-row.html) | [png](mockups/img/one-row.png), [many tabs](mockups/img/one-row-many-tabs.png) |

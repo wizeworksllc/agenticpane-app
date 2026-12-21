@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import type { Layout } from './layout.ts';
-import { type Agent, CLI_IDS, type CliInfo, type Workspace } from './model.ts';
+import {
+  type Agent,
+  type Branch,
+  CLI_IDS,
+  type CliInfo,
+  type FolderStatus,
+  type Machine,
+  type TokenCount,
+  type UsageReport,
+  type Workspace,
+} from './model.ts';
 
 const id = z.string().min(1).max(100);
 const rect = z.object({
@@ -17,6 +27,11 @@ export const OPS = {
   state: z.object({}),
   'workspace.add': z.object({ path: z.string().min(1).max(4000) }),
   'workspace.remove': z.object({ id }),
+  /** Another place in the list. The index is the place before which it lands, counted with itself still there. */
+  'workspace.move': z.object({ id, index: z.number().int().min(0) }),
+  'workspace.branches': z.object({ id, folder: z.string().max(4096).optional() }),
+  /** Only for the folder of a workspace or of an agent. */
+  'folder.status': z.object({ folder: z.string().max(4096) }),
   'agent.start': z.object({
     workspaceId: id,
     cli: z.enum(CLI_IDS),
@@ -25,6 +40,7 @@ export const OPS = {
   }),
   'agent.stop': z.object({ id }),
   'agent.resume': z.object({ id }),
+  'agent.restart': z.object({ id }),
   'agent.remove': z.object({ id }),
   'agent.rename': z.object({ id, title: z.string().min(1).max(200) }),
   'agent.answer': z.object({ id, questionId: z.string(), yes: z.boolean() }),
@@ -46,6 +62,13 @@ export const OPS = {
   'term.detach': z.object({ id }),
   'term.write': z.object({ id, data: z.string().max(5_000_000) }),
   'term.resize': z.object({ id, cols: cells, rows: cells }),
+  'usage.read': z.object({
+    from: z.number().int().nullable(),
+    to: z.number().int().nullable(),
+    step: z.enum(['hour', 'day', 'week']),
+  }),
+  /** The tokens of the conversation in each pane. */
+  'usage.agents': z.object({}),
   shutdown: z.object({ stopAgents: z.boolean().default(false) }),
 } as const;
 
@@ -59,11 +82,16 @@ export interface AppState {
   agents: Agent[];
   layout: Layout;
   clis: CliInfo[];
+  machines: Machine[];
 }
 interface OpResults {
   state: AppState;
   'workspace.add': Workspace;
+  'workspace.branches': Branch[];
+  'folder.status': FolderStatus | null;
   'agent.start': Agent;
+  'usage.read': UsageReport;
+  'usage.agents': Record<string, TokenCount>;
 }
 export type OpResult<K extends OpName> = K extends keyof OpResults ? OpResults[K] : null;
 
@@ -73,5 +101,7 @@ export interface WindowsPty {
 }
 export type DaemonEvent =
   | { ev: 'state'; state: AppState }
+  /** There are new token numbers. */
+  | { ev: 'usage' }
   | { ev: 'term.snapshot'; id: string; seq: number; cols: number; rows: number; data: string; windowsPty?: WindowsPty }
   | { ev: 'term.data'; id: string; seq: number; data: string };

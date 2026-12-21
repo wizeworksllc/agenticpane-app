@@ -5,8 +5,13 @@ export interface TabDrag {
   workspaceId: string;
   name: string;
 }
-/** Sent to the window under the pointer while a tab moves. Null when the pointer leaves. */
+/** Sent to the window under the pointer while a workspace moves. Null when the pointer leaves. */
 export type DragOver = (TabDrag & { x: number; y: number }) | null;
+
+export interface EditorChoice {
+  list: { id: string; name: string; file: string }[];
+  chosen: string | null;
+}
 
 export interface AppEvents {
   daemon: DaemonEvent;
@@ -28,6 +33,17 @@ export interface Bridge {
   shown(chars: number): void;
   pickFolder(): Promise<string | null>;
   openLink(url: string): void;
+  /** Opens a folder in the file manager: the folder of a workspace, or of an agent (where it works now). */
+  openFolder(workspaceOrAgentId: string): Promise<void>;
+  /** The code editors on this computer, and the one that the user chose. */
+  editors(): Promise<EditorChoice>;
+  setEditor(id: string): Promise<void>;
+  /** Lets the user pick any program as the editor. False when they cancel. */
+  pickEditor(): Promise<boolean>;
+  /** The same folder as `openFolder`, in the code editor of the user. */
+  openInEditor(workspaceOrAgentId: string): Promise<void>;
+  /** Shows a workspace that is in another window, and brings that window to the front. */
+  front(workspaceId: string, agentId?: string): void;
   tabDrag(phase: 'start', tab: TabDrag): void;
   tabDrag(phase: 'move' | 'end' | 'cancel'): void;
   /** The colors for the system's own window buttons. */

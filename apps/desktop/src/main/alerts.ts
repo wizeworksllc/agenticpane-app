@@ -1,5 +1,5 @@
 /** Tells the user, through the system, that an agent needs them or is done. */
-import { type Agent, type AppState, MAIN_WINDOW, STATUS_WORDS, type Status } from '@agenticpane/protocol';
+import { type AppState, MAIN_WINDOW, STATUS_WORDS, type Status } from '@agenticpane/protocol';
 import { app, Notification } from 'electron';
 import { changeLayout, send, showWindow, wins } from './windows.ts';
 
@@ -9,15 +9,16 @@ let first = true;
 
 const seen = (id: string) => [...wins.values()].some((w) => w.win.isFocused() && w.looking.has(id));
 
-export async function reveal(a: Agent) {
-  await changeLayout({ kind: 'show', workspaceId: a.workspaceId }).catch(() => {});
+/** Shows a workspace in the window that has it, and one of its agents. */
+export async function front(workspaceId: string, agentId?: string) {
+  await changeLayout({ kind: 'show', workspaceId }).catch(() => {});
   // The window that shows this workspace can be new, so give the layout a moment to arrive.
   setTimeout(() => {
-    const id = lastLayout?.windows.find((w) => w.tabs.includes(a.workspaceId))?.id ?? MAIN_WINDOW;
+    const id = lastLayout?.windows.find((w) => w.tabs.includes(workspaceId))?.id ?? MAIN_WINDOW;
     const w = wins.get(id);
     if (!w) return;
     showWindow(w);
-    send(w, 'reveal', { agentId: a.id });
+    if (agentId) send(w, 'reveal', { agentId });
   }, 80);
 }
 
@@ -40,7 +41,7 @@ export function watchForAlerts(s: AppState) {
       body: [a.question ? `${a.question.title} ${a.question.detail}`.trim() : a.note, place].filter(Boolean).join('\n'),
       silent: a.status === 'done',
     });
-    n.on('click', () => void reveal(a));
+    n.on('click', () => void front(a.workspaceId, a.id));
     n.on('close', () => {
       if (open.get(a.id) === n) open.delete(a.id);
     });

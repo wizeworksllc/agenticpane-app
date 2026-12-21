@@ -12,7 +12,7 @@ import { app, BrowserWindow, nativeTheme, screen } from 'electron';
 import type { AppEvents } from '../shared/bridge.ts';
 import { Link } from './link.ts';
 
-export const BAR_HEIGHT = 54;
+export const BAR_HEIGHT = 44;
 /** Text that is on its way to the screen. Above this, we wait for the window to catch up. */
 const MAX_ON_THE_WAY = 2_000_000;
 
@@ -74,7 +74,7 @@ function open(id: string, wanted: Place | null) {
     title: 'AgenticPane',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#101214' : '#ffffff',
     titleBarStyle: 'hidden',
-    ...(mac ? { trafficLightPosition: { x: 16, y: 19 } } : { titleBarOverlay: { height: BAR_HEIGHT - 1 } }),
+    ...(mac ? { trafficLightPosition: { x: 16, y: 14 } } : { titleBarOverlay: { height: BAR_HEIGHT - 1 } }),
     webPreferences: pagePrefs(id),
   });
   const w: Win = {
@@ -92,7 +92,7 @@ function open(id: string, wanted: Place | null) {
   win.once('ready-to-show', () => win.show());
 
   w.link.on('event', (m: DaemonEvent) => {
-    if (m.ev !== 'state') {
+    if (m.ev !== 'state' && m.ev !== 'usage') {
       w.onTheWay += m.data.length;
       if (w.onTheWay > MAX_ON_THE_WAY && !w.paused) {
         w.paused = true;

@@ -32,6 +32,27 @@ export function StateBadge({ status, small }: { status: Status; small?: boolean 
   );
 }
 
+/** The agent's tool, as a small badge. The dot has the same color as the tool in the usage chart. */
+export function AgentBadge({ cli, label, small }: { cli: string; label: string; small?: boolean }) {
+  return (
+    <Badge
+      variant="soft"
+      color="neutral"
+      size={small ? 'xs' : 'sm'}
+      className="shrink-0 gap-1.5 whitespace-nowrap"
+      data-tool={cli}
+    >
+      <svg viewBox="0 0 8 8" className="!size-2" style={{ color: `var(--tool-${cli}, currentColor)` }} aria-hidden>
+        <circle cx="4" cy="4" r="4" fill="currentColor" />
+      </svg>
+      {label}
+    </Badge>
+  );
+}
+
+/** The name of a session. Until the agent has its own name, it is a new session. */
+export const nameOf = (a: Agent, label: string) => (a.title && a.title !== label ? a.title : null);
+
 export function StateLine({ status, count }: { status: Status; count?: number }) {
   const l = LOOKS[status];
   const word = STATUS_WORDS[status];
@@ -39,6 +60,37 @@ export function StateLine({ status, count }: { status: Status; count?: number })
     <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
       <Dot color={l.dot} size="sm" aria-hidden />
       {count === undefined ? word : `${count} ${word.toLowerCase()}`}
+    </span>
+  );
+}
+
+/** What needs a look first. An idle or stopped agent is no news. */
+const URGENT: Status[] = ['needs', 'failed', 'working', 'starting', 'done'];
+export const worst = (agents: Agent[]) => URGENT.find((st) => agents.some((a) => a.status === st));
+
+const FILL: Partial<Record<Status, string>> = {
+  starting: 'bg-idle text-idle-content',
+  working: 'bg-running text-running-content',
+  needs: 'bg-attention text-attention-content',
+  done: 'bg-completed text-completed-content',
+  failed: 'bg-failed text-failed-content',
+};
+/** A small sign on the corner of an icon. */
+export function StateMark({ status, count = 0 }: { status: Status; count?: number }) {
+  const fill = FILL[status];
+  if (!fill) return <span className="sr-only">{STATUS_WORDS[status]}</span>;
+  const Icon = LOOKS[status].icon;
+  return (
+    <span
+      data-mark={status}
+      className={`absolute -top-1.5 -right-2 grid size-4 place-items-center rounded-full text-[11px] leading-none font-bold ring-2 ring-base-200 ${fill}`}
+    >
+      {count > 0 ? (
+        count
+      ) : (
+        <Icon className={`size-2.5 ${spins(status) ? 'motion-safe:animate-spin' : ''}`} strokeWidth={3} aria-hidden />
+      )}
+      <span className="sr-only">{STATUS_WORDS[status]}</span>
     </span>
   );
 }

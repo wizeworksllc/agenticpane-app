@@ -107,13 +107,15 @@ export function Term({ agent }: { agent: Agent }) {
     }
 
     let size = '';
+    let gone = false;
     const fit = () => {
       const d = fitter.proposeDimensions();
       if (!d || !(d.cols > 1) || !(d.rows > 1)) return;
-      if (t.cols !== d.cols || t.rows !== d.rows) t.resize(d.cols, d.rows);
       const next = `${d.cols}x${d.rows}`;
       if (next === size) return;
       size = next;
+      // Text that waits was made for the old size, so it must be drawn first.
+      t.write('', () => gone || t.resize(d.cols, d.rows));
       ap.call('term.resize', { id, cols: d.cols, rows: d.rows }).catch(() => {
         size = ''; // not ready yet, so try again at the next chance
       });
@@ -127,17 +129,22 @@ export function Term({ agent }: { agent: Agent }) {
     watcher.observe(el);
 
     const off = ap.on('daemon', (m) => {
-      if (m.ev === 'state' || m.id !== id) return;
+      if (m.ev === 'state' || m.ev === 'usage' || m.id !== id) return;
       const done = () => ap.shown(m.data.length);
       if (m.ev === 'term.data') {
         t.write(m.data, done);
         return;
       }
-      t.reset();
-      t.options.windowsPty = m.windowsPty;
-      t.resize(m.cols, m.rows);
+      // Older text that still waits is also in this picture of the screen. Draw it first, then clear it all.
+      t.write('', () => {
+        if (gone) return;
+        t.reset();
+        t.options.windowsPty = m.windowsPty;
+        t.resize(m.cols, m.rows);
+      });
       t.write(m.data, () => {
         done();
+        if (gone) return;
         size = '';
         fit();
       });
@@ -163,6 +170,7 @@ export function Term({ agent }: { agent: Agent }) {
       later();
     });
     return () => {
+      gone = true;
       clearTimeout(timer);
       watcher.disconnect();
       off();

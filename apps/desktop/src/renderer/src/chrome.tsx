@@ -1,254 +1,267 @@
-/** The parts around the panes: title bar, side bar and status bar. */
-import type { Agent, AppState, Status, WindowLayout } from '@agenticpane/protocol';
+/** The row at the top, with the settings. The other bars are in SideBar.tsx and StatusBar.tsx. */
+import { type AppState, MAIN_WINDOW, type WindowLayout } from '@agenticpane/protocol';
 import {
   Button,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-  Status as Dot,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Kbd,
+  Tooltip,
 } from '@wizeworks/silicaui-react';
-import { Folder, GitBranch, Laptop, Plus, Search, Settings, SquareTerminal } from 'lucide-react';
+import {
+  CodeXml,
+  Columns2,
+  Ellipsis,
+  LayoutGrid,
+  type LucideIcon,
+  PictureInPicture2,
+  Plus,
+  Search,
+  Settings,
+} from 'lucide-react';
+import type { ComponentProps } from 'react';
 import wordmarkDark from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-dark.svg';
 import wordmarkLight from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-light.svg';
 import mark from '../../../../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg';
-import { StateLine } from './status.tsx';
+import { grid } from '../../shared/panes.ts';
+import { newAgentFor } from './NewAgent.tsx';
 import {
   agentsIn,
   ap,
-  ask,
   cell,
-  focused,
-  goTo,
+  editorTarget,
   isDark,
   isMac,
   layout,
-  linkUp,
-  openProject,
+  openInEditor,
+  ownWindow,
   prefs,
-  setPrefs,
+  settingsAt,
+  shownIn,
+  useEditorLabel,
   workspaceOf,
+  workspacesHere,
+  zoomed,
 } from './store.ts';
+import { TabStrip } from './Tabs.tsx';
 
 export const searchOpen = cell(false);
 export const askQuit = cell(false);
 
-function SettingsMenu() {
-  const { theme, fontSize, lightTerminals } = prefs.use();
-  const tick = (on: boolean) => (on ? '✓ ' : '\u2003');
+/** Opens the project, or the worktree of the pane that you type in, in the code editor of the user. */
+function EditorButton({ off }: { off: boolean }) {
+  const label = useEditorLabel();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger>
-        <Button variant="ghost" color="neutral" shape="square" size="sm" aria-label="Settings">
-          <Settings className="size-5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {(['system', 'light', 'dark'] as const).map((t) => (
-          <DropdownMenuItem key={t} onClick={() => setPrefs({ theme: t })}>
-            {tick(theme === t)}
-            {t === 'system' ? 'Same as the system' : t === 'light' ? 'Light' : 'Dark'}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => setPrefs({ lightTerminals: !lightTerminals })}>
-          {tick(lightTerminals)}
-          White terminals
-        </DropdownMenuItem>
-        <DropdownMenuItem closeOnClick={false} onClick={() => setPrefs({ fontSize: fontSize + 1 })}>
-          Bigger terminal text
-        </DropdownMenuItem>
-        <DropdownMenuItem closeOnClick={false} onClick={() => setPrefs({ fontSize: fontSize - 1 })}>
-          Smaller terminal text
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => askQuit.set(true)}>Stop all agents and quit</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Tooltip content={`${label} (${isMac ? '⌘E' : 'Ctrl+Shift+E'})`}>
+      <Button
+        variant="ghost"
+        color="neutral"
+        shape="square"
+        size="sm"
+        aria-label={label}
+        data-editor
+        disabled={off}
+        onClick={() => {
+          const id = editorTarget();
+          if (id) openInEditor(id);
+        }}
+      >
+        <CodeXml className="size-5" />
+      </Button>
+    </Tooltip>
   );
 }
 
-export function TitleBar({ s, win }: { s: AppState; win: WindowLayout }) {
-  const dark = isDark.use();
-  const active = workspaceOf(s, win.active);
-  const parent = active?.path.split(/[\\/]/).at(-2);
-  const main = win.id === 'main';
+function SettingsButton() {
   return (
-    <header
-      className="app-drag grid h-[54px] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-base-300 bg-base-200"
-      style={{
-        // The system draws its window buttons in the rest of the bar.
-        paddingLeft: isMac ? 80 : 6,
-        paddingRight: isMac ? 8 : 'calc(100vw - env(titlebar-area-width, 100vw) + 8px)',
-      }}
+    <Tooltip content={`Settings (${isMac ? '⌘,' : 'Ctrl+,'})`}>
+      <Button
+        variant="ghost"
+        color="neutral"
+        shape="square"
+        size="sm"
+        aria-label="Settings"
+        onClick={() => settingsAt.set('look')}
+      >
+        <Settings className="size-5" />
+      </Button>
+    </Tooltip>
+  );
+}
+
+interface Tool {
+  name: string;
+  tip: string;
+  icon: LucideIcon;
+  off: boolean;
+  pressed?: boolean;
+  run: () => void;
+}
+function toolsFor(s: AppState, win: WindowLayout): Tool[] {
+  const { active, split } = win;
+  const other = workspacesHere(s, win).find((id) => id !== active);
+  return [
+    {
+      name: 'Grid',
+      tip: 'Make all panes the same size',
+      icon: LayoutGrid,
+      off: !active,
+      run() {
+        for (const id of [active, split?.workspaceId]) {
+          if (id) void layout({ kind: 'panes', workspaceId: id, panes: grid(agentsIn(s, id).map((a) => a.id)) });
+        }
+        zoomed.set(null);
+      },
+    },
+    {
+      name: 'Side by side',
+      tip: split ? 'Show one workspace' : 'Show two workspaces side by side',
+      icon: Columns2,
+      off: !split && !(active && other),
+      pressed: !!split,
+      run() {
+        if (split) void layout({ kind: 'unsplit', windowId: win.id });
+        else if (other) void layout({ kind: 'split', workspaceId: other, windowId: win.id, side: 'right' });
+      },
+    },
+    {
+      name: 'New window',
+      tip: 'Move this workspace to a new window',
+      icon: PictureInPicture2,
+      off: !active || (win.id !== MAIN_WINDOW && win.tabs.length < 2),
+      run: () => active && ownWindow(active),
+    },
+  ];
+}
+
+/** In a narrow window, the tools are in one menu. */
+function Tools({ list }: { list: Tool[] }) {
+  return (
+    <>
+      <span className="hidden items-center gap-1 @3xl:flex">
+        {list.map((t) => (
+          <Tooltip key={t.name} content={t.tip}>
+            <Button
+              variant="ghost"
+              color="neutral"
+              shape="square"
+              size="sm"
+              aria-label={t.name}
+              aria-pressed={t.pressed}
+              disabled={t.off}
+              onClick={t.run}
+            >
+              <t.icon className="size-5" />
+            </Button>
+          </Tooltip>
+        ))}
+      </span>
+      <span className="@3xl:hidden">
+        <DropdownMenu>
+          <DropdownMenuTrigger>
+            <Button variant="ghost" color="neutral" shape="square" size="sm" aria-label="More tools">
+              <Ellipsis className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {list.map((t) => (
+              <DropdownMenuItem key={t.name} disabled={t.off} onClick={t.run}>
+                <t.icon className="size-4" aria-hidden />
+                {t.tip}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    </>
+  );
+}
+
+/** The full logo is as wide as the wide side bar. In all other cases there is only room for the mark. */
+function Brand({ full }: { full: boolean }) {
+  const dark = isDark.use();
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center ${isMac ? 'w-[124px] pl-20' : 'w-[60px]'} ${
+        full ? '@4xl:w-[268px] @4xl:justify-start' : ''
+      } ${full && !isMac ? '@4xl:pl-3' : ''}`}
     >
-      {main ? (
+      <img
+        src={mark}
+        alt="AgenticPane"
+        className={`size-7.5 shrink-0 ${full ? '@4xl:hidden' : ''}`}
+        draggable={false}
+      />
+      {full && (
         <img
           src={dark ? wordmarkDark : wordmarkLight}
           alt="AgenticPane"
-          className="w-[212px] shrink-0"
+          className="hidden w-[178px] shrink-0 @4xl:block"
           draggable={false}
         />
-      ) : (
-        <img src={mark} alt="AgenticPane" className="ml-2 size-8" draggable={false} />
       )}
-      <h1 className="truncate px-4 text-center text-base font-medium">
-        {parent && <span className="ink-idle">{parent} / </span>}
-        <span>{active?.name ?? 'AgenticPane'}</span>
-      </h1>
-      <div className="app-still flex items-center gap-1 justify-self-end">
-        <Button
-          variant="outline"
-          color="neutral"
-          size="sm"
-          aria-label="Search"
-          iconStart={<Search className="size-4" />}
-          onClick={() => searchOpen.set(true)}
-        >
-          <Kbd size="sm">{isMac ? '⌘K' : 'Ctrl+Shift+K'}</Kbd>
-        </Button>
-        <SettingsMenu />
+    </span>
+  );
+}
+
+function Title({ s, win }: { s: AppState; win: WindowLayout }) {
+  const shown = shownIn(win).flatMap((id) => workspaceOf(s, id) ?? []);
+  return (
+    <h1 className="flex min-w-0 items-center gap-2.5 pl-2.5 text-base font-bold">
+      {shown.map((w, i) => (
+        <span key={w.id} title={w.path} className={`truncate ${i ? 'border-l border-base-content/25 pl-2.5' : ''}`}>
+          {w.name}
+        </span>
+      ))}
+      {shown.length === 0 && 'AgenticPane'}
+    </h1>
+  );
+}
+
+/** The only row at the top. An empty part always stays, so that the user can move the window. */
+export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>) {
+  const main = win.id === MAIN_WINDOW;
+  const active = workspaceOf(s, win.active);
+  return (
+    <header
+      className="app-drag @container h-11 shrink-0 border-b border-base-300 bg-base-200"
+      // The system draws its window buttons in the rest of the row.
+      style={{ paddingRight: isMac ? 8 : 'calc(100vw - env(titlebar-area-width, 100vw) + 4px)' }}
+    >
+      <div className="flex h-full items-center">
+        <Brand full={main && !prefs.use().smallSideBar} />
+        {main ? <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
+        <span className="min-w-10 flex-1" />
+        <div className="app-still flex shrink-0 items-center gap-1">
+          <EditorButton off={!win.active} />
+          <Tooltip content={`Search (${isMac ? '⌘K' : 'Ctrl+Shift+K'})`}>
+            <Button
+              variant="ghost"
+              color="neutral"
+              shape="square"
+              size="sm"
+              aria-label="Search"
+              onClick={() => searchOpen.set(true)}
+            >
+              <Search className="size-5" />
+            </Button>
+          </Tooltip>
+          <Tools list={toolsFor(s, win)} />
+          <Button
+            color="primary"
+            size="sm"
+            className="mx-1 font-bold"
+            aria-label="New pane"
+            iconStart={<Plus className="size-4" />}
+            disabled={!active}
+            onClick={() => active && newAgentFor.set(active.id)}
+          >
+            <span className="hidden @xl:inline">New pane</span>
+          </Button>
+          <SettingsButton />
+        </div>
       </div>
     </header>
-  );
-}
-
-function Session({ s, a, active, here }: { s: AppState; a: Agent; active: boolean; here: string | null }) {
-  const label = s.clis.find((c) => c.id === a.cli)?.label ?? a.cli;
-  const elsewhere = a.workspaceId === here ? null : workspaceOf(s, a.workspaceId);
-  return (
-    <button
-      type="button"
-      data-session={a.id}
-      className={`w-full rounded-field px-2 py-1.5 text-left hover:bg-base-300 ${active ? 'bg-base-300' : ''}`}
-      onClick={() => void goTo(a)}
-    >
-      <span className="flex items-center gap-2">
-        <SquareTerminal className="size-5 shrink-0 opacity-80" aria-hidden />
-        <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>
-        <span className="text-xs">
-          <StateLine status={a.status} />
-        </span>
-      </span>
-      {(a.question || a.title !== label) && (
-        <span className={`mt-0.5 block truncate pl-7 text-sm ${a.question ? 'ink-attention' : 'ink-idle'}`}>
-          {a.question ? a.question.title : a.title}
-        </span>
-      )}
-      {elsewhere && <span className="block truncate pl-7 text-xs ink-idle">in {elsewhere.name}</span>}
-    </button>
-  );
-}
-
-const ORDER: Status[] = ['needs', 'failed', 'done', 'working', 'starting', 'idle', 'stopped'];
-
-export function SideBar({ s, win }: { s: AppState; win: WindowLayout }) {
-  const now = focused.use();
-  const up = linkUp.use();
-  // An agent that waits for the user is always at the top.
-  const sessions = [...s.agents].sort((a, b) => Number(b.status === 'needs') - Number(a.status === 'needs'));
-  return (
-    <aside className="flex w-[268px] shrink-0 flex-col border-r border-base-300 bg-base-200">
-      <div className="flex items-center justify-between pt-3 pr-3 pb-1 pl-5">
-        <h2 className="text-sm font-bold">WORKSPACES</h2>
-        <Button
-          variant="ghost"
-          color="neutral"
-          size="sm"
-          shape="square"
-          aria-label="Open a project"
-          title="Open a project"
-          onClick={() => void openProject()}
-        >
-          <Plus className="size-5" />
-        </Button>
-      </div>
-      <nav className="max-h-[40%] shrink-0 overflow-y-auto px-3 pb-3">
-        {s.workspaces.map((w) => {
-          const active = w.id === win.active;
-          const mine = agentsIn(s, w.id);
-          return (
-            <ContextMenu key={w.id}>
-              <ContextMenuTrigger>
-                <button
-                  type="button"
-                  data-open={w.id}
-                  title={w.path}
-                  className={`flex w-full items-center gap-3 rounded-field px-2 py-2 text-left ${
-                    active ? 'bg-primary/25 font-semibold' : 'hover:bg-base-300'
-                  }`}
-                  onClick={() => void layout({ kind: 'show', workspaceId: w.id })}
-                >
-                  <Folder className={`size-5 shrink-0 ${active ? 'ink-brand' : 'opacity-80'}`} aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{w.name}</span>
-                  {mine.length > 0 && <span className="text-sm ink-idle">{mine.length}</span>}
-                </button>
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuItem onClick={() => void ask('workspace.remove', { id: w.id })}>
-                  Remove from the list
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
-          );
-        })}
-        {s.workspaces.length === 0 && <p className="px-2 py-1 text-sm ink-idle">Open a project with the +.</p>}
-      </nav>
-      <hr className="mx-5 border-base-300" />
-      <h2 className="px-5 pt-4 pb-1 text-sm font-bold">SESSIONS</h2>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {sessions.map((a) => (
-          <Session key={a.id} s={s} a={a} active={a.id === now} here={win.active} />
-        ))}
-        {sessions.length === 0 && <p className="px-2 py-1 text-sm ink-idle">Your agents show here.</p>}
-      </div>
-      <div className="mx-5 flex items-center gap-2 border-t border-base-300 py-3 text-sm">
-        <Dot color={up ? 'success' : 'warning'} size="sm" aria-hidden />
-        {up ? 'Local machine' : 'Connecting…'}
-      </div>
-    </aside>
-  );
-}
-
-export function StatusBar({ s, win }: { s: AppState; win: WindowLayout }) {
-  const w = workspaceOf(s, win.active);
-  const mine = s.agents.filter((a) => a.workspaceId === win.active || a.workspaceId === win.split?.workspaceId);
-  const line = <span className="h-4 w-px bg-base-300" />;
-  return (
-    <footer className="flex h-10 shrink-0 items-center gap-4 overflow-hidden border-t border-base-300 bg-base-200 px-5 text-sm">
-      {w?.branch && (
-        <span className="flex shrink-0 items-center gap-2" title="Git branch">
-          <GitBranch className="size-4" aria-hidden />
-          {w.branch}
-        </span>
-      )}
-      {w?.branch && line}
-      <span className="flex shrink-0 items-center gap-2" title="Where the agents run">
-        <Laptop className="size-4" aria-hidden />
-        Local
-      </span>
-      {w && line}
-      {w && (
-        <span className="flex min-w-0 items-center gap-2" title={w.path}>
-          <Folder className="size-4 shrink-0" aria-hidden />
-          <span className="truncate">{w.path}</span>
-        </span>
-      )}
-      <span className="ml-auto flex shrink-0 items-center gap-4">
-        {ORDER.map((st) => {
-          const n = mine.filter((a) => a.status === st).length;
-          return n > 0 && <StateLine key={st} status={st} count={n} />;
-        })}
-        {line}
-        {mine.length} {mine.length === 1 ? 'pane' : 'panes'}
-      </span>
-    </footer>
   );
 }
 

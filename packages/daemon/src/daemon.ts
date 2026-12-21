@@ -1,20 +1,29 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   type BridgeConfig,
   type BridgeEvent,
   ClaudeTracker,
+  COPILOT_ENV,
+  CopilotTracker,
   claudeHookSettings,
   claudeLaunch,
+  claudeLimits,
   claudeSignedIn,
+  claudeStatusLine,
   codexArgs,
   codexSignedIn,
+  copilotLaunch,
+  copilotPlugin,
   findProgram,
+  type HookEvent,
   type Program,
   runProgram,
   shellProgram,
   type Tracked,
+  type Tracker,
 } from '@agenticpane/adapters';
 import {
   type Agent,
@@ -24,6 +33,7 @@ import {
   closeTab,
   closeWindow,
   emptyLayout,
+  type FolderStatus,
   forgetWorkspace,
   isRunning,
   type Layout,
@@ -42,15 +52,21 @@ import {
 } from '@agenticpane/protocol';
 import type { CreateTerm, TermInfo } from '@agenticpane/pty-host';
 import { Client, connectOrStart, type Msg, type Peer, pipePath, readOrMakeSecret, serve } from '@agenticpane/wire';
-import { branchOf } from './git.ts';
+import { activityOf } from './activity.ts';
+import { branchesOf, branchOf, gitRootOf, placeOf, samePath, statusOf } from './git.ts';
 import { startHookServer } from './hooks.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
 import { type AgentRow, Store } from './store.ts';
+import { Usage } from './usage.ts';
 
-const LABELS: Record<CliId, string> = { claude: 'Claude Code', codex: 'Codex', shell: 'Terminal' };
+const LABELS: Record<CliId, string> = { claude: 'Claude Code', codex: 'Codex', copilot: 'Copilot', shell: 'Terminal' };
+const PROGRAMS = ['claude', 'codex', 'copilot'] as const;
 const QUIET_MS = 2_000;
 const SLOW_START_MS = 45_000;
 const ALONE_MS = 60_000;
+/** For a CLI that we follow by its screen: after each change we look this often, with this much time between. */
+const LOOKS = 5;
+const LOOK_MS = 600;
 /** What a CLI can ask before it starts, and how we say it. */
 const START_QUESTIONS: [RegExp, string][] = [
   [/trust this folder|do you trust the/i, 'Do you trust this folder?'],
@@ -69,7 +85,9 @@ export interface DaemonOptions {
 
 /** What we keep in memory for an agent that runs. */
 interface Live {
-  claude: ClaudeTracker | null;
+  tracker: Tracker | null;
+  /** How many more times we look at the screen. */
+  looks: number;
   bridge: Client | null;
   quiet: NodeJS.Timeout | null;
   /** We asked it to stop, so its end is not a failure. */
@@ -80,6 +98,13 @@ interface Live {
   /** What the CLI told us. The screen can overrule it while the CLI starts. */
   told: Tracked;
   screenAsks: string | null;
+}
+
+/** Where an agent works now and what it does. Only in memory: the next event of its CLI tells it again. */
+interface Place {
+  folder: string | null;
+  branch: string | null;
+  activity: string | null;
 }
 
 export class Daemon {
@@ -93,6 +118,10 @@ export class Daemon {
   private workspaces: Workspace[];
   private agents = new Map<string, AgentRow>();
   private live = new Map<string, Live>();
+  private places = new Map<string, Place>();
+  private statuses = new Map<string, { at: number; answer: Promise<FolderStatus | null> }>();
+  private restarting = new Set<string>();
+  private usage: Usage;
   private layout: Layout;
   private clis: CliInfo[] = [];
   private programs = new Map<CliId, Program>();
@@ -110,6 +139,14 @@ export class Daemon {
     this.workspaces = this.store.workspaces().map((w) => ({ ...w, branch: branchOf(w.path) }));
     for (const a of this.store.agents()) this.agents.set(a.id, a);
     this.layout = this.store.get<Layout>('layout') ?? emptyLayout();
+    this.usage = new Usage({
+      dataDir: o.dataDir,
+      program: this.runtime.usage,
+      onChange: () => {
+        for (const p of this.server.peers) p.send({ ev: 'usage' });
+      },
+      log: o.log,
+    });
   }
 
   static async start(o: DaemonOptions): Promise<Daemon> {
@@ -126,19 +163,27 @@ export class Daemon {
     });
     d = new Daemon(o);
     d.server = server;
+    await d.replaceIdleHost();
     await d.connectHost();
     d.hooks = await startHookServer(d.store.get<number>('hookPort'), (id) => {
-      const claude = d!.live.get(id)?.claude;
-      if (!claude) return null;
+      const tracker = d!.live.get(id)?.tracker;
+      if (!tracker) return null;
       return {
         token: d!.token('hook', id),
         onHook: (e, reply) => {
+          if (e.hook_event_name === 'StatusLine') {
+            d!.usage.limits('claude', claudeLimits(e.rate_limits));
+            reply({});
+            return;
+          }
           if (e.hook_event_name === 'UserPromptSubmit') d!.change(id, { resumable: true });
           // `/clear` starts a new conversation with a new name.
           if (e.session_id && e.session_id !== d!.agents.get(id)?.session) d!.change(id, { session: e.session_id });
-          claude.onHook(e, reply);
+          tracker.onHook(e, reply);
+          d!.learn(id, e);
+          d!.look(id);
         },
-        onHookClosed: (reply) => claude.onHookClosed(reply),
+        onHookClosed: (reply) => tracker.onHookClosed(reply),
       };
     });
     d.store.set('hookPort', d.hooks.port);
@@ -147,6 +192,8 @@ export class Daemon {
     ready();
     d.timers.push(setInterval(() => d!.quitWhenAlone(), 5_000));
     d.timers.push(setInterval(() => d!.readBranches(), 3_000));
+    // Also when no window is open, because the CLIs delete their old files.
+    d.timers.push(setInterval(() => d!.usage.look(d!.server.peers.size ? 15_000 : 300_000), 1_000));
     void d.checkClis();
     return d;
   }
@@ -160,6 +207,25 @@ export class Daemon {
 
   private hostPlace() {
     return pipePath(this.o.dataDir, 'pty-host');
+  }
+
+  /**
+   * After an update, the terminal host of the older version goes on, because the terminals live in it.
+   * When no terminal runs, nobody needs the old one, and we can start the new one.
+   */
+  private async replaceIdleHost() {
+    const from = path.join(this.o.dataDir, 'pty-host.from');
+    const old = fs.existsSync(from) ? fs.readFileSync(from, 'utf8') : null;
+    if (old === path.dirname(this.runtime.ptyHost)) return;
+    const c = await Client.connect(this.hostPlace(), this.secret).catch(() => null);
+    if (!c) return;
+    const gone = new Promise((r) => c.once('close', r));
+    if ((await c.call<TermInfo[]>('list')).some((t) => t.exitCode === null)) {
+      c.close();
+      return;
+    }
+    await c.call('quit').catch(() => {});
+    await Promise.race([gone, sleep(3000)]);
   }
 
   private async connectHost() {
@@ -192,9 +258,11 @@ export class Daemon {
       const fine = live.stopping || m.exitCode === 0;
       this.ended(a.id, fine ? 'stopped' : 'failed', fine ? null : `It ended with code ${m.exitCode}.`);
     } else if (m.ev === 'title') {
-      live.claude?.onTitle(m.title);
+      live.tracker?.onTitle(m.title);
       this.useTitle(a, m.title);
-    } else if (m.ev === 'busy' && a.cli === 'shell') {
+    } else if (m.ev === 'busy' && a.cli !== 'shell') {
+      this.look(a.id);
+    } else if (m.ev === 'busy') {
       live.printedAt = Date.now();
       this.tell(a.id, { status: 'working', question: null });
       if (live.quiet) clearTimeout(live.quiet);
@@ -209,7 +277,8 @@ export class Daemon {
       const t = terms.get(a.id);
       if (t && t.exitCode === null) {
         this.watch(a);
-        this.live.get(a.id)!.claude?.onTitle(t.title);
+        this.live.get(a.id)!.tracker?.onTitle(t.title);
+        this.look(a.id);
         if (a.cli === 'codex') void this.joinBridge(a).catch(this.o.log);
       } else if (isRunning(a.status)) {
         this.change(a.id, { status: 'stopped', note: 'It stopped while AgenticPane was closed.' });
@@ -226,7 +295,8 @@ export class Daemon {
       question: asks ? { id: 'old', title: 'It has a question for you', detail: '', answerable: false } : null,
     };
     const live: Live = {
-      claude: null,
+      tracker: null,
+      looks: 0,
       bridge: null,
       quiet: null,
       stopping: false,
@@ -235,7 +305,8 @@ export class Daemon {
       told,
       screenAsks: null,
     };
-    if (a.cli === 'claude') live.claude = new ClaudeTracker((t) => this.tell(a.id, t), told);
+    const Kind = a.cli === 'claude' ? ClaudeTracker : a.cli === 'copilot' ? CopilotTracker : null;
+    if (Kind) live.tracker = new Kind((t) => this.tell(a.id, t), told);
     this.live.set(a.id, live);
     this.tell(a.id, told);
     if (a.status === 'starting') void this.watchStart(a.id, live);
@@ -260,6 +331,24 @@ export class Daemon {
     if (this.live.get(id) === live) this.tell(id, live.told);
   }
 
+  /** Reads the screen a few times, for a CLI that does not tell us everything. */
+  private look(id: string) {
+    const live = this.live.get(id);
+    if (!live?.tracker?.onScreen) return;
+    const already = live.looks > 0;
+    live.looks = LOOKS;
+    if (!already) void this.keepLooking(id, live);
+  }
+
+  private async keepLooking(id: string, live: Live) {
+    for (; live.looks > 0; live.looks--) {
+      await sleep(LOOK_MS);
+      const text = await this.host.call<string>('screen', { id }).catch(() => '');
+      if (this.live.get(id) !== live) return;
+      live.tracker?.onScreen?.(text);
+    }
+  }
+
   private tell(id: string, t: Tracked) {
     const live = this.live.get(id);
     if (!live) return;
@@ -276,6 +365,8 @@ export class Daemon {
     const keys = Object.keys(part) as (keyof AgentRow)[];
     if (keys.every((k) => a[k] === part[k])) return;
     if (part.status && part.status !== a.status) this.clock(a, part.status);
+    // The CLI writes its last numbers a moment after the end.
+    if (part.status === 'done') setTimeout(() => this.usage.look(0), 500).unref();
     Object.assign(a, part);
     this.store.saveAgent(a);
     this.push();
@@ -297,7 +388,60 @@ export class Daemon {
       changed = true;
       return { ...w, branch };
     });
+    for (const p of this.places.values()) {
+      const branch = p.folder ? branchOf(p.folder) : null;
+      if (branch === p.branch) continue;
+      p.branch = branch;
+      changed = true;
+    }
     if (changed) this.push();
+  }
+
+  private placeFor(id: string): Place {
+    const old = this.places.get(id);
+    if (old) return old;
+    const p: Place = { folder: null, branch: null, activity: null };
+    this.places.set(id, p);
+    return p;
+  }
+
+  /** Where the agent works, and what it does. Each event of its CLI tells a bit. */
+  private learn(id: string, e: HookEvent) {
+    const a = this.agents.get(id);
+    const w = a && this.workspaces.find((x) => x.id === a.workspaceId);
+    if (!w) return;
+    const p = this.placeFor(id);
+    let changed = false;
+    const doing = activityOf(e);
+    if (doing !== undefined && doing !== p.activity) {
+      p.activity = doing;
+      changed = true;
+    }
+    const at = placeOf(e, w.path);
+    if (at) {
+      const home = gitRootOf(w.path);
+      const inHome = home !== null && samePath(at.root, home);
+      const next = inHome ? (at.sure ? null : p.folder) : at.root;
+      if (next !== p.folder && !(next && p.folder && samePath(next, p.folder))) {
+        p.folder = next;
+        p.branch = next ? branchOf(next) : null;
+        changed = true;
+      }
+    }
+    if (changed) this.push();
+  }
+
+  /** Git is slow in big projects, and each window asks. So one answer serves all for a moment. */
+  private folderStatus(folder: string) {
+    const known = [...this.workspaces.map((w) => w.path), ...[...this.places.values()].flatMap((p) => p.folder ?? [])];
+    if (!known.some((k) => samePath(k, folder)))
+      throw new Error('This folder is not a workspace or the place of an agent.');
+    const key = path.resolve(folder).toLowerCase();
+    const old = this.statuses.get(key);
+    if (old && Date.now() - old.at < 2_000) return old.answer;
+    const answer = statusOf(folder).catch(() => null);
+    this.statuses.set(key, { at: Date.now(), answer });
+    return answer;
   }
 
   private useTitle(a: AgentRow, raw: string) {
@@ -307,12 +451,13 @@ export class Daemon {
       .replace(/^[^\p{L}\p{N}]*Action Required \| /u, '')
       .replace(/^[^\p{L}\p{N}"'(]+/u, '')
       .replace(` | ${folder}`, '')
+      .replace(/(^| - )GitHub Copilot$/, '')
       .trim();
     if (
       title &&
       title !== folder &&
       title !== LABELS[a.cli] &&
-      !/^[a-z]:\\|^\/|^(claude|codex|node)(\.exe)?$/i.test(title)
+      !/^[a-z]:\\|^\/|^(claude|codex|copilot|node)(\.exe)?$/i.test(title)
     ) {
       this.change(a.id, { title: title.slice(0, 200) });
     }
@@ -326,7 +471,7 @@ export class Daemon {
 
   private findPrograms() {
     this.programs.clear();
-    for (const id of ['claude', 'codex'] as const) {
+    for (const id of PROGRAMS) {
       const p = findProgram(id);
       if (p) this.programs.set(id, p);
     }
@@ -340,12 +485,13 @@ export class Daemon {
       const info: CliInfo = { id, label: LABELS[id], found: !!p, signedIn: null, version: null };
       if (!p || id === 'shell') return { ...info, signedIn: id === 'shell' ? true : null };
       const [version, signedIn] = await Promise.all([
-        runProgram(p, ['--version']).then((r) => /\d+\.\d+\.\d+\S*/.exec(r.out)?.[0] ?? null),
-        id === 'claude' ? claudeSignedIn(p) : codexSignedIn(p),
+        runProgram(p, ['--version']).then((r) => /\d+\.\d+\.\d+[\w+-]*/.exec(r.out)?.[0] ?? null),
+        // Copilot has no command that tells us.
+        id === 'claude' ? claudeSignedIn(p) : id === 'codex' ? codexSignedIn(p) : null,
       ]);
       return { ...info, version, signedIn };
     };
-    this.clis = await Promise.all((['claude', 'codex', 'shell'] as const).map(one));
+    this.clis = await Promise.all(([...PROGRAMS, 'shell'] as const).map(one));
     this.push();
   }
 
@@ -392,9 +538,20 @@ export class Daemon {
         if (!resume) this.change(a.id, { session: crypto.randomUUID(), resumable: false });
         const settingsFile = path.join(this.o.dataDir, `claude-${a.id}.json`);
         const url = `http://127.0.0.1:${this.hooks.port}/hook/${a.id}`;
-        fs.writeFileSync(settingsFile, JSON.stringify(claudeHookSettings(url)), { mode: 0o600 });
+        const line = claudeStatusLine({ node: this.runtime.node, program: this.runtime.statusLine, url, cwd });
+        fs.writeFileSync(settingsFile, JSON.stringify(claudeHookSettings(url, line)), { mode: 0o600 });
         term.args = [...program.first, ...claudeLaunch({ sessionId: a.session!, resume, settingsFile, task })];
         term.env!.AGENTICPANE_HOOK_TOKEN = this.token('hook', a.id);
+      } else if (a.cli === 'copilot') {
+        if (!a.resumable || !a.session) this.change(a.id, { session: crypto.randomUUID(), resumable: false });
+        const pluginDir = this.copilotDir(a.id);
+        const plugin = copilotPlugin(`http://127.0.0.1:${this.hooks.port}/hook/${a.id}`, this.token('hook', a.id));
+        fs.mkdirSync(pluginDir, { recursive: true, mode: 0o700 });
+        for (const [name, content] of Object.entries(plugin)) {
+          fs.writeFileSync(path.join(pluginDir, name), JSON.stringify(content), { mode: 0o600 });
+        }
+        term.args = [...program.first, ...copilotLaunch({ sessionId: a.session!, pluginDir, task })];
+        Object.assign(term.env!, COPILOT_ENV);
       } else if (a.cli === 'codex') {
         this.change(a.id, { bridge: crypto.randomBytes(6).toString('hex') });
         const config: BridgeConfig = {
@@ -441,6 +598,10 @@ export class Daemon {
     if (this.live.get(id) === live) await this.host.call('write', { id, data: `${command}\r` }).catch(this.o.log);
   }
 
+  private copilotDir(id: string) {
+    return path.join(this.o.dataDir, `copilot-${id}`);
+  }
+
   private bridgePlace(a: AgentRow) {
     return pipePath(this.o.dataDir, `codex-${a.bridge}`);
   }
@@ -469,10 +630,11 @@ export class Daemon {
   private ended(id: string, status: 'stopped' | 'failed', note: string | null) {
     const live = this.live.get(id);
     this.live.delete(id);
-    live?.claude?.stop();
+    live?.tracker?.stop();
     live?.bridge?.close();
     if (live?.quiet) clearTimeout(live.quiet);
     fs.rmSync(path.join(this.o.dataDir, `claude-${id}.json`), { force: true });
+    fs.rmSync(this.copilotDir(id), { recursive: true, force: true });
     this.change(id, { status, note, question: null });
   }
 
@@ -495,6 +657,18 @@ export class Daemon {
     await this.host.call('kill', { id }).catch(() => {});
     for (let i = 0; i < 30 && alive(); i++) await sleep(100);
     if (alive()) this.ended(id, 'stopped', null);
+  }
+
+  /** Stops it and starts it again in the same conversation, for example so that it loads new tools. */
+  private async restartAgent(a: AgentRow) {
+    if (this.restarting.has(a.id)) return;
+    this.restarting.add(a.id);
+    try {
+      await this.stopAgent(a.id);
+      if (this.agents.get(a.id) === a && !isRunning(a.status)) await this.launch(a, '');
+    } finally {
+      this.restarting.delete(a.id);
+    }
   }
 
   // ---------- layout
@@ -543,7 +717,14 @@ export class Daemon {
   // ---------- views
 
   private shown({ session: _s, resumable: _r, autoTitle: _t, bridge: _b, command: _c, ...a }: AgentRow): Agent {
-    return a;
+    const p = this.places.get(a.id);
+    const w = this.workspaces.find((x) => x.id === a.workspaceId);
+    return {
+      ...a,
+      folder: p?.folder ?? null,
+      branch: p?.folder ? p.branch : (w?.branch ?? null),
+      activity: a.status === 'working' ? (p?.activity ?? null) : null,
+    };
   }
 
   private state(): AppState {
@@ -553,6 +734,7 @@ export class Daemon {
       agents: [...this.agents.values()].map((a) => this.shown(a)),
       layout: this.layout,
       clis: this.clis,
+      machines: [{ id: 'here', name: os.hostname(), here: true }],
     };
   }
 
@@ -603,6 +785,28 @@ export class Daemon {
         return this.state();
       case 'workspace.add':
         return this.addWorkspace(a.path);
+      case 'workspace.branches': {
+        const w = this.workspaces.find((x) => x.id === a.id);
+        if (!w) return [];
+        const mine = [...this.agents.values()].filter((x) => x.workspaceId === w.id);
+        const folder = mine
+          .map((x) => this.places.get(x.id)?.folder)
+          .find((f) => f && a.folder && samePath(f, a.folder));
+        return branchesOf(folder ?? w.path);
+      }
+      case 'folder.status':
+        return this.folderStatus(a.folder);
+      case 'workspace.move': {
+        const from = this.workspaces.findIndex((w) => w.id === a.id);
+        if (from < 0) throw new Error('This workspace is gone.');
+        const next = [...this.workspaces];
+        const [w] = next.splice(from, 1);
+        next.splice(a.index > from ? a.index - 1 : a.index, 0, w!);
+        this.workspaces = next;
+        this.store.orderWorkspaces(next.map((x) => x.id));
+        this.push();
+        return null;
+      }
       case 'workspace.remove': {
         const mine = [...this.agents.values()].filter((x) => x.workspaceId === a.id);
         if (mine.some((x) => isRunning(x.status))) throw new Error('Stop the agents in this workspace first.');
@@ -624,6 +828,9 @@ export class Daemon {
         await this.launch(row, '');
         return null;
       }
+      case 'agent.restart':
+        await this.restartAgent(this.agent(a.id));
+        return null;
       case 'agent.remove':
         this.agent(a.id);
         await this.removeAgent(a.id);
@@ -634,8 +841,8 @@ export class Daemon {
         return null;
       case 'agent.answer': {
         const live = this.live.get(this.agent(a.id).id);
-        const ok = live?.claude
-          ? live.claude.answer(a.questionId, a.yes)
+        const ok = live?.tracker
+          ? live.tracker.answer(a.questionId, a.yes)
           : await live?.bridge?.call('answer', { questionId: a.questionId, yes: a.yes });
         if (!ok) throw new Error('This question is already closed.');
         return null;
@@ -646,6 +853,13 @@ export class Daemon {
       case 'clis.check':
         await this.checkClis();
         return null;
+      case 'usage.read':
+        return this.usage.read(a);
+      case 'usage.agents': {
+        const mine = [...this.agents.values()].filter((x) => x.session);
+        const tokens = await this.usage.sessions(mine.map((x) => x.session!));
+        return Object.fromEntries(mine.flatMap((x) => (tokens[x.session!] ? [[x.id, tokens[x.session!]]] : [])));
+      }
       case 'term.attach':
         await (await this.lineFor(peer)).call('attach', { id: a.id });
         return null;
@@ -708,7 +922,7 @@ export class Daemon {
       this.server.close();
       this.host.close();
       for (const l of this.live.values()) {
-        l.claude?.stop();
+        l.tracker?.stop();
         l.bridge?.close();
         if (l.quiet) clearTimeout(l.quiet);
       }

@@ -93,16 +93,19 @@ beforeEach(() => {
   const bin = path.join(root, 'bin');
   for (const d of [project, bin]) fs.mkdirSync(d);
   fs.writeFileSync(path.join(bin, 'claude.js'), FAKE_CLAUDE);
-  fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}"  "%~dp0\\claude.js" %*\r\n`);
-  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.js" "$@"\n`, {
-    mode: 0o755,
-  });
+  fs.copyFileSync(path.join(import.meta.dirname, 'fake-copilot.mjs'), path.join(bin, 'copilot.mjs'));
+  for (const [name, file] of Object.entries({ claude: 'claude.js', copilot: 'copilot.mjs' })) {
+    fs.writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}"  "%~dp0\\${file}" %*\r\n`);
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${bin}/${file}" "$@"\n`, {
+      mode: 0o755,
+    });
+  }
   // Only our own folder and the system: the real CLIs of the person who runs this test must not be used.
   const system =
     process.platform === 'win32'
       ? [path.dirname(process.execPath), `${process.env.SystemRoot}\\System32`]
       : ['/usr/local/bin', '/usr/bin', '/bin'];
-  env = { ...process.env, PATH: [bin, ...system].join(path.delimiter) };
+  env = { ...process.env, AGENTICPANE_USAGE_HOME: root, PATH: [bin, ...system].join(path.delimiter) };
   if (process.platform === 'win32')
     for (const k of Object.keys(env)) if (/^path$/i.test(k) && k !== 'PATH') delete env[k];
 });
@@ -134,6 +137,33 @@ describe('daemon', () => {
     expect((await c.call<AppState>('state')).layout.windows[0]!.active).toBe(a.id);
     await expect(c.call('workspace.add', { path: path.join(root, 'nope') })).rejects.toThrow('not a folder');
     await expect(c.call('agent.start', { workspaceId: a.id, cli: 'rm' })).rejects.toThrow('not right');
+  });
+
+  it('keeps the order of the projects that the user made, also after a new start', async () => {
+    startDaemon();
+    let c = await connect();
+    const ids: string[] = [];
+    for (const n of ['a', 'b', 'c']) {
+      const p = path.join(root, n);
+      fs.mkdirSync(p, { recursive: true });
+      ids.push((await c.call('workspace.add', { path: p })).id);
+    }
+    const names = async () => (await c.call<AppState>('state')).workspaces.map((w) => w.name).join('');
+    await c.call('workspace.move', { id: ids[0], index: 3 });
+    expect(await names()).toBe('bca');
+    await c.call('workspace.move', { id: ids[2], index: 0 });
+    expect(await names()).toBe('cba');
+    await c.call('workspace.move', { id: ids[1], index: 1 });
+    expect(await names()).toBe('cba');
+    await expect(c.call('workspace.move', { id: 'nope', index: 0 })).rejects.toThrow('gone');
+    await c.call('shutdown', {});
+    await sleep(400);
+    startDaemon();
+    c = await connect();
+    expect(await names()).toBe('cba');
+    fs.mkdirSync(path.join(root, 'd'));
+    await c.call('workspace.add', { path: path.join(root, 'd') });
+    expect(await names()).toBe('cbad');
   });
 
   it('starts Claude Code with a task, shows its question, and takes the answer from outside', async () => {
@@ -169,6 +199,51 @@ describe('daemon', () => {
     await reach(c, id, 'idle');
     await sleep(1500);
     expect((await agentIn(c, id)).status).toBe('idle');
+
+    // Restart does both, and two quick presses do it once.
+    const seen: string[] = [];
+    c.on('event', (m) => {
+      const now = m.ev === 'state' && (m.state as AppState).agents.find((a) => a.id === id)!.status;
+      if (now && now !== seen.at(-1)) seen.push(now);
+    });
+    await Promise.all([c.call('agent.restart', { id }), c.call('agent.restart', { id })]);
+    await reach(c, id, 'idle');
+    await sleep(800);
+    expect(seen.filter((x) => x === 'starting')).toHaveLength(1);
+    expect(s.text).toContain('ARGS --resume');
+  });
+
+  it('follows Copilot: a question, a yes in the terminal, the end, a restart, and Escape', async () => {
+    startDaemon();
+    const c = await connect();
+    const w = await c.call('workspace.add', { path: project });
+    const info = await until(
+      async () => (await c.call<AppState>('state')).clis.find((x) => x.id === 'copilot'),
+      'the tools are checked',
+    );
+    expect(info).toMatchObject({ label: 'Copilot', found: true, version: '9.9.8', signedIn: null });
+    const task = '- add "ws" & test it';
+    const { id } = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'copilot', task });
+    const s = screenOf(c, id);
+    await c.call('term.attach', { id });
+    const asked = await reach(c, id, 'needs');
+    expect(asked.question).toMatchObject({ title: 'Run this command?', detail: 'pnpm add ws', answerable: false });
+    expect(asked.title).toBe('Adding a package');
+    expect(s.text).toContain(`TASK ${task}`);
+    const session = /session ([\w-]{36})/.exec(s.text)![1]!;
+    await c.call('term.write', { id, data: '\r' });
+    await reach(c, id, 'working'); // no hook says this: it comes from the screen
+    await reach(c, id, 'done');
+
+    s.text = '';
+    await c.call('agent.restart', { id });
+    await reach(c, id, 'idle');
+    expect(s.text).toContain(`session ${session}`);
+
+    const two = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'copilot', task: 'x' });
+    await reach(c, two.id, 'needs');
+    await c.call('term.write', { id: two.id, data: '\x1b' });
+    expect((await reach(c, two.id, 'idle')).question).toBeNull();
   });
 
   it('keeps agents and screens when the daemon dies', async () => {

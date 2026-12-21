@@ -20,6 +20,18 @@ const bridge: Bridge = {
   shown: (chars) => ipcRenderer.send('shown', chars),
   pickFolder: () => ipcRenderer.invoke('pickFolder'),
   openLink: (url) => ipcRenderer.send('openLink', url),
+  async openFolder(id) {
+    const error = await ipcRenderer.invoke('openFolder', id);
+    if (error) throw new Error(error);
+  },
+  editors: () => ipcRenderer.invoke('editors'),
+  setEditor: (id) => ipcRenderer.invoke('setEditor', id),
+  pickEditor: () => ipcRenderer.invoke('pickEditor'),
+  async openInEditor(id) {
+    const error = await ipcRenderer.invoke('openInEditor', id);
+    if (error) throw new Error(error);
+  },
+  front: (workspaceId, agentId) => ipcRenderer.send('front', workspaceId, agentId),
   tabDrag: (phase: string, tab?: unknown) => ipcRenderer.send('tabDrag', phase, tab),
   frame: (colors) => ipcRenderer.send('frame', colors),
   looking: (ids) => ipcRenderer.send('looking', ids),

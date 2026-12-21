@@ -1,9 +1,9 @@
-/** A workspace tab that moves over the whole desktop, from window to window or out into its own window. */
+/** A workspace that moves over the whole desktop, from window to window or out into its own window. */
 import crypto from 'node:crypto';
 import { MAIN_WINDOW } from '@agenticpane/protocol';
 import { BrowserWindow, screen } from 'electron';
 import type { TabDrag } from '../shared/bridge.ts';
-import { changeLayout, loadPage, pagePrefs, send, state, type Win, wins } from './windows.ts';
+import { changeLayout, loadPage, pagePrefs, send, showWindow, state, type Win, wins } from './windows.ts';
 
 let drag: { tab: TabDrag; from: Win; over: Win | null } | null = null;
 let ghost: BrowserWindow | null = null;
@@ -88,10 +88,13 @@ export function tabDrag(from: Win, phase: 'start' | 'move' | 'end' | 'cancel', t
   }
   const size = from.win.getNormalBounds();
   const at = { x: Math.round(p.x - 120), y: Math.round(p.y - 18), width: size.width, height: size.height };
-  const alone = state?.layout.windows.find((w) => w.id === from.id)?.tabs.length === 1;
-  if (alone && from.id !== MAIN_WINDOW) {
+  const home = state?.layout.windows.find((w) => w.tabs.includes(t.workspaceId));
+  const alone = home && home.id !== MAIN_WINDOW && home.tabs.length === 1 && wins.get(home.id);
+  if (alone) {
     // It is already in its own window, so the whole window moves.
-    from.win.setBounds(at);
+    const { width, height } = alone.win.getNormalBounds();
+    alone.win.setBounds({ ...at, width, height });
+    showWindow(alone);
     return;
   }
   void changeLayout({ kind: 'tearOff', workspaceId: t.workspaceId, windowId: crypto.randomUUID(), bounds: at });

@@ -44,6 +44,11 @@ export class Store {
       .prepare('INSERT INTO workspaces (id, name, path, at) VALUES (?, ?, ?, ?)')
       .run(w.id, w.name, w.path, Date.now());
   }
+  /** New workspaces get the time as their place, so they always come after these. */
+  orderWorkspaces(ids: string[]) {
+    const place = this.db.prepare('UPDATE workspaces SET at = ? WHERE id = ?');
+    for (const [i, id] of ids.entries()) place.run(i, id);
+  }
   removeWorkspace(id: string) {
     this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
   }

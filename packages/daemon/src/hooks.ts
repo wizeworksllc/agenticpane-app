@@ -10,7 +10,7 @@ export interface HookTarget {
 }
 const MAX_BODY = 20 * 1024 * 1024;
 
-/** Claude Code calls this when something happens. Only this computer can reach it, and each agent has its own token. */
+/** Claude Code and Copilot call this when something happens. Only this computer can reach it, and each agent has its own token. */
 export async function startHookServer(wantedPort: number | null, find: (agentId: string) => HookTarget | null) {
   const server = http.createServer((q, r) => {
     const target = find(/^\/hook\/([\w-]+)$/.exec(q.url ?? '')?.[1] ?? '');
@@ -37,7 +37,9 @@ export async function startHookServer(wantedPort: number | null, find: (agentId:
         sent = true;
       });
       try {
-        target.onHook(JSON.parse(Buffer.concat(parts).toString()), reply);
+        const e = JSON.parse(Buffer.concat(parts).toString());
+        // Copilot writes this name in two ways.
+        target.onHook({ ...e, session_id: e.session_id ?? e.sessionId }, reply);
       } catch {
         reply({});
       }

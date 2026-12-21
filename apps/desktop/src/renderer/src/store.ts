@@ -1,15 +1,17 @@
-import type {
-  Agent,
-  AppState,
-  LayoutChange,
-  OpArgs,
-  OpName,
-  OpResult,
-  WindowLayout,
-  Workspace,
+import {
+  type Agent,
+  type AppState,
+  type LayoutChange,
+  MAIN_WINDOW,
+  type OpArgs,
+  type OpName,
+  type OpResult,
+  type WindowLayout,
+  type Workspace,
 } from '@agenticpane/protocol';
 import { useSyncExternalStore } from 'react';
-import type { Bridge } from '../../shared/bridge.ts';
+import type { Bridge, EditorChoice } from '../../shared/bridge.ts';
+import { USAGE_START, type UsagePrefs } from '../../shared/usage.ts';
 
 declare global {
   interface Window {
@@ -57,17 +59,54 @@ void ap.call('state', {}).then(
 
 /** Something went wrong, in words for the user. */
 export const problem = cell<{ text: string; at: number } | null>(null);
+const tell = (e: unknown) => problem.set({ text: e instanceof Error ? e.message : String(e), at: Date.now() });
+export const openFolder = (workspaceOrAgentId: string) => ap.openFolder(workspaceOrAgentId).catch(tell);
+export const copyText = (text: string) => navigator.clipboard.writeText(text).catch(tell);
+export type SettingsPage = 'look' | 'terminals' | 'editor' | 'bar' | 'usage' | 'agents' | 'keys';
+/** The settings window, open at one page, or closed. */
+export const settingsAt = cell<SettingsPage | null>(null);
+
+// ---------- the code editor of the user
+export const editors = cell<EditorChoice | null>(null);
+/** Again when the window comes back, because the user may have installed one, or chosen one in another window. */
+export const loadEditors = () => ap.editors().then(editors.set, () => {});
+void loadEditors();
+window.addEventListener('focus', () => void loadEditors());
+const chosenOf = (c: EditorChoice | null) => c?.list.find((e) => e.id === c.chosen) ?? null;
+/** "Open in VS Code", or a word that leads to the settings when there is no editor yet. */
+export const useEditorLabel = () => {
+  const name = chosenOf(editors.use())?.name;
+  return name ? `Open in ${name}` : 'Open in a code editor…';
+};
+/** The project, or the folder where an agent works now, in the editor. Without one, the user picks one first. */
+/** What the code button opens: the pane that you type in, or else the workspace in front. */
+export function editorTarget(): string | null {
+  const s = state.get();
+  const win = s && myWindow(s);
+  if (!s || !win) return null;
+  const a = s.agents.find((x) => x.id === focused.get());
+  return a && shownIn(win).includes(a.workspaceId) ? a.id : win.active;
+}
+export function openInEditor(workspaceOrAgentId: string) {
+  if (!chosenOf(editors.get())) settingsAt.set('editor');
+  else void ap.openInEditor(workspaceOrAgentId).catch(tell);
+}
 export async function ask<K extends OpName>(op: K, args: OpArgs<K>): Promise<OpResult<K> | undefined> {
   try {
     return await ap.call(op, args);
   } catch (e) {
-    problem.set({ text: e instanceof Error ? e.message : String(e), at: Date.now() });
+    tell(e);
     return undefined;
   }
 }
 export const layout = (change: LayoutChange) => ask('layout.apply', { change });
 
 export const myWindow = (s: AppState): WindowLayout | undefined => s.layout.windows.find((w) => w.id === ap.windowId);
+/** The workspaces on the screen of a window, from left to right. */
+export function shownIn(win: WindowLayout): string[] {
+  const ids = [win.active, win.split?.workspaceId].filter((id) => !!id) as string[];
+  return win.split?.side === 'left' ? ids.reverse() : ids;
+}
 export const workspaceOf = (s: AppState, id: string | null | undefined): Workspace | undefined =>
   s.workspaces.find((w) => w.id === id);
 export const agentsIn = (s: AppState, workspaceId: string): Agent[] =>
@@ -75,12 +114,50 @@ export const agentsIn = (s: AppState, workspaceId: string): Agent[] =>
 
 /** The pane that has the keyboard, for each window. */
 export const focused = cell<string | null>(null);
+/**
+ * The workspace in front: the one of the pane that you type in. With two workspaces side by side,
+ * a click in the right one brings it to the front, also in the sidebar.
+ */
+export function useFront(s: AppState, win: WindowLayout): string | null {
+  const now = focused.use();
+  const at = s.agents.find((a) => a.id === now)?.workspaceId;
+  return at && shownIn(win).includes(at) ? at : win.active;
+}
 /** The pane that fills the whole workspace, if there is one. */
 export const zoomed = cell<string | null>(null);
 /** Asks a terminal to take the keyboard. */
 export const wantFocus = cell<{ id: string } | null>(null);
 
+/** The window that has a workspace. The main window has all that no other window has. */
+export const homeOf = (s: AppState, workspaceId: string) =>
+  s.layout.windows.find((w) => w.tabs.includes(workspaceId))?.id ?? MAIN_WINDOW;
+/** The workspaces that this window can show, in the order that the user sees. */
+export const workspacesHere = (s: AppState, win: WindowLayout): string[] =>
+  win.id === MAIN_WINDOW ? s.workspaces.map((w) => w.id).filter((id) => homeOf(s, id) === MAIN_WINDOW) : win.tabs;
+const isElsewhere = (workspaceId: string) => {
+  const s = state.get();
+  return !!s && homeOf(s, workspaceId) !== ap.windowId;
+};
+
+export function showWorkspace(id: string) {
+  if (isElsewhere(id)) ap.front(id);
+  else void layout({ kind: 'show', workspaceId: id });
+}
+export function ownWindow(id: string) {
+  const bounds = {
+    x: window.screenX + 60,
+    y: window.screenY + 60,
+    width: window.outerWidth,
+    height: window.outerHeight,
+  };
+  void layout({ kind: 'tearOff', workspaceId: id, windowId: crypto.randomUUID(), bounds });
+}
+
 export async function goTo(a: Agent) {
+  if (isElsewhere(a.workspaceId)) {
+    ap.front(a.workspaceId, a.id);
+    return;
+  }
   await layout({ kind: 'show', workspaceId: a.workspaceId });
   if (zoomed.get() && zoomed.get() !== a.id) zoomed.set(null);
   focused.set(a.id);
@@ -93,16 +170,37 @@ export async function openProject() {
 
 // ---------- choices of the user, the same in all windows
 type Theme = 'system' | 'light' | 'dark';
-interface Prefs {
+/** The parts of the status bar. Each one can be turned off. */
+export const BAR_PARTS = {
+  computer: 'The computer',
+  place: 'The project and the folder',
+  branch: 'The branch and its changes',
+  activity: 'What the agent does now',
+  usage: 'Token usage',
+  states: 'The agents and their states',
+} as const;
+export type BarPart = keyof typeof BAR_PARTS;
+export interface Prefs {
   theme: Theme;
   fontSize: number;
   /** The colors of the terminals. They do not follow the theme of the app. */
   lightTerminals: boolean;
+  usage: UsagePrefs;
+  smallSideBar: boolean;
+  bar: Record<BarPart, boolean>;
 }
 const readPrefs = (): Prefs => {
-  const start: Prefs = { theme: 'system', fontSize: 13, lightTerminals: false };
+  const start: Prefs = {
+    theme: 'system',
+    fontSize: 13,
+    lightTerminals: false,
+    usage: USAGE_START,
+    smallSideBar: false,
+    bar: { computer: true, place: true, branch: true, activity: true, usage: true, states: true },
+  };
   try {
-    return { ...start, ...JSON.parse(localStorage.getItem('prefs') ?? '{}') };
+    const saved = JSON.parse(localStorage.getItem('prefs') ?? '{}');
+    return { ...start, ...saved, bar: { ...start.bar, ...saved.bar }, usage: { ...start.usage, ...saved.usage } };
   } catch {
     return start;
   }

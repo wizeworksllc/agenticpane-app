@@ -2,8 +2,11 @@
  * Claude Code, the normal program in a terminal. We learn its state from two places:
  * hooks (Claude Code calls us) and the window title (it starts with a sign that shows if it works).
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { Question } from '@agenticpane/protocol';
-import { type Program, runProgram } from './find.ts';
+import { findProgram, type Program, runProgram } from './find.ts';
 import { type Report, short, type Tracked } from './track.ts';
 
 export interface HookEvent {
@@ -12,6 +15,10 @@ export interface HookEvent {
   tool_name?: string;
   tool_input?: Record<string, unknown>;
   notification_type?: string;
+  message?: string;
+  rate_limits?: unknown;
+  /** The folder of the CLI. Claude Code and Copilot send it with each event. */
+  cwd?: string;
 }
 /** What we send back to Claude Code. An empty object means "go on as normal". */
 export type HookReply = Record<string, unknown>;
@@ -19,7 +26,47 @@ export type HookReply = Record<string, unknown>;
 const HOOKS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'Stop'];
 export const TOKEN_ENV = 'AGENTICPANE_HOOK_TOKEN';
 
-export function claudeHookSettings(url: string) {
+type StatusLine = Record<string, unknown> & { command?: unknown };
+/** The status line that the user chose, if any. The project wins from the user's own settings, as in Claude Code. */
+function ownStatusLine(cwd: string, env: NodeJS.ProcessEnv): StatusLine | null {
+  const home = env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
+  const places = [
+    path.join(cwd, '.claude', 'settings.local.json'),
+    path.join(cwd, '.claude', 'settings.json'),
+    path.join(home, 'settings.json'),
+  ];
+  for (const p of places) {
+    try {
+      const { statusLine } = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (statusLine) return statusLine;
+    } catch {
+      // Not there.
+    }
+  }
+  return null;
+}
+
+/** Claude Code gives the plan limits only to a status line. Ours sends them to us, and runs the user's own one. */
+export function claudeStatusLine(o: {
+  node: string;
+  program: string;
+  url: string;
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+}) {
+  const env = o.env ?? process.env;
+  const own = ownStatusLine(o.cwd, env);
+  if (own && typeof own.command !== 'string') return null;
+  const words = [o.node, o.program, o.url].map((w) => w.replaceAll('\\', '/'));
+  const quote = words.some((w) => /[^\w:/.@+-]/.test(w));
+  // Quotes work in Git Bash, but PowerShell would only print the text.
+  if (quote && process.platform === 'win32' && !findProgram('git', env)) return null;
+  if (own) words.push(Buffer.from(own.command as string).toString('base64'));
+  const command = words.map((w) => (quote ? `'${w.replaceAll("'", "'\\''")}'` : w)).join(' ');
+  return { type: 'command', ...own, command };
+}
+
+export function claudeHookSettings(url: string, statusLine: object | null = null) {
   const hook = (timeout: number) => [
     {
       hooks: [
@@ -28,6 +75,7 @@ export function claudeHookSettings(url: string) {
     },
   ];
   return {
+    ...(statusLine && { statusLine }),
     hooks: {
       ...Object.fromEntries(HOOKS.map((h) => [h, hook(5)])),
       // This call stays open while the question is open, so it may take a day.

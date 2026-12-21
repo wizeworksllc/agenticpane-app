@@ -1,5 +1,7 @@
 /** Acts like Claude Code for our tests: same hooks, same window title signs. It costs nothing. */
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 
 const args = process.argv.slice(2);
 if (args[0] === '--version') {
@@ -26,6 +28,29 @@ const blue = (t) => `\x1b[94m${t}\x1b[0m`;
 const ok = (t) => `\x1b[32m✓\x1b[0m ${t}`;
 const prompt = () => process.stdout.write('\r\n\x1b[90m❯\x1b[0m ');
 
+/** After an answer: a line in the file of the conversation, and the status line gets the plan limits. */
+async function count(tokens) {
+  const home = process.env.TEST_HOME;
+  if (!home) return;
+  const session = args[args.findIndex((a) => a === '--session-id' || a === '--resume') + 1];
+  const file = path.join(home, '.claude', 'projects', 'test', `${session}.jsonl`);
+  const usage = { input_tokens: 1, cache_read_input_tokens: tokens - 101, output_tokens: 100 };
+  const message = { id: `${session}-${Date.now()}`, model: 'claude-test', usage };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const o = { type: 'assistant', timestamp: new Date().toISOString(), sessionId: session, cwd: process.cwd(), message };
+  fs.appendFileSync(file, `${JSON.stringify(o)}\n`);
+  const at = Math.floor(Date.now() / 1000);
+  const rate_limits = {
+    five_hour: { used_percentage: 62, resets_at: at + 7000 },
+    seven_day: { used_percentage: 41.4, resets_at: at + 300_000 },
+  };
+  const p = spawn(process.env.TEST_SHELL ?? 'sh', ['-c', settings.statusLine.command], { windowsHide: true });
+  p.stdin.end(JSON.stringify({ rate_limits }));
+  let out = '';
+  for await (const d of p.stdout) out += d;
+  if (out) console.log(out.trim());
+}
+
 process.stdin.setRawMode(true);
 process.stdin.on('data', (d) => {
   if (d.includes(3)) process.exit(0);
@@ -49,7 +74,19 @@ if (task) {
     title(`◐ ${task}`);
     console.log(ok(`You said: ${r.hookSpecificOutput?.decision.behavior ?? 'nothing'}`));
   }
-  if (/slow/.test(task)) await sleep(600_000);
+  if (/worktree/.test(task)) {
+    // It works in a worktree next to the project, as people do with many agents.
+    const file = path.join(`${process.cwd()}-usage`, 'src', 'from-the-agent.ts');
+    await hook('PreToolUse', { tool_name: 'Write', tool_input: { file_path: file }, cwd: process.cwd() });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'export {};\n');
+    await hook('PostToolUse', { tool_name: 'Write', tool_input: { file_path: file }, cwd: process.cwd() });
+  }
+  if (/slow/.test(task)) {
+    await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'pnpm test --watch' }, cwd: process.cwd() });
+    await sleep(600_000);
+  }
+  await count(48_200);
   console.log('\r\nDone.');
   await hook('Stop');
   title(`✳ ${task}`);

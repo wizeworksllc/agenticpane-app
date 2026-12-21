@@ -14,25 +14,35 @@ import {
 } from '@wizeworks/silicaui-react';
 import { FolderOpen } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { askQuit, quit, SideBar, StatusBar, searchOpen, TitleBar } from './chrome.tsx';
+import { askQuit, quit, searchOpen, TopRow } from './chrome.tsx';
+import { DropShade, useWorkspaceDrops } from './drag.tsx';
 import { NewAgent, newAgentFor } from './NewAgent.tsx';
+import { SETTINGS_KEY, Settings } from './Settings.tsx';
+import { SIDE_BAR_KEY, SideBar, toggleSideBar } from './SideBar.tsx';
+import { StatusBar } from './StatusBar.tsx';
 import {
   agentsIn,
   ap,
+  editorTarget,
   focused,
   goTo,
   isMac,
   layout,
   myWindow,
+  openInEditor,
   openProject,
   problem,
   setPrefs,
+  settingsAt,
+  shownIn,
+  showWorkspace,
   state,
   wantFocus,
   workspaceOf,
+  workspacesHere,
   zoomed,
 } from './store.ts';
-import { TabRow } from './Tabs.tsx';
+import { KeepAgentTokens } from './Usage.tsx';
 import { WorkspaceView } from './WorkspaceView.tsx';
 
 function Problems() {
@@ -53,10 +63,13 @@ const activeWorkspace = () => {
   const s = state.get();
   return s ? (myWindow(s)?.active ?? null) : null;
 };
-const nextTab = (step: number) => {
-  const w = state.get() && myWindow(state.get()!);
-  if (!w?.active || w.tabs.length < 2) return;
-  const id = w.tabs[(w.tabs.indexOf(w.active) + step + w.tabs.length) % w.tabs.length]!;
+const nextWorkspace = (step: number) => {
+  const s = state.get();
+  const w = s && myWindow(s);
+  if (!s || !w?.active) return;
+  const list = workspacesHere(s, w);
+  const id = list[(list.indexOf(w.active) + step + list.length) % list.length];
+  if (!id || id === w.active) return;
   void layout({ kind: 'show', workspaceId: id });
 };
 
@@ -70,11 +83,17 @@ function onKey(e: KeyboardEvent) {
   if (mine && key === 'k') searchOpen.set(!searchOpen.get());
   else if (mine && key === 'n') newAgentFor.set(activeWorkspace());
   else if (mine && key === 'o') void openProject();
+  else if (mine && key === 'b' && ap.windowId === 'main') toggleSideBar();
   else if (mine && key === 'u') {
     const a = nextWaiting(s);
     if (a) void goTo(a);
   } else if (mine && key === 'enter' && focused.get()) zoomed.set(zoomed.get() ? null : focused.get());
-  else if (e.ctrlKey && key === 'tab') nextTab(e.shiftKey ? -1 : 1);
+  else if (mine && key === 'e') {
+    const id = editorTarget();
+    if (id) openInEditor(id);
+  } else if (e.ctrlKey && key === 'tab') nextWorkspace(e.shiftKey ? -1 : 1);
+  else if ((isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && key === ',')
+    settingsAt.set(settingsAt.get() ? null : 'look');
   else used = false;
   if (used) {
     e.preventDefault();
@@ -98,7 +117,7 @@ function Search({ s }: { s: AppState }) {
       label: w.name,
       description: w.path,
       group: 'Workspaces',
-      onSelect: () => void layout({ kind: 'show', workspaceId: w.id }),
+      onSelect: () => showWorkspace(w.id),
     })),
     {
       id: 'new',
@@ -117,6 +136,21 @@ function Search({ s }: { s: AppState }) {
       onSelect: () => {
         const a = nextWaiting(s);
         if (a) void goTo(a);
+      },
+    },
+    ...(ap.windowId === 'main'
+      ? [{ id: 'side', label: 'Small or wide sidebar', shortcut: SIDE_BAR_KEY, group: 'Do', onSelect: toggleSideBar }]
+      : []),
+    { id: 'settings', label: 'Settings', shortcut: SETTINGS_KEY, group: 'Do', onSelect: () => settingsAt.set('look') },
+    { id: 'usage', label: 'Token usage settings', group: 'Do', onSelect: () => settingsAt.set('usage') },
+    {
+      id: 'editor',
+      label: 'Open in the code editor',
+      shortcut: `${k}E`,
+      group: 'Do',
+      onSelect: () => {
+        const id = editorTarget();
+        if (id) openInEditor(id);
       },
     },
     { id: 'light', label: 'Light theme', group: 'Do', onSelect: () => setPrefs({ theme: 'light' }) },
@@ -160,11 +194,13 @@ function Quit() {
 
 export function App() {
   const s = state.use();
-  const body = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLElement>(null);
+  const land = useWorkspaceDrops({ side, strip, body });
   const win = s && myWindow(s);
-  const shown = win ? [win.active, win.split?.workspaceId].filter((x) => !!x) : [];
-  if (win?.split?.side === 'left') shown.reverse();
-  const visible = s ? shown.flatMap((id) => agentsIn(s, id!).map((a) => a.id)) : [];
+  const shown = win ? shownIn(win) : [];
+  const visible = s ? shown.flatMap((id) => agentsIn(s, id).map((a) => a.id)) : [];
   const key = visible.join(' ');
 
   useEffect(() => {
@@ -191,11 +227,11 @@ export function App() {
   if (!s || !win) return <div className="app-drag h-full bg-base-100" />;
   return (
     <div className="flex h-full flex-col bg-base-100 text-base-content">
-      <TitleBar s={s} win={win} />
+      <TopRow s={s} win={win} land={land} strip={strip} />
       <div className="flex min-h-0 flex-1">
-        {win.id === 'main' && <SideBar s={s} win={win} />}
+        {win.id === 'main' && <SideBar s={s} win={win} land={land} side={side} />}
         <main ref={body} className="relative flex min-w-0 flex-1 flex-col">
-          <TabRow s={s} win={win} body={body} />
+          <DropShade land={land} />
           <div className="flex min-h-0 flex-1">
             {shown.map((id) => {
               const w = workspaceOf(s, id);
@@ -211,8 +247,12 @@ export function App() {
               <div className="grid flex-1 place-items-center">
                 <EmptyState
                   icon={<FolderOpen className="size-10" />}
-                  title="Open a project"
-                  description="A project is a folder on this computer. Each one gets its own tab, and as many agents as you like."
+                  title={s.workspaces.length > 0 ? 'Pick a workspace' : 'Open a project'}
+                  description={
+                    s.workspaces.length > 0
+                      ? 'Your workspaces are at the left. You can also open another project.'
+                      : 'A project is a folder on this computer. It can have as many agents as you like.'
+                  }
                   actions={
                     <Button color="primary" onClick={() => void openProject()}>
                       Open a project
@@ -225,9 +265,11 @@ export function App() {
         </main>
       </div>
       <StatusBar s={s} win={win} />
+      <KeepAgentTokens />
       <NewAgent />
       <Search s={s} />
       <Quit />
+      <Settings />
       <Problems />
     </div>
   );

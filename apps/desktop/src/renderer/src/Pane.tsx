@@ -14,11 +14,12 @@ import {
   DropdownMenuTrigger,
   Input,
 } from '@wizeworks/silicaui-react';
-import { CircleAlert, Ellipsis, Maximize2, Minimize2, SquareTerminal } from 'lucide-react';
+import { CircleAlert, CodeXml, Ellipsis, Maximize2, Minimize2, SquareTerminal } from 'lucide-react';
 import { type MouseEvent, type PointerEvent, useState } from 'react';
-import { StateBadge, WorkTime } from './status.tsx';
-import { ask, focused, state, zoomed } from './store.ts';
+import { AgentBadge, nameOf, StateBadge, WorkTime } from './status.tsx';
+import { ask, focused, openInEditor, state, useEditorLabel, zoomed } from './store.ts';
 import { Term } from './Term.tsx';
+import { PaneTokens } from './Usage.tsx';
 
 /** React also sends us the presses in the open menu, although the menu is not inside the bar on the screen. */
 const onBar = (e: MouseEvent) => e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest('button');
@@ -76,6 +77,8 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
   const [asking, setAsking] = useState(false);
   const label = state.use()?.clis.find((c) => c.id === agent.cli)?.label ?? agent.cli;
   const running = isRunning(agent.status);
+  const title = nameOf(agent, label);
+  const editorLabel = useEditorLabel();
   const rename = () => {
     if (name?.trim() && name !== agent.title) void ask('agent.rename', { id: agent.id, title: name });
     setName(null);
@@ -83,7 +86,7 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
 
   return (
     <section
-      aria-label={`${label}: ${agent.title}`}
+      aria-label={`${title ?? 'New session'} (${label})`}
       data-pane={agent.id}
       className={`@container absolute inset-0 flex flex-col overflow-hidden rounded-box border-2 bg-base-100 ${
         isFocused ? 'border-primary' : 'border-base-300'
@@ -100,13 +103,19 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
           if (name === null && onBar(e)) zoomed.set(isBig ? null : agent.id);
         }}
       >
-        <SquareTerminal className="size-5 shrink-0 opacity-80" aria-hidden />
-        <strong className="shrink-0 font-bold">{label}</strong>
-        {agent.title !== label && <span className="h-4 w-px shrink-0 bg-base-content/25" />}
+        <SquareTerminal
+          className="size-5 shrink-0"
+          style={{ color: `var(--tool-${agent.cli}, currentColor)` }}
+          aria-hidden
+        />
         {name === null ? (
-          <span className="min-w-0 flex-1 truncate text-sm" title={agent.title}>
-            {agent.title === label ? '' : agent.title}
-          </span>
+          <strong
+            className={`min-w-0 flex-1 truncate font-bold ${title ? '' : 'ink-idle'}`}
+            title={title ?? undefined}
+            data-title
+          >
+            {title ?? 'New session'}
+          </strong>
         ) : (
           <Input
             size="sm"
@@ -123,12 +132,16 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
           />
         )}
         <span className="hidden @md:inline-flex">
+          <AgentBadge cli={agent.cli} label={label} />
+        </span>
+        <span className="hidden @md:inline-flex">
           <StateBadge status={agent.status} />
         </span>
         <span className="@md:hidden">
           <StateBadge status={agent.status} small />
         </span>
-        <span className="hidden @md:inline">{agent.cli !== 'shell' && <WorkTime agent={agent} />}</span>
+        <span className="hidden @xl:inline">{agent.cli !== 'shell' && <WorkTime agent={agent} />}</span>
+        <PaneTokens id={agent.id} />
         <Button
           variant="ghost"
           color="neutral"
@@ -147,9 +160,17 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => openInEditor(agent.id)}>
+              <CodeXml className="size-4" aria-hidden />
+              {editorLabel}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setName(agent.title)}>Rename</DropdownMenuItem>
             {running ? (
-              <DropdownMenuItem onClick={() => void ask('agent.stop', { id: agent.id })}>Stop</DropdownMenuItem>
+              <>
+                <DropdownMenuItem onClick={() => void ask('agent.restart', { id: agent.id })}>Restart</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void ask('agent.stop', { id: agent.id })}>Stop</DropdownMenuItem>
+              </>
             ) : (
               <DropdownMenuItem onClick={() => void ask('agent.resume', { id: agent.id })}>Resume</DropdownMenuItem>
             )}

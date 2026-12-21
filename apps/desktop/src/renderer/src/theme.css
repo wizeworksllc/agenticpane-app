@@ -15,6 +15,18 @@
   --terminal-foreground: #111315;
 }
 
+/* One color for each tool. They pass a check for color-blind people, and no state of an agent uses them. */
+:root {
+  --tool-claude: #0ea5a5;
+  --tool-codex: #6d4fe0;
+  --tool-copilot: #b3206f;
+}
+:root[data-theme="dark"] {
+  --tool-claude: #12b3b0;
+  --tool-codex: #8b6cf6;
+  --tool-copilot: #c22a86;
+}
+
 html,
 body,
 #root {
@@ -42,4 +54,22 @@ html.ghost-page body {
 /* The terminal draws its own scroll bar. This is an old one that it does not use. */
 .term .xterm-viewport {
   scrollbar-width: none;
+}
+
+/* A number in the status bar that just changed lights up for a moment. */
+@keyframes live-flash {
+  from {
+    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.live-flash {
+  animation: live-flash 1.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-flash {
+    animation: none;
+  }
 }

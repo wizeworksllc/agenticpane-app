@@ -1,6 +1,8 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { DaemonEvent } from '@agenticpane/protocol';
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
+import { customEditor, findEditors, openIn } from './editors.ts';
 
 // The development app keeps its own data, so that we can build AgenticPane inside AgenticPane.
 app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'AgenticPane' : 'AgenticPane Dev'));
@@ -13,9 +15,10 @@ else app.quit();
 async function start() {
   await app.whenReady();
   // These use the paths above, so they load after them.
-  const { control, match, rescueWindows, showWindow, wins, winOf } = await import('./windows.ts');
+  const windows = await import('./windows.ts');
+  const { control, match, rescueWindows, showWindow, wins, winOf } = windows;
   const { tabDrag, closeGhost } = await import('./drag.ts');
-  const { watchForAlerts } = await import('./alerts.ts');
+  const { front, watchForAlerts } = await import('./alerts.ts');
 
   // On Windows and Linux there is no menu bar. Its shortcuts would take keys away from the terminals.
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
@@ -72,6 +75,75 @@ async function start() {
   ipcMain.on('openLink', (_e, url: string) => {
     // Text from an agent can hold any link. Only normal web links may leave the app.
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+  // The page gives the name of a workspace, never a path, so only the user's own projects can open.
+  /** The folder of a workspace, or the folder where an agent works now. */
+  ipcMain.handle('openFolder', (_e, id: string) => {
+    const s = windows.state;
+    const a = s?.agents.find((x) => x.id === id);
+    const w = s?.workspaces.find((x) => x.id === (a?.workspaceId ?? id));
+    const folder = a?.folder ?? w?.path;
+    return folder ? shell.openPath(folder) : 'This folder is gone.';
+  });
+  ipcMain.on('front', (_e, workspaceId: string, agentId?: string) => void front(workspaceId, agentId));
+
+  // ---------- the code editor of the user
+  const choiceFile = path.join(app.getPath('userData'), 'editor.json');
+  const readChoice = (): { chosen: string | null; custom: string | null } => {
+    try {
+      return { chosen: null, custom: null, ...JSON.parse(fs.readFileSync(choiceFile, 'utf8')) };
+    } catch {
+      return { chosen: null, custom: null };
+    }
+  };
+  const saveChoice = (c: ReturnType<typeof readChoice>) => fs.writeFileSync(choiceFile, JSON.stringify(c));
+  const editorList = () => {
+    const c = readChoice();
+    const list = [...findEditors(), ...(c.custom && fs.existsSync(c.custom) ? [customEditor(c.custom)] : [])];
+    // Until the user chooses, the first one that we found.
+    const chosen = list.find((e) => e.id === c.chosen) ?? list[0] ?? null;
+    return { list, chosen };
+  };
+  ipcMain.handle('editors', () => {
+    const { list, chosen } = editorList();
+    return { list: list.map(({ id, name, file }) => ({ id, name, file })), chosen: chosen?.id ?? null };
+  });
+  ipcMain.handle('setEditor', (_e, id: string) => {
+    if (editorList().list.some((x) => x.id === id)) saveChoice({ ...readChoice(), chosen: id });
+  });
+  ipcMain.handle('pickEditor', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win) return false;
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choose your code editor',
+      properties: ['openFile'],
+      filters:
+        process.platform === 'win32'
+          ? [{ name: 'Programs', extensions: ['exe', 'cmd', 'bat', 'com'] }]
+          : process.platform === 'darwin'
+            ? [{ name: 'Apps', extensions: ['app'] }]
+            : [],
+    });
+    const file = r.filePaths[0];
+    if (!file) return false;
+    saveChoice({ chosen: 'custom', custom: file });
+    return true;
+  });
+  /** The folder of a workspace, or the folder where an agent works now, in the editor of the user. */
+  ipcMain.handle('openInEditor', async (_e, id: string) => {
+    const s = windows.state;
+    const a = s?.agents.find((x) => x.id === id);
+    const w = s?.workspaces.find((x) => x.id === (a?.workspaceId ?? id));
+    const folder = a?.folder ?? w?.path;
+    if (!folder) return 'This folder is gone.';
+    const { chosen } = editorList();
+    if (!chosen) return 'Choose a code editor in the settings first.';
+    try {
+      await openIn(chosen, folder);
+      return null;
+    } catch (x) {
+      return x instanceof Error ? x.message : String(x);
+    }
   });
   ipcMain.on('tabDrag', (e, phase, tab) => {
     const w = winOf(e.sender);

@@ -13,6 +13,8 @@ const isFile = (f: string) => fs.statSync(f, { throwIfNoEntry: false })?.isFile(
 function onPath(name: string, exts: string[], env: NodeJS.ProcessEnv): string | null {
   const dirs = (env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean);
   for (const dir of dirs) {
+    // VS Code puts a stand-in for Copilot on the path. It is there also when Copilot is not installed.
+    if (/[\\/]copilot-shim\b/i.test(dir)) continue;
     for (const ext of exts) {
       const f = path.join(dir.replace(/^"|"$/g, ''), name + ext);
       if (isFile(f)) return f;
@@ -47,7 +49,10 @@ export function findProgram(name: string, env: NodeJS.ProcessEnv = process.env):
   const exe = onPath(name, ['.exe'], env);
   if (exe) return { file: exe, first: [] };
   const cmd = onPath(name, ['.cmd'], env);
-  return cmd ? readShim(cmd, env) : null;
+  if (cmd) return readShim(cmd, env);
+  // It can be installed after we started. Then our path is old, so we also look in its usual place.
+  const usual = path.join(env.LOCALAPPDATA ?? '', 'GitHubCopilotCLI', 'copilot.exe');
+  return name === 'copilot' && isFile(usual) ? { file: usual, first: [] } : null;
 }
 
 /** Runs a short command and gives back what it printed. Never throws. */

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>AgenticPane mockup: token usage</title>
+<style>
+@font-face { font-family: Manrope; src: url(../../packages/brand/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: JB; src: url(../../packages/brand/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2); }
+:root { --b1:#101214; --b2:#191b1e; --b3:#25282c; --line:#33373d; --ink:#f5f5f5; --ink2:#a5a9b0; --claude:#12b3b0; --codex:#8b6cf6; --copilot:#c22a86; --amber:#ffb000; --hot:#f97316; --track:#33373d; --desk:#2b2e33; color-scheme:dark; }
+[data-theme=light] { --b1:#fff; --b2:#f3f4f5; --b3:#e5e7ea; --line:#d3d6da; --ink:#111315; --ink2:#53575e; --claude:#0ea5a5; --codex:#6d4fe0; --copilot:#b3206f; --track:#d9dce0; --desk:#c9cdd2; color-scheme:light; }
+* { box-sizing:border-box } html,body { margin:0; min-height:100% }
+body { background:var(--desk); color:var(--ink); font:500 14px/1.45 Manrope,"Segoe UI",system-ui,sans-serif; padding:16px; }
+button,input,select { font:inherit; color:inherit } button { cursor:pointer; background:none; border:0; padding:0 }
+:focus-visible { outline:2px solid #3b82f6; outline-offset:2px }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.note { width:1280px; margin:0 auto 12px; display:flex; gap:12px; align-items:center; justify-content:space-between }
+.btn { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:6px; background:var(--b2); white-space:nowrap }
+.btn:hover,.icon:hover,.seg button:hover { background:var(--b3) }
+.icon { width:32px; height:32px; border-radius:6px; display:grid; place-items:center }
+.app { position:relative; width:1280px; height:820px; margin:auto; background:var(--b1); display:grid; grid-template:54px 1fr 40px / 268px 1fr; overflow:hidden; border-radius:8px; box-shadow:0 18px 50px #0006 }
+.top { grid-column:1/3; background:var(--b2); border-bottom:1px solid var(--b3); display:flex; align-items:center; justify-content:center; position:relative; font-size:16px }
+.top img { position:absolute; left:6px; width:212px } .dim { color:var(--ink2) }
+.side { background:var(--b2); border-right:1px solid var(--b3); padding:14px 12px; font-size:16px }
+.side h2 { font-size:14px; margin:0 8px 6px } .side p { margin:0; padding:8px; border-radius:6px; display:flex; gap:12px; align-items:center }
+.side p.on { background:color-mix(in srgb,var(--amber) 25%,transparent); font-weight:600 } .side hr { border:0; border-top:1px solid var(--b3); margin:12px 8px }
+.ses { padding:6px 8px; font-weight:600 } .ses small { display:block; font-size:14px; font-weight:500; color:var(--ink2) }
+.main { display:flex; flex-direction:column; min-width:0 }
+.tabs { height:56px; border-bottom:1px solid var(--b3); display:flex; align-items:end; gap:28px; padding:0 12px 0 22px; font-size:16px }
+.tabs b { padding:0 8px 13px; border-bottom:4px solid var(--amber) } .tabs span { padding-bottom:17px; color:var(--ink2) }
+.tabs button { margin:0 0 8px auto; height:40px; padding:0 18px; background:var(--amber); color:#111315; border-radius:6px; font-weight:600 }
+.panes { flex:1; padding:9px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:6px }
+.pane { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#101214; display:flex; flex-direction:column; min-width:0 } .pane.on { outline:2px solid var(--amber); outline-offset:-2px }
+.pane header { height:44px; background:var(--b2); display:flex; align-items:center; gap:10px; padding:0 12px; white-space:nowrap } .pane header b { font-size:16px }
+.pane header .t { overflow:hidden; text-overflow:ellipsis; flex:1; color:var(--ink2) }
+.badge { color:#fff; border-radius:5px; padding:1px 8px; font-weight:600; font-size:13px } .num { font-variant-numeric:tabular-nums }
+pre { margin:0; padding:10px; color:#f5f5f5; font:13px/1.45 JB,Consolas,monospace } pre i { font-style:normal; color:#7aa7ff } pre u { text-decoration:none; color:#22c55e }
+.bar { grid-column:1/3; background:var(--b2); border-top:1px solid var(--b3); display:flex; align-items:center; gap:14px; padding:0 12px 0 20px; white-space:nowrap; z-index:3 }
+.bar .path { overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1 }
+.sep { width:1px; height:16px; background:var(--line); flex:none }
+.use { display:flex; align-items:center; gap:12px; height:30px; padding:0 10px; border-radius:6px; border:1px solid var(--line) } .use:hover,.use[aria-expanded=true] { background:var(--b3) }
+.sw { display:inline-block; width:10px; height:10px; border-radius:3px; flex:none } .use span { display:flex; align-items:center; gap:6px }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px }
+.pop { position:absolute; right:12px; bottom:50px; width:600px; max-height:752px; overflow:auto; background:var(--b2); border:1px solid var(--line); border-radius:8px; box-shadow:0 18px 50px #000a; padding:16px 18px; z-index:5 }
+.pop[hidden] { display:none }
+.head { display:flex; align-items:center; gap:8px } .head h1 { font-size:18px; margin:0 auto 0 0 }
+.seg { display:flex; flex-wrap:wrap; gap:4px; margin:12px 0 } .seg button { height:30px; padding:0 12px; border-radius:6px; border:1px solid transparent; color:var(--ink2) } .seg button[aria-pressed=true] { background:var(--b3); border-color:var(--ink2); color:var(--ink); font-weight:700 }
+.hero { font-size:48px; font-weight:700; line-height:1.1; letter-spacing:-.02em } .hero small { font-size:14px; font-weight:500; letter-spacing:0; color:var(--ink2); margin-left:8px }
+.tools { margin:14px 0 0; border-top:1px solid var(--b3) } .tool { display:grid; grid-template-columns:150px 78px 1fr; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--b3) }
+.tool .n { display:flex; align-items:center; gap:8px; font-weight:600 } .tool .v { text-align:right; font-weight:700; font-size:16px }
+.lim { display:grid; grid-template-columns:92px 1fr 40px; gap:8px; align-items:center; font-size:13px } .lim + .lim { margin-top:4px } .lim em { font-style:normal; color:var(--ink2) }
+.meter { height:6px; border-radius:3px; background:var(--track); overflow:hidden } .meter i { display:block; height:100%; border-radius:3px; background:var(--ink2) } .meter.hot i { background:var(--hot) }
+.chart { margin-top:14px } .chart .cap { display:flex; justify-content:space-between; align-items:center; color:var(--ink2); font-size:13px } .link { text-decoration:underline; text-underline-offset:3px; color:var(--ink) }
+.legend { display:flex; gap:14px } .legend span { display:flex; gap:6px; align-items:center }
+.plot svg { display:block; width:100%; overflow:visible } .plot text { fill:var(--ink2); font-size:12px } .plot .g { stroke:var(--line) } .col:hover .s,.col:focus .s { filter:brightness(1.2) } .col { outline:none } .col:focus-visible .hit { stroke:#3b82f6; stroke-width:2 }
+.tip { position:fixed; pointer-events:none; background:var(--b1); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:13px; z-index:9; box-shadow:0 6px 20px #0008 } .tip[hidden] { display:none } .tip div { display:flex; gap:8px; align-items:center } .tip hr { all:unset; width:12px; height:3px; border-radius:2px }
+table { width:100%; border-collapse:collapse; font-size:13px; margin-top:6px } td,th { padding:4px 6px; text-align:right; border-bottom:1px solid var(--b3); font-variant-numeric:tabular-nums } td:first-child,th:first-child { text-align:left } .tw { max-height:176px; overflow:auto }
+fieldset { border:0; margin:0; padding:12px 0; border-bottom:1px solid var(--b3) } legend { font-weight:700; padding:0; float:left; width:150px } fieldset > div { margin-left:162px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center }
+label { display:flex; gap:8px; align-items:center } input[type=checkbox],input[type=radio] { accent-color:var(--amber); width:16px; height:16px; margin:0 } input[type=number],select { height:30px; background:var(--b1); border:1px solid var(--line); border-radius:6px; padding:0 8px } input[type=number] { width:64px }
+.help { color:var(--ink2); font-size:13px; width:100%; margin:0 } .x { color:var(--ink2); padding:0 6px } .done { background:var(--amber); color:#111315; border-color:var(--amber); font-weight:700 } .done:hover { background:#ffc233 }
+</style>
+</head>
+<body>
+<div class="note"><span>Mockup. All numbers are samples. Click the numbers in the bar at the bottom.</span><button class="btn" id="theme" type="button">Light / dark</button></div>
+<div class="app">
+  <div class="top"><img id="logo" alt="AgenticPane" src="../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-dark.svg" /><span><span class="dim">WizeWorks /</span> AgenticPane</span></div>
+  <aside class="side">
+    <h2>WORKSPACES</h2><p class="on">AgenticPane</p><p>WizeLens</p><p>SilicaUI</p><hr />
+    <h2>SESSIONS</h2><div class="ses">Claude Code<small>Implement pane persistence</small></div><div class="ses">Codex<small>Review terminal lifecycle</small></div><div class="ses">Copilot<small>Add workspace tests</small></div>
+  </aside>
+  <main class="main">
+    <div class="tabs"><b>AgenticPane</b><span>WizeLens</span><button type="button">+ New pane</button></div>
+    <div class="panes" id="panes"></div>
+  </main>
+  <footer class="bar">
+    <span>main</span><i class="sep"></i><span class="path">G:\code\WizeWorks\AgenticPane</span>
+    <button class="use num" id="use" type="button" aria-expanded="true" aria-controls="pop" title="Token usage"></button>
+    <i class="sep"></i><span><i class="dot" style="background:#3b82f6"></i>2 running</span><span><i class="dot" style="background:#22c55e"></i>1 completed</span>
+  </footer>
+  <section class="pop" id="pop" aria-label="Token usage"></section>
+</div>
+<div class="tip" id="tip" hidden></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k in e && k !== 'style' ? (e[k] = v) : e.setAttribute(k, v); e.append(...kids.filter((x) => x !== null && x !== false)); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, a = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
+const TOOLS = [
+  { id: 'claude', name: 'Claude Code', per: 1.9e6, again: 11, limits: [['5-hour limit', 62], ['7-day limit', 41]] },
+  { id: 'codex', name: 'Codex', per: 1.2e6, again: 16, limits: [['7-day limit', 86]] },
+  { id: 'copilot', name: 'Copilot', per: 0.35e6, again: 6, limits: [], extra: '14.2 AI credits this month' },
+];
+// Sample data: one value for each hour of the last 120 days. Every number on the page is added up from it.
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const NOW = new Date(2026, 11, 21, 15), HOURS = 120 * 24;
+const DAY = [0,0,0,0,0,0,0,.2,.7,1,1,.8,.5,.9,1,1,.9,.5,.3,.4,.6,.5,.2,0], SUM = DAY.reduce((a, b) => a + b);
+const at = (back) => new Date(NOW.getTime() - back * 36e5);
+const data = Array.from({ length: HOURS }, (_, i) => { const d = at(HOURS - 1 - i), w = [0, 6].includes(d.getDay()) ? .35 : 1; return TOOLS.map((t) => Math.round(t.per * w * DAY[d.getHours()] / SUM * (.4 + 1.2 * rnd()))); });
+const fmt = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e7 ? Math.round(n / 1e6) + 'M' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n.toLocaleString('en');
+// "5 days" is today and the 4 days before it.
+const days = (n) => (n - 1) * 24 + NOW.getHours() + 1;
+const cfg = { periods: [{ id: '5h', name: '5 hours', h: 5, on: true }, { id: 'today', name: 'Today', h: days(1), on: true }, { id: '5d', name: '5 days', h: days(5), on: true }, { id: '7d', name: '7 days', h: days(7), on: false }, { id: '30d', name: '30 days', h: days(30), on: true }, { id: 'all', name: 'Total', h: HOURS, on: true }],
+  tools: { claude: true, codex: true, copilot: true }, all: false, bar: '5d', pane: true };
+let period = '5d', custom = false, table = false;
+const P = (id) => cfg.periods.find((p) => p.id === id) ?? cfg.periods.find((p) => p.on);
+const shown = () => TOOLS.map((t, i) => ({ ...t, i })).filter((t) => cfg.tools[t.id]);
+const val = (row, t) => row[t.i] * (cfg.all ? 1 + t.again : 1);
+const sum = (h, t) => data.slice(-h).reduce((a, r) => a + val(r, t), 0);
+const sw = (t) => el('i', { className: 'sw', style: `background:var(--${t.id})` });
+
+function bar() {
+  const u = $('#use'); u.replaceChildren();
+  if (cfg.bar === 'none') u.append('Usage');
+  else if (cfg.bar === 'limit') for (const t of shown().filter((t) => t.limits.length)) u.append(el('span', {}, sw(t), `${t.name} ${Math.max(...t.limits.map((l) => l[1]))}%`));
+  else { u.append(el('span', { className: 'dim' }, P(cfg.bar).name)); for (const t of shown()) u.append(el('span', {}, sw(t), `${t.name} ${fmt(sum(P(cfg.bar).h, t))}`)); }
+}
+function panes() {
+  const T = [['claude', 'Implement pane persistence', '04:27', '#1d4ed8', 'Running', 212e3, '<i>Reading workspace layout state ...</i>\n<u>✓</u> Updated src/workspace/store.ts\n<u>✓</u> Updated src/workspace/persistence.ts'], ['codex', 'Review terminal lifecycle', '02:19', '#1d4ed8', 'Running', 94e3, '<i>Inspecting terminal session lifecycle ...</i>\n• src/terminal/session.ts'], ['copilot', 'Add workspace tests', '03:41', '#166534', 'Completed', 31e3, '<u>✓</u> Added workspace-layout.spec.ts\n<u>✓</u> 18 tests passed']];
+  $('#panes').replaceChildren(...T.map(([id, title, time, color, word, n, text], i) => { const t = TOOLS.find((x) => x.id === id);
+    const pre = el('pre'); pre.innerHTML = text; // fixed text from this file
+    return el('div', { className: i ? 'pane' : 'pane on', style: i === 2 ? 'grid-column:1/3' : '' }, el('header', {}, el('b', {}, t.name), el('span', { className: 't' }, title), el('span', { className: 'badge', style: `background:${color}` }, word), el('span', { className: 'num' }, time), cfg.pane && el('span', { className: 'num dim', title: 'Tokens in this conversation' }, `${fmt(n * (cfg.all ? 1 + t.again : 1))} tokens`)), pre); }));
+}
+function buckets(p) {
+  const step = p.h <= 24 ? 1 : p.h <= 24 * 40 ? 24 : 168, out = [];
+  if (step === 1) for (let b = p.h - 1; b >= 0; b--) out.push({ name: `${at(b).getHours()}:00`, rows: [data[HOURS - 1 - b]] });
+  else { const start = HOURS - p.h; let cur; for (let i = start; i < HOURS; i++) { const d = at(HOURS - 1 - i); const k = step === 24 ? d.toDateString() : Math.floor((i - start) / 168); if (cur?.k !== k) out.push((cur = { k, name: d.toLocaleDateString('en', { month: 'short', day: 'numeric' }), rows: [] })); cur.rows.push(data[i]); } }
+  return { list: out.map((b) => ({ name: step === 168 ? `Week of ${b.name}` : b.name, tick: b.name, v: shown().map((t) => b.rows.reduce((a, r) => a + val(r, t), 0)) })), word: { 1: 'hour', 24: 'day', 168: 'week' }[step] };
+}
+function plot(b) {
+  const W = 562, H = 150, L = 40, B = 20, top = 8, ts = shown(), max = Math.max(1, ...b.map((x) => x.v.reduce((a, c) => a + c, 0)));
+  const mag = 10 ** Math.floor(Math.log10(max / 2)), stepV = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s * 2 >= max), hi = stepV * 2, y = (v) => H - B - v / hi * (H - B - top), band = (W - L) / b.length, w = Math.min(24, Math.max(3, band - 4));
+  const s = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': 'Tokens over time' });
+  for (const v of [0, stepV, hi]) s.append(sv('line', { class: 'g', x1: L, x2: W, y1: y(v), y2: y(v) }), sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, v ? fmt(v) : '0'));
+  const every = Math.ceil(b.length / 7);
+  b.forEach((d, i) => { const x = L + band * (i + .5) - w / 2; const g = sv('g', { class: 'col', tabindex: 0, 'aria-label': `${d.name}: ${d.v.map((v, k) => `${ts[k].name} ${fmt(v)}`).join(', ')}` }, sv('rect', { class: 'hit', x: L + band * i, y: top, width: band, height: H - B - top, fill: 'transparent' })); let base = 0; const last = d.v.findLastIndex((v) => v > 0);
+    d.v.forEach((v, k) => { if (!v) return; const y0 = y(base) - (base ? 2 : 0), y1 = Math.min(y(base + v), y0 - 1), r = k === last ? Math.min(4, y0 - y1, w / 2) : 0; g.append(sv('path', { class: 's', style: `fill:var(--${ts[k].id})`, d: `M${x} ${y0}V${y1 + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${y0}z` })); base += v; });
+    const show = (cx, cy) => { const t = $('#tip'); t.replaceChildren(el('div', {}, el('b', {}, d.name)), ...d.v.map((v, k) => el('div', {}, el('hr', { style: `background:var(--${ts[k].id})` }), el('b', { className: 'num' }, fmt(v)), el('span', { className: 'dim' }, ts[k].name)))); t.hidden = false; t.style.left = `${Math.min(cx + 14, innerWidth - t.offsetWidth - 8)}px`; t.style.top = `${cy - t.offsetHeight - 10}px`; };
+    g.onpointermove = (e) => show(e.clientX, e.clientY); g.onfocus = () => { const r = g.getBoundingClientRect(); show(r.x + r.width / 2, r.y + 30); }; g.onpointerleave = g.onblur = () => { $('#tip').hidden = true; };
+    s.append(g); if (i % every === 0) s.append(sv('text', { x: x + w / 2, y: H - 4, 'text-anchor': 'middle' }, d.tick)); });
+  return s;
+}
+function usage() {
+  const p = P(period), ts = shown(), total = ts.reduce((a, t) => a + sum(p.h, t), 0), b = buckets(p);
+  return [
+    el('div', { className: 'head' }, el('h1', {}, 'Usage'), el('button', { className: 'btn', type: 'button', onclick: () => { custom = true; draw(); } }, 'Customize'), el('button', { className: 'icon', type: 'button', ariaLabel: 'Close', onclick: toggle }, '✕')),
+    el('div', { className: 'seg', role: 'group', ariaLabel: 'Period' }, ...cfg.periods.filter((x) => x.on).map((x) => el('button', { type: 'button', ariaPressed: String(x.id === p.id), onclick: () => { period = x.id; draw(); } }, x.name))),
+    el('div', { className: 'hero' }, fmt(total), el('small', {}, cfg.all ? 'tokens, with re-read text' : 'new tokens')),
+    el('div', { className: 'tools' }, ...ts.map((t) => el('div', { className: 'tool' }, el('span', { className: 'n' }, sw(t), t.name), el('span', { className: 'v num' }, fmt(sum(p.h, t))), el('div', {}, ...t.limits.map(([name, n]) => el('div', { className: 'lim' }, el('em', {}, name), el('div', { className: `meter${n >= 80 ? ' hot' : ''}` }, el('i', { style: `width:${n}%` })), el('b', { className: 'num' }, `${n}%`))), t.extra ? el('div', { className: 'lim', style: 'display:block' }, el('em', {}, t.extra)) : null)))),
+    el('div', { className: 'chart' }, el('div', { className: 'cap' }, el('span', { className: 'legend' }, ...ts.map((t) => el('span', {}, sw(t), t.name))), el('span', {}, `Each ${b.word} `, el('button', { className: 'link', type: 'button', onclick: () => { table = !table; draw(); } }, table ? 'Show the chart' : 'Show a table'))),
+      table ? el('div', { className: 'tw' }, el('table', {}, el('tr', {}, el('th', {}, b.word[0].toUpperCase() + b.word.slice(1)), ...ts.map((t) => el('th', {}, t.name))), ...b.list.toReversed().map((r) => el('tr', {}, el('td', {}, r.name), ...r.v.map((v) => el('td', {}, fmt(v))))))) : el('div', { className: 'plot', style: 'margin-top:8px' }, plot(b.list))),
+  ];
+}
+function customize() {
+  const box = (text, checked, set, type = 'checkbox', name = '') => el('label', {}, el('input', { type, name, checked, onchange: (e) => { set(e.target.checked); draw(); } }), text);
+  const n = el('input', { type: 'number', min: 1, max: 120, value: 14, ariaLabel: 'How many' }), unit = el('select', { ariaLabel: 'Unit' }, el('option', { value: 1 }, 'hours'), el('option', { value: 24, selected: true }, 'days'));
+  const onlyOne = cfg.periods.filter((p) => p.on).length === 1;
+  const row = (name, ...kids) => el('fieldset', {}, el('legend', {}, name), el('div', {}, ...kids));
+  return [
+    el('div', { className: 'head' }, el('h1', {}, 'Customize usage'), el('button', { className: 'btn done', type: 'button', onclick: () => { custom = false; draw(); } }, 'Done')),
+    row('Periods', ...cfg.periods.map((p) => el('span', { style: 'display:flex' }, box(p.name, p.on, (v) => { if (v || !onlyOne) p.on = v; }), p.own ? el('button', { className: 'x', type: 'button', ariaLabel: `Remove ${p.name}`, onclick: () => { cfg.periods = cfg.periods.filter((q) => q !== p); if (cfg.bar === p.id) cfg.bar = '5d'; if (!cfg.periods.some((q) => q.on)) cfg.periods[0].on = true; draw(); } }, '✕') : null)),
+      el('div', { style: 'display:flex;gap:8px;align-items:center;width:100%' }, 'Your own:', n, unit, el('button', { className: 'btn', type: 'button', onclick: () => { const c = Math.max(1, Math.min(119, Math.round(+n.value || 1))), day = unit.value === '24', h = day ? days(c) : c, old = cfg.periods.find((p) => p.h === h); if (old) old.on = true; else { cfg.periods.push({ id: `own${h}`, name: `${c} ${day ? 'day' : 'hour'}${c === 1 ? '' : 's'}`, h, on: true, own: true }); cfg.periods.sort((a, b) => a.h - b.h); } draw(); } }, 'Add'))),
+    row('Tools', ...TOOLS.map((t) => box(t.name, cfg.tools[t.id], (v) => { if (v || shown().length > 1) cfg.tools[t.id] = v; }))),
+    row('Count', box('New tokens only', !cfg.all, () => { cfg.all = false; }, 'radio', 'count'), box('All tokens', cfg.all, () => { cfg.all = true; }, 'radio', 'count'), el('p', { className: 'help' }, 'An agent reads the old text of a chat again and again. "All tokens" counts that too, so the number is much bigger.')),
+    row('Bottom bar', el('select', { ariaLabel: 'Bottom bar shows', onchange: (e) => { cfg.bar = e.target.value; draw(); } }, ...cfg.periods.filter((p) => p.on || p.id === cfg.bar).map((p) => el('option', { value: p.id, selected: cfg.bar === p.id }, `Tokens: ${p.name}`)), el('option', { value: 'limit', selected: cfg.bar === 'limit' }, 'Plan limit in %'), el('option', { value: 'none', selected: cfg.bar === 'none' }, 'No numbers'))),
+    row('Panes', box('Show the tokens of each chat in its pane', cfg.pane, (v) => { cfg.pane = v; })),
+  ];
+}
+function draw() { bar(); panes(); $('#tip').hidden = true; $('#pop').replaceChildren(...(custom ? customize() : usage())); }
+function toggle() { const p = $('#pop'); p.hidden = !p.hidden; $('#use').setAttribute('aria-expanded', String(!p.hidden)); }
+$('#use').onclick = toggle; addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pop').hidden) toggle(); });
+$('#theme').onclick = () => { const d = document.documentElement, l = d.dataset.theme === 'dark'; d.dataset.theme = l ? 'light' : 'dark'; $('#logo').src = `../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-${l ? 'light' : 'dark'}.svg`; };
+draw();
+</script>
+</body>
+</html>

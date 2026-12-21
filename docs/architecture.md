@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposal. Nothing is built yet.
+Status: the Windows app on one computer is built. Devices, relay and phone are plans.
 
 ## The main idea
 
@@ -36,7 +36,7 @@ This one choice gives us four things:
 | Part | Job |
 |---|---|
 | Daemon | The background program. One per user on each computer. Owns workspaces, worktrees, agents, devices, and history. |
-| Terminal host | A separate small program that holds the terminals. It keeps running when the daemon restarts or updates. |
+| Terminal host | A separate small program that holds the terminals. It keeps running when the daemon restarts or the app updates (see [release.md](release.md)). |
 | Desktop app | Windows, tabs, panes, review. Holds no work. |
 | Phone app | Watch, answer, start work, open previews. Does not run agents. |
 | `agenticpane` command | The same actions from a script or from an agent. |
@@ -57,6 +57,24 @@ This one choice gives us four things:
 
 Tauri is the main other option for the desktop. It is smaller. It uses a different browser engine on each system, which is a risk for terminals.
 
+## Token usage
+
+The CLIs write a file for each conversation. A thread of the daemon (`usage-worker.ts`) reads the numbers from these files into `usage.db`. It never keeps text.
+
+- It reads each file once, the newest first. Later it reads only what is new.
+- The CLIs delete old files. We keep the numbers.
+- "Cached" tokens are old text that a model read again. The user can leave them out.
+- Codex writes its plan limit in its files. Copilot writes credits. Claude Code tells its limits only to a status line program, so we give it one (`statusline.ts`). It also runs the user's own status line. If there is none, Claude Code shows one empty row.
+
+## The status bar: where each agent works
+
+Each part of the status bar follows the pane that you type in. Each part is a button.
+
+- **Where an agent works.** The daemon learns it from the events of the CLI: the git project of a file that the agent changes, of a folder that it goes to with `cd`, or of its own folder. So an agent that works in a worktree shows that worktree and its branch, also when other panes of the same workspace are on `main`. This is kept in memory only; the next event tells it again.
+- **What it does now**, such as `Runs pnpm test`. Only tool names, file names and the first line of a command. Never chat text.
+- **Live git status**: the window asks `folder.status` every 4 seconds while it is in view. The daemon answers all windows from one `git status` for 2 seconds. It answers only for the folder of a workspace or of an agent.
+- **All choices are in one settings window** (the gear, or Ctrl+,). The usage window has a button to its page.
+
 ## Words we use
 
 | Word | Meaning |
@@ -73,11 +91,11 @@ A workspace is known by its git address, not by its folder. This is how the Linu
 
 Each CLI has an adapter (a small translator). There are three levels. Every CLI gets level 1.
 
-| Level | What AgenticPane can do | Claude Code | Codex | Any other CLI |
-|---|---|---|---|---|
-| 1. Terminal | Start, show, type, stop, resume | Yes | Yes | Yes |
-| 2. Status | Know: working, needs you, done | Hooks and the window title | `codex app-server` | Guess from quiet time |
-| 3. Readable | Chat view and answer buttons for the phone | Hooks and the transcript file | `codex app-server` | No |
+| Level | What AgenticPane can do | Claude Code | Codex | Copilot | Any other CLI |
+|---|---|---|---|---|---|
+| 1. Terminal | Start, show, type, stop, resume, restart | Yes | Yes | Yes | Yes |
+| 2. Status | Know: working, needs you, done | Hooks and the window title | `codex app-server` | Hooks and the bottom of the screen | Guess from quiet time |
+| 3. Readable | Chat view and answer buttons for the phone | Hooks and the transcript file | `codex app-server` | Not yet | No |
 
 Rules:
 
@@ -124,6 +142,7 @@ Safety rules:
 - A drag changes that layout. The new window then connects to the same terminals and draws the last screen again.
 - We do not move a live view from one window to another. An Electron [issue](https://github.com/electron/electron/issues/44571) reports crashes when you do that.
 - A workspace is in one window at a time.
+- The side bar of the main window lists all workspaces, so the main window has no tabs. Drag a workspace out of the side bar to give it its own window. A second window has tabs, because it has no side bar.
 - If you close a second window, its workspace returns to the main window.
 - If a screen is unplugged, its windows move to a screen that you can see.
 

@@ -20,10 +20,80 @@ const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ap-e2
 const data = path.join(root, 'data');
 const bin = path.join(root, 'bin');
 const projects = ['AgenticPane', 'WizeLens', 'SilicaUI'].map((n) => path.join(root, 'WizeWorks', n));
-for (const p of projects) {
-  fs.mkdirSync(path.join(p, '.git'), { recursive: true });
-  fs.writeFileSync(path.join(p, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+const git = (cwd, ...args) => {
+  const who = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'core.hooksPath=none'];
+  const r = spawnSync('git', ['-C', cwd, ...who, ...args], { encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+for (const [i, p] of projects.entries()) {
+  fs.mkdirSync(p, { recursive: true });
+  git(p, 'init', '-q', '-b', ['main', 'traces', 'main'][i]);
+  git(p, 'commit', '-q', '--allow-empty', '-m', 'first');
 }
+git(projects[0], 'branch', 'an-old-idea');
+git(projects[0], 'worktree', 'add', '-q', '-b', 'usage', `${projects[0]}-usage`);
+
+/** Files as the three tools write them, for the last weeks. */
+const home = path.join(root, 'home');
+const note = (file, rows) => {
+  const at = path.join(home, file);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
+};
+const daysAgo = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  if (n > 0) d.setHours(12);
+  return d.toISOString();
+};
+const DAYS = 60;
+note(
+  '.claude/projects/old/one.jsonl',
+  Array.from({ length: DAYS }, (_, i) => ({
+    type: 'assistant',
+    timestamp: daysAgo(i),
+    sessionId: 'one',
+    message: { id: `m${i}`, usage: { input_tokens: 0, cache_read_input_tokens: 900_000, output_tokens: 100_000 } },
+  })),
+);
+note('.codex/sessions/one.jsonl', [
+  { type: 'session_meta', payload: { id: 'two', cwd: 'x' } },
+  ...Array.from({ length: DAYS }, (_, i) => ({
+    timestamp: daysAgo(DAYS - 1 - i),
+    type: 'event_msg',
+    payload: {
+      type: 'token_count',
+      info: {
+        total_token_usage: { total_tokens: (i + 1) * 500_000 },
+        last_token_usage: {
+          input_tokens: 450_000,
+          cached_input_tokens: 400_000,
+          output_tokens: 50_000,
+          total_tokens: 500_000,
+        },
+      },
+      rate_limits: {
+        limit_id: 'codex',
+        primary: { used_percent: 86, window_minutes: 10_080, resets_at: Math.floor(Date.now() / 1000) + 200_000 },
+      },
+    },
+  })),
+]);
+note('.copilot/session-state/three/events.jsonl', [
+  {
+    type: 'session.usage_record',
+    timestamp: daysAgo(0),
+    data: {
+      usage: {
+        inputTokens: 200_000,
+        cacheReadTokens: 150_000,
+        outputTokens: 0,
+        copilotUsage: { totalNanoAiu: 12.5e9 },
+      },
+    },
+  },
+]);
 fs.mkdirSync(bin);
 const fake = path.join(desktop, 'test', 'fake-claude.mjs');
 fs.copyFileSync(fake, path.join(bin, 'claude.mjs'));
@@ -32,11 +102,16 @@ fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}
   mode: 0o755,
 });
 
-const env = { ...process.env, AGENTICPANE_DATA: data };
+const env = { ...process.env, AGENTICPANE_DATA: data, AGENTICPANE_USAGE_HOME: home, TEST_HOME: home };
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) delete env[k];
+const gitAt = git(root, '--exec-path');
+// Claude Code finds the Bash of Git in the same way.
+if (process.platform === 'win32') env.TEST_SHELL = path.resolve(gitAt, '..', '..', '..', 'bin', 'bash.exe');
 for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k];
 env.PATH = [
   bin,
   path.dirname(process.execPath),
+  ...(process.platform === 'win32' ? [path.resolve(gitAt, '..', '..', '..', 'cmd')] : []),
   ...(process.platform === 'win32' ? [`${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
 ].join(path.delimiter);
 delete env.ELECTRON_RUN_AS_NODE;
@@ -92,6 +167,7 @@ const windowFor = (id) =>
   }, `window ${id}`);
 const call = (w, op, args = {}) => w.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
 const state = (w) => call(w, 'state');
+const usageOf = async (id) => (await call(app.windows()[0], 'usage.agents'))[id]?.fresh ?? 0;
 const shot = (w, name) => w.screenshot({ path: path.join(shots, `${name}.png`) });
 /** What the terminal view really shows, read from its memory. */
 const viewText = (w, id) =>
@@ -117,10 +193,11 @@ const pointer = (x, y) =>
     { x: Math.round(x), y: Math.round(y) },
   );
 const content = (w) => app.browserWindow(w).then((b) => b.evaluate((x) => x.getContentBounds()));
-async function dragTab(w, tab, to) {
-  const box = await w.locator(`[data-tab="${tab}"]`).boundingBox();
+/** The main window has the workspaces in its side bar, a second window has them as tabs. */
+async function dragWorkspace(w, id, to) {
+  const box = await w.locator(`[data-tab="${id}"], [data-open="${id}"]`).boundingBox();
   const c = await content(w);
-  const from = { x: box.x + 30, y: box.y + box.height / 2 };
+  const from = { x: box.x + 26, y: box.y + box.height / 2 };
   await pointer(c.x + from.x, c.y + from.y);
   await w.mouse.move(from.x, from.y);
   await w.mouse.down();
@@ -157,7 +234,9 @@ try {
   await step('open three projects', async () => {
     ws = [];
     for (const p of projects) ws.push(await call(main, 'workspace.add', { path: p }));
-    await main.locator('[data-tab]').nth(2).waitFor();
+    await main.locator('[data-open]').nth(2).waitFor();
+    assert.equal(await main.locator('[data-tab]').count(), 0, 'the main window has no tabs');
+    assert.equal((await main.locator('header').first().boundingBox()).height, 44, 'one thin row at the top');
     await main.locator(`[data-open="${ws[0].id}"]`).click();
     await main.locator(`[data-workspace="${ws[0].id}"]`).getByText('No agents here yet').waitFor();
   });
@@ -258,10 +337,10 @@ try {
     return Object.fromEntries(list.map((t) => [t.id, t.pid]));
   };
   let second;
-  await step('drag a tab out into its own window', async () => {
+  await step('drag a workspace out of the side bar into its own window', async () => {
     pids = await hostList();
     const c = await content(main);
-    const drop = await dragTab(main, ws[0].id, { x: c.x + 300, y: c.y + c.height + 60 });
+    const drop = await dragWorkspace(main, ws[0].id, { x: c.x + 300, y: c.y + c.height + 60 });
     await until(() => app.windows().some((w) => w.url().endsWith('#ghost')), 'the sign follows the pointer');
     const t = Date.now();
     await drop();
@@ -269,7 +348,9 @@ try {
     await second.locator('[data-pane]').nth(3).waitFor();
     await shows(second, ids.shell, 'hello-from-the-shell');
     console.log(`    the new window was ready after ${Date.now() - t} ms`);
-    assert.equal(await main.locator('[data-tab]').count(), 2);
+    assert.equal(await main.locator('[data-open]').count(), 3, 'the side bar still lists it');
+    await main.locator(`[data-open="${ws[0].id}"]`).getByLabel('In another window').waitFor();
+    await main.locator(`[data-workspace="${ws[0].id}"]`).waitFor({ state: 'detached' });
     await second.locator(`[data-term="${ids.shell}"]`).click();
     await second.keyboard.type('echo typed-in-window-two');
     await second.keyboard.press('Enter');
@@ -304,7 +385,7 @@ try {
     const front = await app.browserWindow(main);
     await front.evaluate((w) => w.focus());
     await sleep(200);
-    const drop = await dragTab(second, ws[0].id, { x: c.x + c.width - 80, y: c.y + 400 });
+    const drop = await dragWorkspace(second, ws[0].id, { x: c.x + c.width - 80, y: c.y + 400 });
     await main.getByText('Side by side').waitFor();
     await shot(main, '6-side-by-side');
     await drop();
@@ -322,15 +403,26 @@ try {
     await main.getByRole('button', { name: 'Side by side' }).click();
     await main.locator(`[data-open="${ws[0].id}"]`).click();
     await main.getByRole('button', { name: 'Settings' }).click();
-    await main.getByRole('menuitem', { name: /Light/ }).click();
+    const set = main.locator('[data-settings]');
+    await set.getByRole('button', { name: 'Light', exact: true }).click();
     await until(() => main.evaluate(() => document.documentElement.dataset.theme === 'light'), 'light');
-    await sleep(500);
-    await main.getByRole('button', { name: 'Settings' }).click();
-    await main.getByRole('menuitem', { name: /White terminals/ }).click();
+    await set.getByRole('button', { name: 'Terminals' }).click();
+    await set.getByRole('button', { name: 'White', exact: true }).click();
+    await set.getByRole('button', { name: 'Bigger text' }).click();
+    assert.equal(await set.getByLabel('Text size').innerText(), '14');
     await sleep(400);
+    await shot(main, '7-settings');
+    await set.getByRole('button', { name: 'Smaller text' }).click();
+    await set.getByRole('button', { name: 'Close' }).click();
+    await set.waitFor({ state: 'detached' });
+    await sleep(300);
     await shot(main, '7-light');
-    await main.getByRole('button', { name: 'Settings' }).click();
-    await main.getByRole('menuitem', { name: /White terminals/ }).click();
+    // The key opens it too. It opens at the first page.
+    await main.keyboard.press('Control+,');
+    await set.getByRole('button', { name: 'Terminals' }).click();
+    await set.getByRole('button', { name: 'Dark', exact: true }).click();
+    await main.keyboard.press('Escape');
+    await set.waitFor({ state: 'detached' });
     await main.keyboard.press('Control+Shift+K');
     await main.getByPlaceholder(/Find a session/).fill('Wize');
     await sleep(300);
@@ -367,10 +459,381 @@ try {
     await main.locator(`[data-open="${ws[0].id}"]`).click();
   });
 
+  await step('the bar at the bottom: this computer, and the branches of the project in front', async () => {
+    const bar = main.locator('footer');
+    await until(async () => (await bar.boundingBox()).height <= 30, 'a thin bar');
+    assert.equal(await main.getByText('Local machine').count(), 0);
+    await bar.locator('[data-machines]').click();
+    await main.getByText('Computers').waitFor();
+    assert.match(await main.locator('body').innerText(), new RegExp(`${os.hostname()}\\s+This computer`));
+    await main.keyboard.press('Escape');
+
+    assert.match(await bar.innerText(), /AgenticPane\s+main/);
+    await main.locator(`[data-open="${ws[1].id}"]`).click();
+    await until(async () => /WizeLens\s+traces/.test(await bar.innerText()), 'the branch of the other project');
+    await main.locator(`[data-open="${ws[0].id}"]`).click();
+    await until(async () => /AgenticPane\s+main/.test(await bar.innerText()), 'the first project again');
+    await bar.locator('[data-branch]').click();
+    const list = main.locator('[data-branches]');
+    await list.getByText('an-old-idea').waitFor();
+    assert.match(await list.innerText(), /usage\s+in AgenticPane-usage/);
+    assert.match(await list.locator('li', { has: main.locator('svg') }).innerText(), /^main\b/);
+    await sleep(300);
+    await shot(main, '10-branches');
+    await main.keyboard.press('Escape');
+  });
+
+  await step('the bar follows the pane: its worktree, live changes, and what its agent does', async () => {
+    const bar = main.locator('footer');
+    const t = await call(main, 'agent.start', {
+      workspaceId: ws[0].id,
+      cli: 'claude',
+      task: 'Fix it in a worktree, slow',
+    });
+    await main.locator(`[data-session="${t.id}"]`).click();
+    await until(
+      async () => /AgenticPane\s*›\s*AgenticPane-usage/.test(await bar.innerText()),
+      'the worktree of the agent',
+    );
+    await until(async () => (await bar.locator('[data-branch]').innerText()).startsWith('usage'), 'its branch');
+    await bar.locator('[data-changes]').waitFor();
+    assert.match(await bar.locator('[data-changes]').innerText(), /1/);
+    await until(async () => /Runs pnpm test --watch/.test(await bar.innerText()), 'what the agent does now');
+    await sleep(300);
+    await shot(main, '10-worktree');
+
+    // Another pane of the same workspace: its own folder and branch.
+    await main.locator(`[data-session="${ids.slow}"]`).click();
+    await until(
+      async () => (await bar.locator('[data-branch]').innerText()).startsWith('main'),
+      'the branch of the other pane',
+    );
+    assert.equal(await bar.locator('[data-worktree]').count(), 0);
+
+    // The branch tells more, and a state shows its agents.
+    await main.locator(`[data-session="${t.id}"]`).click();
+    await bar.locator('[data-branch]').click();
+    await until(async () => /1 new file/.test(await main.locator('[data-git]').innerText()), 'the new file');
+    await main.keyboard.press('Escape');
+    await bar.locator('[data-state="working"]').click();
+    await main.getByRole('dialog').getByText('Fix it in a worktree, slow').click();
+    await until(
+      () => main.evaluate(() => !document.querySelector('[data-state="working"][aria-expanded="true"]')),
+      'closed',
+    );
+    await call(main, 'agent.remove', { id: t.id });
+    await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
+  });
+
+  await step('two workspaces side by side: the sidebar marks the one of the pane that you click', async () => {
+    const other = await call(main, 'agent.start', { workspaceId: ws[1].id, cli: 'shell', task: '' });
+    await call(main, 'layout.apply', { change: { kind: 'show', workspaceId: ws[0].id } });
+    await call(main, 'layout.apply', {
+      change: { kind: 'split', workspaceId: ws[1].id, windowId: 'main', side: 'right' },
+    });
+    const current = () => main.locator('[data-open][aria-current="true"]').getAttribute('data-open');
+    await main.locator(`[data-pane="${other.id}"] .xterm`).click();
+    await until(async () => (await current()) === ws[1].id, 'the right workspace is marked');
+    await main.locator(`[data-pane="${ids.slow}"] .xterm`).click();
+    await until(async () => (await current()) === ws[0].id, 'the left workspace is marked again');
+    await call(main, 'agent.remove', { id: other.id });
+    await call(main, 'layout.apply', { change: { kind: 'unsplit', windowId: 'main' } });
+  });
+
+  await step('open the project in the code editor of the user', async () => {
+    // A stand-in for the editor: it writes down what it got. The real editors of this computer stay closed.
+    const out = path.join(root, 'editor-got.txt');
+    const fake = path.join(bin, process.platform === 'win32' ? 'my-editor.cmd' : 'my-editor');
+    fs.writeFileSync(
+      fake,
+      process.platform === 'win32' ? `@echo %*> "${out}"\r\n` : `#!/bin/sh\necho "$@" > "${out}"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    }, fake);
+    await main.getByRole('button', { name: 'Settings' }).click();
+    const set = main.locator('[data-settings]');
+    await set.getByRole('button', { name: 'Code editor' }).click();
+    await set.getByRole('button', { name: 'Choose another program…' }).click();
+    await set.getByText('my-editor', { exact: true }).waitFor();
+    await sleep(300);
+    await shot(main, '23-editor');
+    await set.getByRole('button', { name: 'Close' }).click();
+    await set.waitFor({ state: 'detached' });
+
+    await main.locator(`[data-session="${ids.slow}"]`).click();
+    await main.getByRole('button', { name: 'Open in my-editor' }).click();
+    await until(
+      () => fs.existsSync(out) && fs.readFileSync(out, 'utf8').includes(projects[0]),
+      'the editor got the project',
+    );
+    fs.rmSync(out);
+    await main.keyboard.press('Control+Shift+E');
+    await until(() => fs.existsSync(out), 'the key opens it too');
+  });
+
+  await step('a small sidebar: more room, the state of each agent, details and answers on hover', async () => {
+    const wide = await main.locator('main').boundingBox();
+    await main.locator(`[data-term="${ids.shell}"]`).click();
+    await main.keyboard.press('Control+Shift+B');
+    const strip = main.locator('aside[data-small]');
+    await strip.waitFor();
+    const room = await main.locator('main').boundingBox();
+    assert.ok(room.width - wide.width > 200, `only ${room.width - wide.width} wider`);
+    const far = await call(main, 'agent.start', {
+      workspaceId: ws[1].id,
+      cli: 'claude',
+      task: 'Look at traces, and ask',
+    });
+    await call(main, 'layout.apply', { change: { kind: 'show', workspaceId: ws[0].id } });
+    const project = strip.locator(`[data-open="${ws[1].id}"]`);
+    await project.locator('[data-mark="needs"]').waitFor();
+    assert.match(await project.innerText(), /^WL\s*1/);
+    await strip.locator(`[data-session="${ids.slow}"] [data-mark="working"]`).waitFor();
+
+    await strip.locator(`[data-open="${ws[0].id}"]`).hover();
+    await main.locator(`[data-details="${ws[0].id}"]`).getByText('Implement pane persistence, slow').waitFor();
+    await sleep(300);
+    await shot(main, '16-small-project');
+    await strip.locator(`[data-session="${far.id}"]`).hover();
+    const card = main.locator(`[data-details="${far.id}"]`);
+    await card.getByText('pnpm add ws').waitFor();
+    await sleep(300);
+    await shot(main, '17-small-question');
+    await card.getByRole('button', { name: 'Yes' }).click();
+    await until(async () => (await state(main)).agents.find((a) => a.id === far.id).status === 'done', 'the answer');
+    await strip.locator(`[data-session="${far.id}"] [data-mark="done"]`).waitFor();
+    assert.equal(await main.locator(`[data-workspace="${ws[0].id}"]`).count(), 1, 'nothing moved');
+    await main.mouse.move(700, 400);
+    await card.waitFor({ state: 'detached' });
+    await strip.locator(`[data-session="${far.id}"]`).click();
+    await main.locator(`[data-pane="${far.id}"]`).waitFor();
+    await until(async () => (await usageOf(far.id)) > 0, 'the tokens of this agent');
+    await call(main, 'agent.remove', { id: far.id });
+    await strip.locator(`[data-open="${ws[0].id}"]`).click();
+    await main.locator(`[data-pane="${ids.shell}"]`).waitFor();
+    await main.getByRole('button', { name: 'Make the sidebar wide' }).click();
+    await strip.waitFor({ state: 'detached' });
+  });
+
+  const inMenu = async (w, name) => {
+    await main.locator(`[data-open="${w.id}"]`).click({ button: 'right' });
+    const item = main.getByRole('menuitem', { name });
+    await item.waitFor();
+    return item;
+  };
+  const menuGone = () => main.getByRole('menuitem').first().waitFor({ state: 'detached' });
+  await step('the order of the workspaces, by hand', async () => {
+    const order = async () => (await state(main)).workspaces.map((w) => ws.findIndex((x) => x.id === w.id)).join('');
+    const onScreen = () =>
+      main.locator('[data-open]').evaluateAll(
+        (l, all) => l.map((x) => all.indexOf(x.dataset.open)).join(''),
+        ws.map((w) => w.id),
+      );
+    const c = await content(main);
+    const last = await main.locator(`[data-open="${ws[2].id}"]`).boundingBox();
+    const drop = await dragWorkspace(main, ws[0].id, { x: c.x + 60, y: c.y + last.y + last.height - 4 });
+    await main.locator('[data-line]').waitFor();
+    await sleep(200);
+    await shot(main, '18-order');
+    await drop();
+    await until(async () => (await onScreen()) === '120', 'the first one is the last one');
+    assert.equal(await order(), '120');
+    await main.locator('[data-line]').waitFor({ state: 'detached' });
+    assert.equal(await main.locator(`[data-workspace="${ws[0].id}"]`).count(), 1, 'the panes stay');
+
+    const first = await main.locator(`[data-open="${ws[1].id}"]`).boundingBox();
+    await (await dragWorkspace(main, ws[0].id, { x: c.x + 60, y: c.y + first.y + 3 }))();
+    await until(async () => (await onScreen()) === '012', 'the old order');
+  });
+
+  await step('right-click a workspace: its own window, side by side, folder, stop, remove', async () => {
+    const [a, b] = [ws[0], ws[2]];
+    await inMenu(b, 'New pane');
+    await sleep(300);
+    await shot(main, '19-workspace-menu');
+    await main.keyboard.press('Escape');
+    await menuGone();
+    await (await inMenu(b, 'Move to a new window')).click();
+    const own = await windowFor('other');
+    await own.locator(`[data-tab="${b.id}"]`).waitFor();
+    await sleep(400);
+    await shot(own, '20-second-window');
+
+    // A click in the side bar brings the other window to the front, and changes nothing here.
+    await (await app.browserWindow(main)).evaluate((w) => w.focus());
+    const ownWindow = await app.browserWindow(own);
+    await ownWindow.evaluate((w) => {
+      w.wasShown = 0;
+      const { focus } = w;
+      w.focus = () => {
+        w.wasShown++;
+        focus.call(w);
+      };
+    });
+    await main.locator(`[data-open="${b.id}"]`).click();
+    await until(() => ownWindow.evaluate((w) => w.wasShown > 0), 'the other window comes to the front');
+    await main.locator(`[data-workspace="${a.id}"]`).waitFor();
+
+    await (await inMenu(b, 'Bring back to this window')).click();
+    await main.locator(`[data-workspace="${b.id}"]`).waitFor();
+    await until(() => app.windows().filter((w) => !w.url().endsWith('#ghost')).length === 1, 'its window is closed');
+    await (await inMenu(a, 'Show side by side')).click();
+    await main.locator('[data-workspace]').nth(1).waitFor();
+    assert.match(await main.getByRole('heading', { level: 1 }).innerText(), /SilicaUI\s+AgenticPane/);
+    await (await inMenu(a, 'Show only this one')).click();
+    await main.locator(`[data-workspace="${b.id}"]`).waitFor({ state: 'detached' });
+    await main.locator(`[data-workspace="${a.id}"]`).waitFor();
+
+    await app.evaluate(({ shell }) => {
+      shell.openPath = async (p) => {
+        globalThis.opened = p;
+        return '';
+      };
+    });
+    await (await inMenu(b, 'Open the folder')).click();
+    assert.equal(await until(() => app.evaluate(() => globalThis.opened), 'the folder opens'), b.path);
+    // The clipboard belongs to the person at this computer, so the test does not touch the real one.
+    await main.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => {
+        window.copied = text;
+      };
+    });
+    await (await inMenu(b, 'Copy the path')).click();
+    assert.equal(await until(() => main.evaluate(() => window.copied), 'the path is copied'), b.path);
+
+    const extra = path.join(root, 'WizeWorks', 'Extra');
+    fs.mkdirSync(extra);
+    const x = await call(main, 'workspace.add', { path: extra });
+    const t = await call(main, 'agent.start', { workspaceId: x.id, cli: 'shell' });
+    await (await inMenu(x, 'Remove from the list')).click();
+    await main.getByText('Stop the agents in this workspace first.').first().waitFor();
+    await menuGone();
+    await (await inMenu(x, 'Stop all agents here')).click();
+    await main.getByText('Stop the agent in Extra?').waitFor();
+    await sleep(300);
+    await shot(main, '21-stop-all');
+    await main.getByRole('button', { name: 'Stop', exact: true }).click();
+    await until(async () => (await state(main)).agents.find((y) => y.id === t.id).status === 'stopped', 'it stopped');
+    await main.getByRole('alertdialog').waitFor({ state: 'detached' });
+    await (await inMenu(x, 'Remove from the list')).click();
+    await main.locator(`[data-open="${x.id}"]`).waitFor({ state: 'detached' });
+    await main.locator(`[data-open="${a.id}"]`).click();
+    await main.locator(`[data-pane="${ids.shell}"]`).waitFor();
+  });
+
+  await step('the row at the top fits in a narrow window', async () => {
+    const w = await app.browserWindow(main);
+    const old = await w.evaluate((x) => x.getBounds());
+    for (const width of [700, 480]) {
+      await w.evaluate((x, to) => x.setBounds({ width: to }), width);
+      await main.getByRole('button', { name: 'More tools' }).waitFor();
+      await until(() => main.evaluate((to) => innerWidth <= to, width), 'the window is narrow');
+      await sleep(200);
+      await shot(main, `22-narrow-${width}`);
+      const over = await main.evaluate(() => {
+        const row = document.querySelector('header > div');
+        return row.scrollWidth - row.clientWidth;
+      });
+      assert.equal(over, 0, `the row is ${over} too wide at ${width}`);
+    }
+    await main.getByRole('button', { name: 'More tools' }).click();
+    await main.getByRole('menuitem', { name: 'Make all panes the same size' }).click();
+    await w.evaluate((x, b) => x.setBounds(b), old);
+    await main.getByRole('button', { name: 'Grid' }).waitFor();
+  });
+
+  await step('token usage: the right numbers, my own periods, new tokens only', async () => {
+    const button = main.locator('[data-usage]');
+    assert.match(await main.locator(`[data-pane="${ids.ask}"] header`).textContent(), /48K/);
+    await button.click();
+    const total = async (is, what) => {
+      const read = () => main.locator('[data-total]').getAttribute('data-total', { timeout: 500 });
+      await until(async () => Number(await read()) === is, `${what} is ${is}, not ${await read().catch(() => '-')}`);
+    };
+    const days = (n) => n * 1_500_000 + 200_000;
+    const extra = Number(await main.locator('[data-total]').getAttribute('data-total')) - days(5);
+    assert.ok(extra % 48_200 === 0 && extra > 0, `the agents of this test used ${extra}`);
+    const window = main.locator('[data-usage-window]');
+    const set = main.locator('[data-settings]');
+    const settings = async () => {
+      await window.getByRole('button', { name: 'Usage settings' }).click();
+      await set.waitFor();
+    };
+    const back = async () => {
+      await set.getByRole('button', { name: 'Close' }).click();
+      await set.waitFor({ state: 'detached' });
+      await button.click();
+      await window.waitFor();
+    };
+    const text = await window.innerText();
+    for (const t of [/5-hour limit\s+x?\s*62%/, /7-day limit\s+x?\s*41%/, /7-day limit\s+x?\s*86%/, /12\.5 AI credits/])
+      assert.match(text, t);
+    await window.locator('g[role="img"]').nth(3).hover();
+    await sleep(300);
+    await shot(main, '11-usage');
+    await window.getByRole('button', { name: 'Total' }).click();
+    await total(days(DAYS) + extra, 'the total');
+    await sleep(200);
+    await shot(main, '12-usage-total');
+    await window.getByRole('button', { name: 'Show a table' }).click();
+    await window.getByRole('columnheader', { name: 'Week' }).waitFor();
+    await window.getByRole('button', { name: 'Show the chart' }).click();
+
+    await settings();
+    await set.getByRole('button', { name: 'Add' }).click(); // the last 14 days
+    await set.getByText('14 days', { exact: true }).waitFor();
+    await set.getByText('New tokens only', { exact: true }).click();
+    await sleep(300);
+    await shot(main, '13-usage-settings');
+    await back();
+    await total(14 * 200_000 + 50_000 + (extra / 48_200) * 101, 'the new tokens of 14 days');
+    await settings();
+    await set.getByText('All tokens', { exact: true }).click();
+    await set.getByText('Codex', { exact: true }).click();
+    await back();
+    await total(14 * 1_000_000 + 200_000 + extra, '14 days without Codex');
+
+    await settings();
+    await main.getByRole('button', { name: 'From and to' }).click();
+    const day = main.locator('button[data-today]');
+    await day.waitFor();
+    await sleep(300);
+    await shot(main, '14-usage-dates');
+    await day.click();
+    await day.click();
+    await set.getByRole('button', { name: /^Remove (?!14 days)/ }).waitFor();
+    await back();
+    await total(1_000_000 + 200_000 + extra, 'only today, picked in the calendar');
+    await main.keyboard.press('Escape');
+  });
+
   const fromMenu = async (id, item) => {
     await main.locator(`[data-pane="${id}"]`).getByRole('button', { name: 'More' }).click();
     await main.getByRole('menuitem', { name: item }).click();
   };
+  await step('a window that joins a busy terminal again and again shows each line once', async () => {
+    const count =
+      'let n=0;const t=setInterval(()=>{for(let i=0;i<8;i++)console.log("row "+ ++n+".");if(n>=2400)clearInterval(t)},2)';
+    fs.writeFileSync(path.join(projects[0], 'count.cjs'), count);
+    const t = await call(main, 'agent.start', { workspaceId: ws[0].id, cli: 'shell', task: 'node count.cjs' });
+    await shows(main, t.id, 'row 40.');
+    for (let i = 0; i < 40; i++) {
+      await call(main, 'term.attach', { id: t.id });
+      await sleep(i % 7);
+    }
+    await shows(main, t.id, 'row 2400.');
+    const n = [...(await viewText(main, t.id)).matchAll(/^row (\d+)\.$/gm)].map((m) => Number(m[1]));
+    assert.ok(n.length > 1000, `only ${n.length} rows`);
+    const wrong = n.findIndex((x, i) => x !== n[0] + i);
+    assert.equal(wrong, -1, `after row ${n[wrong - 1]} comes row ${n[wrong]}`);
+    await call(main, 'agent.remove', { id: t.id });
+    await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
+  });
+
   await step('stop and resume an agent, then close a pane', async () => {
     await fromMenu(ids.done, 'Rename');
     await main.getByRole('textbox', { name: 'Name' }).fill('My own name');
@@ -385,6 +848,16 @@ try {
     await main.locator(`[data-pane="${ids.done}"]`).waitFor({ state: 'detached' });
   });
 
+  await step('restart one agent: the same conversation, and the others do not notice', async () => {
+    const before = await hostList();
+    await fromMenu(ids.ask, 'Restart');
+    await shows(main, ids.ask, '(resumed)');
+    const after = await hostList();
+    assert.notEqual(after[ids.ask], before[ids.ask]);
+    assert.equal(after[ids.shell], before[ids.shell]);
+    assert.equal(after[ids.slow], before[ids.slow]);
+  });
+
   await step('dark theme', async () => {
     await main.keyboard.press('Control+Shift+K');
     await main.getByPlaceholder(/Find a session/).fill('dark');
@@ -392,6 +865,9 @@ try {
     await until(() => main.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'dark');
     await sleep(500);
     await shot(main, '9-dark');
+    await main.locator('[data-usage]').click();
+    await sleep(400);
+    await shot(main, '15-usage-dark');
   });
 
   assert.deepEqual(problems, [], 'the windows reported problems');

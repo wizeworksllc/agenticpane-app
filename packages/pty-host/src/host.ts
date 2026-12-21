@@ -37,6 +37,9 @@ interface View {
 interface Term {
   id: string;
   p: pty.IPty;
+  /** The size of the program. The screen follows a moment later, after the text that still waits. */
+  cols: number;
+  rows: number;
   vt: InstanceType<typeof headless.Terminal>;
   ser: InstanceType<typeof serialize.SerializeAddon>;
   seq: number;
@@ -139,8 +142,8 @@ export class Host {
   private create(o: CreateTerm) {
     const old = this.terms.get(o.id);
     if (old && old.exitCode === null) throw new Error('This terminal is already running.');
-    const cols = old?.vt.cols ?? o.cols ?? 100;
-    const rows = old?.vt.rows ?? o.rows ?? 30;
+    const cols = old?.cols ?? o.cols ?? 100;
+    const rows = old?.rows ?? o.rows ?? 30;
     const p = pty.spawn(o.file, o.args ?? [], {
       cols,
       rows,
@@ -163,7 +166,7 @@ export class Host {
     vt.loadAddon(ser);
     const views = old?.views ?? new Map<Peer, View>();
     old?.vt.dispose();
-    const t: Term = { id: o.id, p, vt, ser, seq: 0, title: '', exitCode: null, views, busyAt: 0 };
+    const t: Term = { id: o.id, p, cols, rows, vt, ser, seq: 0, title: '', exitCode: null, views, busyAt: 0 };
     this.terms.set(o.id, t);
 
     p.onData((data) => this.output(t, data));
@@ -217,26 +220,36 @@ export class Host {
     if (!t.views.has(peer)) peer.once('close', () => t.views.delete(peer));
     t.views.set(peer, v);
     const seq = t.seq;
-    await new Promise<void>((r) => t.vt.write('', r));
-    if (t.views.get(peer) !== v) return null;
-    peer.send({
-      ev: 'term.snapshot',
-      id: t.id,
-      seq,
-      cols: t.vt.cols,
-      rows: t.vt.rows,
-      windowsPty,
-      data: t.ser.serialize({ scrollback: 2000 }),
+    // The screen is read inside the callback. A moment later, it could already show text that is also in `held`,
+    // and the view would draw that text two times.
+    await new Promise<void>((done) => {
+      t.vt.write('', () => {
+        if (t.views.get(peer) === v) {
+          peer.send({
+            ev: 'term.snapshot',
+            id: t.id,
+            seq,
+            cols: t.vt.cols,
+            rows: t.vt.rows,
+            windowsPty,
+            data: t.ser.serialize({ scrollback: 2000 }),
+          });
+          for (const m of v.held ?? []) peer.send(m);
+          v.held = null;
+        }
+        done();
+      });
     });
-    for (const m of v.held ?? []) peer.send(m);
-    v.held = null;
     return null;
   }
 
   private resize(t: Term, cols: number, rows: number) {
-    if ((t.vt.cols === cols && t.vt.rows === rows) || t.exitCode !== null) return null;
+    if ((t.cols === cols && t.rows === rows) || t.exitCode !== null) return null;
     t.p.resize(cols, rows);
-    t.vt.resize(cols, rows);
+    t.cols = cols;
+    t.rows = rows;
+    // The text that waits was made for the old size, so it must be drawn first.
+    t.vt.write('', () => t.vt.resize(cols, rows));
     return null;
   }
 

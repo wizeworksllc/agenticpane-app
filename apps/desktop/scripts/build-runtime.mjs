@@ -1,4 +1,9 @@
-/** Makes the `runtime` folder: the three background programs, each in one file, and the terminal engine next to them. */
+/**
+ * Makes the `runtime` folder: the background programs, each in one file, the terminal engine, and Node.
+ * The app copies this folder to the user's data and runs it from there. So an update can replace the app
+ * while the terminals run (see src/main/runtime.ts).
+ */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -14,6 +19,8 @@ await build({
     daemon: path.join(packages, 'daemon', 'src', 'main.ts'),
     'pty-host': path.join(packages, 'pty-host', 'src', 'main.ts'),
     'codex-bridge': path.join(packages, 'adapters', 'src', 'codex-bridge.ts'),
+    'usage-worker': path.join(packages, 'daemon', 'src', 'usage-worker.ts'),
+    statusline: path.join(packages, 'adapters', 'src', 'statusline.ts'),
   },
   outdir: out,
   outExtension: { '.js': '.mjs' },
@@ -48,3 +55,17 @@ if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== want) {
   });
   fs.writeFileSync(stamp, want);
 }
+
+const node = path.join(out, process.platform === 'win32' ? 'node.exe' : 'node');
+const mark = path.join(out, '.node');
+if (!fs.existsSync(node) || !fs.existsSync(mark) || fs.readFileSync(mark, 'utf8') !== process.version) {
+  fs.copyFileSync(process.execPath, node);
+  fs.chmodSync(node, 0o755);
+  fs.writeFileSync(mark, process.version);
+}
+
+// A name for exactly this content. Each content gets its own folder at the user.
+const hash = crypto.createHash('sha256').update(process.version).update(want);
+const programs = fs.readdirSync(out).filter((f) => f.endsWith('.mjs'));
+for (const f of programs.sort()) hash.update(fs.readFileSync(path.join(out, f)));
+fs.writeFileSync(path.join(out, 'id'), hash.digest('hex').slice(0, 12));

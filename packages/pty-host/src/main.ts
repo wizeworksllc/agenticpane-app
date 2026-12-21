@@ -1,6 +1,7 @@
 /** The terminal host. It owns the terminals and does nothing else, so it almost never needs a restart. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pipePath, readOrMakeSecret, serve } from '@agenticpane/wire';
 import { Host } from './host.ts';
 
@@ -22,6 +23,8 @@ try {
   await serve(pipePath(dataDir, 'pty-host'), readOrMakeSecret(dataDir), (op, args, peer) =>
     host.handle(op, args, peer),
   );
+  // After an update we still run from the folder of the old version. This tells the app to keep that folder.
+  fs.writeFileSync(path.join(dataDir, 'pty-host.from'), path.dirname(fileURLToPath(import.meta.url)));
 } catch (e) {
   // Another host already owns this data folder. That one is the right one.
   if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') log(e);
