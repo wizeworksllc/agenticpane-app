@@ -620,6 +620,8 @@ export class Daemon {
       if (s.threadId) this.change(a.id, { session: s.threadId });
       if (s.status === 'working' || s.status === 'done') this.change(a.id, { resumable: true });
       this.tell(a.id, { status: s.status, question: s.question });
+      // The same path as the hooks of Claude Code: where Codex works, and what it does.
+      if (s.step) this.learn(a.id, s.step);
     };
     c.on('event', use);
     const { port, state } = await c.call<{ port: number; state: BridgeEvent }>('hello');

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { codexStep } from '@agenticpane/adapters';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { activityOf } from '../src/activity.ts';
 import { placeOf, samePath, statusOf } from '../src/git.ts';
@@ -66,6 +67,38 @@ describe('where an agent works', () => {
         repo,
       ),
     ).toBeNull();
+  });
+});
+
+describe('where Codex works, and what it does', () => {
+  const T = 'thread-1';
+  const step = (method: string, params: Record<string, unknown>) =>
+    codexStep({ method, params: { threadId: T, ...params } }, T)!;
+  const command = (c: string, cwd: string) =>
+    step('item/started', { item: { type: 'commandExecution', command: c, cwd, commandActions: [] } });
+
+  it('is the worktree of the folder of a command, or of a file that it changes', () => {
+    const run = command('pnpm test', path.join(tree, 'src'));
+    expect(samePath(placeOf(run, repo)!.root, tree)).toBe(true);
+    expect(activityOf(run)).toBe('Runs pnpm test');
+    const edit = step('item/started', {
+      item: { type: 'fileChange', changes: [{ path: path.join(tree, 'src', 'a.ts'), kind: { type: 'update' } }] },
+    });
+    expect(placeOf(edit, repo)).toEqual({ root: expect.any(String), sure: true });
+    expect(samePath(placeOf(edit, repo)!.root, tree)).toBe(true);
+    expect(activityOf(edit)).toBe('Edits a.ts');
+  });
+
+  it('stays in the worktree when a command runs in its own folder, but not after a cd there', () => {
+    // Codex runs most commands in its own folder. That does not mean that it left the worktree.
+    expect(placeOf(command('git status', repo), repo)).toEqual({ root: repo, sure: false });
+    expect(placeOf(command(`cd "${repo}"; git status`, tree), repo)).toEqual({ root: repo, sure: true });
+  });
+
+  it('thinks between tools, and stops at the end of a turn', () => {
+    expect(activityOf(step('turn/started', { turn: {} }))).toBe('Thinks');
+    expect(activityOf(step('item/completed', { item: { type: 'fileChange', changes: [] } }))).toBe('Thinks');
+    expect(activityOf(step('turn/completed', { turn: {} }))).toBeNull();
   });
 });
 

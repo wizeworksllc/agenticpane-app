@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { codexQuestion, plainCommand } from '../src/codex.ts';
+import { codexQuestion, codexStep, plainCommand } from '../src/codex.ts';
 import { findProgram, readShim } from '../src/find.ts';
 
 let dir = '';
@@ -51,5 +51,51 @@ describe('Codex questions', () => {
     expect(q('item/commandExecution/requestApproval')).toBe(true);
     expect(q('item/fileChange/requestApproval')).toBe(true);
     expect(q('item/permissions/requestApproval')).toBe(false);
+  });
+});
+
+describe('Codex steps', () => {
+  const T = 'thread-1';
+  const started = (item: Record<string, unknown>, threadId = T) =>
+    codexStep({ method: 'item/started', params: { threadId, turnId: 'u', item } }, T);
+
+  it('turns a command into the event that Claude Code would send, with only its first line', () => {
+    const command = '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "pnpm test\nsecond line"';
+    expect(started({ type: 'commandExecution', command, cwd: 'C:\\w', commandActions: [] })).toEqual({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'shell',
+      tool_input: { command: 'pnpm test' },
+      cwd: 'C:\\w',
+    });
+    const read = started({
+      type: 'commandExecution',
+      command: 'cat a.ts',
+      cwd: '/w',
+      commandActions: [{ type: 'read', command: 'cat a.ts', name: 'a.ts', path: '/w/a.ts' }],
+    });
+    expect(read).toMatchObject({ tool_name: 'Read', tool_input: { file_path: '/w/a.ts' } });
+  });
+
+  it('knows a file change, a tool, and the start and end of a turn', () => {
+    const change = (type: string) => started({ type: 'fileChange', changes: [{ path: '/w/a.ts', kind: { type } }] });
+    expect(change('update')).toMatchObject({ tool_name: 'apply_patch', tool_input: { path: '/w/a.ts' } });
+    expect(change('add')).toMatchObject({ tool_name: 'create' });
+    expect(started({ type: 'mcpToolCall', server: 'WizeLens', tool: 'get_trace' })).toMatchObject({
+      tool_name: 'mcp__WizeLens__get_trace',
+    });
+    const at = (method: string) => codexStep({ method, params: { threadId: T, turn: {} } }, T);
+    expect(at('turn/started')).toEqual({ hook_event_name: 'UserPromptSubmit' });
+    expect(at('turn/completed')).toEqual({ hook_event_name: 'Stop' });
+    expect(
+      codexStep({ method: 'item/completed', params: { threadId: T, item: { type: 'commandExecution' } } }, T),
+    ).toEqual({ hook_event_name: 'PostToolUse' });
+  });
+
+  it('never takes chat text, nor the steps of another conversation', () => {
+    expect(started({ type: 'agentMessage', text: 'secret reply' })).toBeNull();
+    expect(started({ type: 'userMessage', content: [{ type: 'text', text: 'secret prompt' }] })).toBeNull();
+    expect(started({ type: 'fileChange', changes: [{ path: '/w/a.ts', kind: { type: 'add' } }] }, 'title')).toBeNull();
+    expect(codexStep({ method: 'item/agentMessage/delta', params: { threadId: T, delta: 'x' } }, T)).toBeNull();
+    expect(codexStep({ id: 1, result: {} }, T)).toBeNull();
   });
 });

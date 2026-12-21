@@ -14,7 +14,8 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { type Peer, sameSecret, serve } from '@agenticpane/wire';
 import WebSocket, { type RawData, WebSocketServer } from 'ws';
-import { BRIDGE_ENV, type BridgeConfig, type BridgeEvent, codexQuestion } from './codex.ts';
+import type { HookEvent } from './claude.ts';
+import { BRIDGE_ENV, type BridgeConfig, type BridgeEvent, codexQuestion, codexStep } from './codex.ts';
 
 const TOO_BIG = 8 * 1024 * 1024;
 const cfg = JSON.parse(process.env[BRIDGE_ENV] ?? '') as BridgeConfig;
@@ -38,12 +39,13 @@ let threadId: string | null = null;
 let active = false;
 let started = false;
 let everWorked = false;
+let step: HookEvent | null = null;
 const asks = new Map<string, { m: Rpc; server: WebSocket }>();
 
 function state(): BridgeEvent {
   const first = asks.values().next().value;
   const status = first ? 'needs' : active ? 'working' : !started ? 'starting' : everWorked ? 'done' : 'idle';
-  return { ev: 'codex', threadId, status, question: first ? codexQuestion(first.m) : null };
+  return { ev: 'codex', threadId, status, question: first ? codexQuestion(first.m) : null, step };
 }
 let last = '';
 function tell() {
@@ -58,6 +60,7 @@ function tell() {
 const asked = new Map<string | number, string>();
 
 function fromServer(m: Rpc, server: WebSocket) {
+  step = codexStep(m, threadId) ?? step;
   if (m.id !== undefined && !m.method) {
     const method = asked.get(m.id);
     asked.delete(m.id);
