@@ -87,9 +87,9 @@ export function editorTarget(): string | null {
   const a = s.agents.find((x) => x.id === focused.get());
   return a && shownIn(win).includes(a.workspaceId) ? a.id : win.active;
 }
-export function openInEditor(workspaceOrAgentId: string) {
+export function openInEditor(workspaceOrAgentId: string, file?: { path: string; line: number | null }) {
   if (!chosenOf(editors.get())) settingsAt.set('editor');
-  else void ap.openInEditor(workspaceOrAgentId).catch(tell);
+  else void ap.openInEditor(workspaceOrAgentId, file).catch(tell);
 }
 export async function ask<K extends OpName>(op: K, args: OpArgs<K>): Promise<OpResult<K> | undefined> {
   try {

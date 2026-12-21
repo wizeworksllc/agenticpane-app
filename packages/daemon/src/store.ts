@@ -16,6 +16,8 @@ export interface AgentRow extends Agent {
   autoTitle: boolean;
   /** What a plain terminal runs when it starts. */
   command: string | null;
+  /** The setup command of a new copy, until it ran once. */
+  setup?: string | null;
 }
 
 const MIGRATIONS = [

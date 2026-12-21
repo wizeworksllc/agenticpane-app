@@ -14,8 +14,21 @@ import {
   DropdownMenuTrigger,
   Input,
 } from '@wizeworks/silicaui-react';
-import { CircleAlert, CodeXml, Ellipsis, Maximize2, Minimize2, SquareTerminal } from 'lucide-react';
+import {
+  CircleAlert,
+  CodeXml,
+  Ellipsis,
+  FileDiff,
+  GitBranch,
+  GitMerge,
+  Maximize2,
+  Minimize2,
+  SquareTerminal,
+  Trash,
+} from 'lucide-react';
 import { type MouseEvent, type PointerEvent, useState } from 'react';
+import { landing, removing } from './Land.tsx';
+import { reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateBadge, WorkTime } from './status.tsx';
 import { ask, focused, openInEditor, state, useEditorLabel, zoomed } from './store.ts';
 import { Term } from './Term.tsx';
@@ -131,6 +144,16 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
             }}
           />
         )}
+        {agent.worktree && (
+          <span
+            className="hidden max-w-48 min-w-0 shrink items-center gap-1 rounded-field border border-base-300 px-1.5 text-xs leading-5 @lg:inline-flex"
+            title={`Works in its own copy, on branch ${agent.branch ?? agent.worktree.branch}`}
+            data-copy={agent.id}
+          >
+            <GitBranch className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">{agent.branch ?? agent.worktree.branch}</span>
+          </span>
+        )}
         <span className="hidden @md:inline-flex">
           <AgentBadge cli={agent.cli} label={label} />
         </span>
@@ -164,6 +187,23 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
               <CodeXml className="size-4" aria-hidden />
               {editorLabel}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => reviewing.set(agent.id)}>
+              <FileDiff className="size-4" aria-hidden />
+              Review changes
+            </DropdownMenuItem>
+            {agent.worktree && (
+              <>
+                <DropdownMenuItem onClick={() => landing.set(agent.id)}>
+                  <GitMerge className="size-4" aria-hidden />
+                  Land on {agent.worktree.base}…
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => removing.set({ folder: agent.worktree!.folder })}>
+                  <Trash className="size-4" aria-hidden />
+                  Discard this copy…
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setName(agent.title)}>Rename</DropdownMenuItem>
             {running ? (

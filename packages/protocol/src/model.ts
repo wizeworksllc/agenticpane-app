@@ -42,6 +42,16 @@ export interface Agent {
   branch?: string | null;
   /** What it does at this moment, in a few words, such as `Runs pnpm test`. */
   activity?: string | null;
+  /** The copy of the project that AgenticPane made for it. It works there from the start. */
+  worktree?: Worktree | null;
+}
+
+/** A git worktree that AgenticPane made: a separate folder on its own branch. */
+export interface Worktree {
+  folder: string;
+  branch: string;
+  /** The branch that it started from. Its work lands there. */
+  base: string;
 }
 
 export interface CliInfo {
@@ -114,3 +124,81 @@ export const STATUS_WORDS: Record<Status, string> = {
 };
 
 export const isRunning = (s: Status) => s !== 'stopped' && s !== 'failed';
+
+/** One file that an agent changed, compared with the start of its branch. */
+export interface ChangedFile {
+  path: string;
+  /** The old name, for a file that moved. */
+  from: string | null;
+  kind: 'added' | 'changed' | 'deleted' | 'renamed';
+  added: number;
+  removed: number;
+  /** A picture or another file that is not text. We show only that it changed. */
+  binary: boolean;
+}
+/** Another agent that changed the same file. */
+export interface Overlap {
+  path: string;
+  agents: { id: string; title: string; branch: string | null }[];
+}
+export interface Review {
+  folder: string;
+  /** What we compare with: a branch, or `HEAD` for the last commit. */
+  base: string;
+  files: ChangedFile[];
+  overlaps: Overlap[];
+}
+export interface DiffLine {
+  kind: 'same' | 'add' | 'del';
+  old: number | null;
+  new: number | null;
+  text: string;
+}
+export interface FileDiff {
+  path: string;
+  binary: boolean;
+  /** Too long to show. Open it in the editor. */
+  tooBig: boolean;
+  hunks: { header: string; lines: DiffLine[] }[];
+}
+
+/** What landing a copy would do. Nothing is changed to find this out. */
+export interface LandPlan {
+  base: string;
+  branch: string;
+  /** The project folder, where the work lands. */
+  project: string;
+  /** The branch of the project folder now. It must be the base. */
+  projectBranch: string | null;
+  /** Files in the project folder that are changed and not committed. Then we do not land. */
+  projectChanged: number;
+  /** Files in the copy that are changed and not committed. */
+  uncommitted: string[];
+  commits: { sha: string; subject: string }[];
+  /** All commits to land, also when the list is cut. */
+  commitCount: number;
+  /** The base can simply move forward: no merge commit. */
+  fastForward: boolean;
+  /** Files that git cannot join by itself. Null when we could not find out. */
+  conflicts: string[] | null;
+  /** The git server to push to, for a pull request, and its address. */
+  remote: { name: string; url: string } | null;
+  /** The `gh` program is on this computer. */
+  gh: boolean;
+}
+
+/** What would be lost if a copy is deleted now. */
+export interface CopyCheck {
+  folder: string;
+  branch: string;
+  base: string;
+  workspaceId: string;
+  /** The agent that works in it, if one is still there. */
+  agentId: string | null;
+  folderExists: boolean;
+  branchExists: boolean;
+  /** Files that are changed and not committed, and not only copied there by AgenticPane. */
+  uncommitted: string[];
+  /** Commits that are on no other branch and on no server. */
+  unlanded: number;
+}

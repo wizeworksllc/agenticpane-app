@@ -29,6 +29,24 @@ const git = (cwd, ...args) => {
 for (const [i, p] of projects.entries()) {
   fs.mkdirSync(p, { recursive: true });
   git(p, 'init', '-q', '-b', ['main', 'traces', 'main'][i]);
+  if (i === 0) {
+    // What a project tells AgenticPane about its copies, and a secret file that git does not keep.
+    for (const [k, v] of [
+      ['user.name', 'Test'],
+      ['user.email', 'test@example.com'],
+      ['core.hooksPath', 'none'],
+      ['core.autocrlf', 'false'],
+      ['commit.gpgsign', 'false'],
+    ])
+      git(p, 'config', k, v);
+    const setup = 'echo setup-ran> setup-ran.txt';
+    fs.writeFileSync(path.join(p, 'agenticpane.json'), JSON.stringify({ worktrees: { copy: ['.env'], setup } }));
+    fs.writeFileSync(path.join(p, '.gitignore'), '.env\nsetup-ran.txt\n');
+    fs.writeFileSync(path.join(p, '.env'), 'TOKEN=only-for-the-test\n');
+    fs.mkdirSync(path.join(p, 'src'));
+    fs.writeFileSync(path.join(p, 'src', 'app.ts'), "export const app = 'app';\n");
+    git(p, 'add', '.');
+  }
   git(p, 'commit', '-q', '--allow-empty', '-m', 'first');
 }
 git(projects[0], 'branch', 'an-old-idea');
@@ -834,6 +852,147 @@ try {
     await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
   });
 
+  // ---------- a copy of the project for each agent
+  const copies = `${projects[0]}.worktrees`;
+  let first;
+  let other;
+  await step(
+    'a new pane in its own copy: a new branch, a folder next to the project, the files and the setup',
+    async () => {
+      await main.locator(`[data-open="${ws[0].id}"]`).click();
+      await main.getByRole('button', { name: 'New pane' }).first().click();
+      const sheet = main.getByRole('dialog');
+      await sheet.getByText('Claude Code', { exact: true }).click();
+      await sheet.getByRole('textbox').first().fill('First, in its own copy');
+      await sheet.getByText('In its own copy', { exact: true }).click();
+      await until(
+        async () => (await sheet.locator('#branch').inputValue()) === 'ap/first-in-its-own-copy',
+        'the branch',
+      );
+      await sleep(300);
+      await shot(main, '24-new-pane-copy');
+      await main.keyboard.press('Control+Enter');
+      await sheet.waitFor({ state: 'detached' });
+      first = await until(
+        async () => (await state(main)).agents.find((a) => a.worktree?.branch === 'ap/first-in-its-own-copy'),
+        'the agent in its copy',
+      );
+      const folder = path.join(copies, 'first-in-its-own-copy');
+      assert.equal(first.worktree.folder.toLowerCase(), folder.toLowerCase());
+      assert.equal(first.worktree.base, 'main');
+      await shows(main, first.id, 'Done.');
+      assert.equal(fs.readFileSync(path.join(folder, '.env'), 'utf8'), 'TOKEN=only-for-the-test\n');
+      assert.ok(fs.existsSync(path.join(folder, 'setup-ran.txt')), 'the setup ran in the copy');
+      // At once in the side bar and in the bar at the bottom, without waiting for the agent.
+      await main.locator(`[data-session="${first.id}"] [data-copy]`).getByText('ap/first-in-its-own-copy').waitFor();
+      await main.locator(`[data-session="${first.id}"]`).click();
+      await until(
+        async () => /AgenticPane\s*›\s*first-in-its-own-copy/.test(await main.locator('footer').innerText()),
+        'the copy in the bar',
+      );
+      other = await call(main, 'agent.start', {
+        workspaceId: ws[0].id,
+        cli: 'claude',
+        task: 'Second, in its own copy',
+        place: 'worktree',
+      });
+      assert.equal(other.worktree.branch, 'ap/second-in-its-own-copy');
+      await shows(main, other.id, 'Done.');
+    },
+  );
+
+  await step('review: the changed files, the lines, the overlap with another copy, and the editor', async () => {
+    await fromMenu(first.id, 'Review changes');
+    const view = main.locator(`[data-review="${first.id}"]`);
+    await view.locator('[data-changed="src/first.ts"]').waitFor();
+    const files = await view.locator('[data-changed]').evaluateAll((l) => l.map((x) => x.dataset.changed));
+    // The copied secret and the result of the setup are not the agent's work.
+    assert.deepEqual(files, ['src/app.ts', 'src/first.ts']);
+    assert.match(await view.locator('[data-review-sum]').innerText(), /compared with main.*2 files/s);
+    await view.locator('[data-overlaps]').getByText('Second, in its own copy', { exact: false }).waitFor();
+    await view.locator('[data-changed="src/app.ts"]').click();
+    await view.locator('[data-line="add"]', { hasText: 'First, in its own copy' }).waitFor();
+    assert.equal(await view.locator('[data-line="del"]').count(), 0);
+    await sleep(300);
+    await shot(main, '25-review');
+    await view.getByRole('button', { name: 'Side by side' }).click();
+    await view.locator('[data-diff]').getByText('First, in its own copy', { exact: false }).waitFor();
+    await sleep(200);
+    await shot(main, '25-review-side-by-side');
+    await view.getByRole('button', { name: 'One column' }).click();
+    const out = path.join(root, 'editor-got.txt');
+    fs.rmSync(out, { force: true });
+    await view.getByRole('button', { name: 'Open in my-editor' }).click();
+    await until(
+      () => fs.existsSync(out) && /first-in-its-own-copy[\\/]src[\\/]app\.ts/.test(fs.readFileSync(out, 'utf8')),
+      'the editor got the file',
+    );
+    await main.keyboard.press('Escape');
+    await view.waitFor({ state: 'detached' });
+  });
+
+  await step('land: commit what is left, main moves forward, then the copy and its branch go', async () => {
+    const bar = main.locator('footer');
+    await main.locator(`[data-session="${first.id}"]`).click();
+    await until(async () => (await bar.locator('[data-branch]').innerText()).startsWith('ap/first'), 'its branch');
+    await bar.locator('[data-branch]').click();
+    await main.getByRole('button', { name: 'Land on main…' }).click();
+    const dlg = main.locator('[data-land]');
+    await dlg.getByText('2 files in the copy are not committed.').waitFor();
+    assert.equal(await dlg.locator('[data-refusal]').count(), 0);
+    await sleep(300);
+    await shot(main, '26-land');
+    await dlg.getByRole('button', { name: 'Land on main' }).click();
+    const clean = main.locator('[data-remove-copy="ask"]');
+    await clean.getByText('Landed on main.').waitFor();
+    await clean.getByText('Nothing is lost.', { exact: false }).waitFor();
+    assert.equal(fs.readFileSync(path.join(projects[0], 'src', 'first.ts'), 'utf8'), 'export const done = true;\n');
+    assert.equal(git(projects[0], 'log', '-1', '--format=%s'), 'First, in its own copy');
+    assert.equal(git(projects[0], 'ls-files', '.env', 'setup-ran.txt'), '', 'no copied file was committed');
+    await sleep(300);
+    await shot(main, '26-clean-up');
+    await clean.getByRole('button', { name: 'Remove the copy and the branch' }).click();
+    await main.locator(`[data-pane="${first.id}"]`).waitFor({ state: 'detached' });
+    await until(() => !fs.existsSync(first.worktree.folder), 'the folder is gone');
+    assert.equal(git(projects[0], 'branch', '--list', first.worktree.branch), '');
+  });
+
+  await step('discard a copy with work: a second, red question says what is lost', async () => {
+    await fromMenu(other.id, 'Discard this copy…');
+    const ask1 = main.locator('[data-remove-copy="ask"]');
+    await ask1.locator('[data-loss]').getByText('src/app.ts', { exact: false }).waitFor();
+    await ask1.getByRole('button', { name: 'Remove the copy and the branch…' }).click();
+    const sure = main.locator('[data-remove-copy="sure"]');
+    await sure.getByText('Delete work that is not saved anywhere?').waitFor();
+    await sleep(300);
+    await shot(main, '27-lose-work');
+    await sure.getByRole('button', { name: 'Delete the copy and its work' }).click();
+    await main.locator(`[data-pane="${other.id}"]`).waitFor({ state: 'detached' });
+    await until(() => !fs.existsSync(other.worktree.folder), 'the folder is gone');
+    assert.equal(git(projects[0], 'branch', '--list', other.worktree.branch), '');
+  });
+
+  await step('a copy whose pane was closed is left over, and the next start offers to remove it', async () => {
+    const t = await call(main, 'agent.start', { workspaceId: ws[0].id, cli: 'shell', task: '', place: 'worktree' });
+    assert.match(t.worktree.branch, /^ap\/shell-/);
+    await until(() => fs.existsSync(path.join(t.worktree.folder, 'setup-ran.txt')), 'the setup ran');
+    await call(main, 'agent.remove', { id: t.id });
+    await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
+    assert.ok(fs.existsSync(t.worktree.folder), 'closing a pane keeps its copy');
+    // On the next start of the main window the question comes by itself. Here the user asks for it.
+    await main.keyboard.press('Control+Shift+K');
+    await main.getByPlaceholder(/Find a session/).fill('left over');
+    await main.keyboard.press('Enter');
+    const left = main.locator('[data-leftovers]');
+    await left.locator(`[data-leftover="${t.worktree.branch}"]`).getByText('nothing is lost').waitFor();
+    await sleep(300);
+    await shot(main, '28-left-over');
+    await left.getByRole('button', { name: 'Remove it' }).click();
+    await left.waitFor({ state: 'detached' });
+    await until(() => !fs.existsSync(t.worktree.folder), 'the folder is gone');
+    assert.deepEqual(await call(main, 'worktree.leftovers'), []);
+  });
+
   await step('stop and resume an agent, then close a pane', async () => {
     await fromMenu(ids.done, 'Rename');
     await main.getByRole('textbox', { name: 'Name' }).fill('My own name');
@@ -868,6 +1027,22 @@ try {
     await main.locator('[data-usage]').click();
     await sleep(400);
     await shot(main, '15-usage-dark');
+    await main.keyboard.press('Escape');
+    const t = await call(main, 'agent.start', {
+      workspaceId: ws[0].id,
+      cli: 'claude',
+      task: 'Third, in its own copy',
+      place: 'worktree',
+    });
+    await shows(main, t.id, 'Done.');
+    await fromMenu(t.id, 'Review changes');
+    await main.locator(`[data-review="${t.id}"] [data-line="add"]`).first().waitFor();
+    await sleep(300);
+    await shot(main, '29-review-dark');
+    await main.locator(`[data-review="${t.id}"]`).getByRole('button', { name: 'Land on main…' }).click();
+    await main.locator('[data-land]').getByText('2 files in the copy are not committed.').waitFor();
+    await sleep(300);
+    await shot(main, '29-land-dark');
   });
 
   assert.deepEqual(problems, [], 'the windows reported problems');

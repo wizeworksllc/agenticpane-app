@@ -5,8 +5,12 @@ import {
   type Branch,
   CLI_IDS,
   type CliInfo,
+  type CopyCheck,
+  type FileDiff,
   type FolderStatus,
+  type LandPlan,
   type Machine,
+  type Review,
   type TokenCount,
   type UsageReport,
   type Workspace,
@@ -37,6 +41,10 @@ export const OPS = {
     cli: z.enum(CLI_IDS),
     task: z.string().max(20_000).default(''),
     title: z.string().max(200).default(''),
+    /** `worktree`: in its own copy of the project, on a new branch. */
+    place: z.enum(['project', 'worktree']).default('project'),
+    /** The new branch. Empty: AgenticPane makes one from the task. */
+    branch: z.string().max(200).default(''),
   }),
   'agent.stop': z.object({ id }),
   'agent.resume': z.object({ id }),
@@ -57,6 +65,22 @@ export const OPS = {
       z.object({ kind: z.literal('panes'), workspaceId: id, panes: z.unknown() }),
     ]),
   }),
+  /** What an agent changed in its folder, compared with the start of its branch. Read only. */
+  'review.files': z.object({ id }),
+  /** One file of `review.files`. */
+  'review.file': z.object({ id, path: z.string().min(1).max(4096) }),
+  /** What landing the copy of an agent would do. */
+  'worktree.plan': z.object({ id }),
+  /** Joins the branch of the copy into its base branch, in the project folder. `commit` commits what is not committed first. */
+  'worktree.land': z.object({ id, commit: z.boolean().default(false) }),
+  /** Pushes the branch and makes a pull request with `gh`. */
+  'worktree.pr': z.object({ id, commit: z.boolean().default(false) }),
+  /** Only for a copy that AgenticPane made. */
+  'worktree.check': z.object({ folder: z.string().min(1).max(4096) }),
+  /** Stops its agent, then deletes the copy and its branch. `force` also when work would be lost. */
+  'worktree.remove': z.object({ folder: z.string().min(1).max(4096), force: z.boolean().default(false) }),
+  /** Copies that AgenticPane made, whose agent is gone. */
+  'worktree.leftovers': z.object({}),
   'clis.check': z.object({}),
   'term.attach': z.object({ id }),
   'term.detach': z.object({ id }),
@@ -90,6 +114,13 @@ interface OpResults {
   'workspace.branches': Branch[];
   'folder.status': FolderStatus | null;
   'agent.start': Agent;
+  'review.files': Review;
+  'review.file': FileDiff;
+  'worktree.plan': LandPlan;
+  'worktree.land': { fastForward: boolean; commits: number };
+  'worktree.pr': { url: string | null };
+  'worktree.check': CopyCheck;
+  'worktree.leftovers': CopyCheck[];
   'usage.read': UsageReport;
   'usage.agents': Record<string, TokenCount>;
 }
@@ -105,3 +136,21 @@ export type DaemonEvent =
   | { ev: 'usage' }
   | { ev: 'term.snapshot'; id: string; seq: number; cols: number; rows: number; data: string; windowsPty?: WindowsPty }
   | { ev: 'term.data'; id: string; seq: number; data: string };
+
+/** A short name for a branch, made from the task: `Fix the login page!` becomes `fix-the-login-page`. */
+export function slugOf(task: string, max = 40): string {
+  const words = task
+    .split('\n')[0]!
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  let slug = '';
+  for (const w of words) {
+    const next = slug ? `${slug}-${w}` : w;
+    if (next.length > max) break;
+    slug = next;
+  }
+  return slug || (words[0] ?? '').slice(0, max);
+}

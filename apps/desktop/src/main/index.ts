@@ -130,7 +130,7 @@ async function start() {
     return true;
   });
   /** The folder of a workspace, or the folder where an agent works now, in the editor of the user. */
-  ipcMain.handle('openInEditor', async (_e, id: string) => {
+  ipcMain.handle('openInEditor', async (_e, id: string, file?: { path: string; line: number | null }) => {
     const s = windows.state;
     const a = s?.agents.find((x) => x.id === id);
     const w = s?.workspaces.find((x) => x.id === (a?.workspaceId ?? id));
@@ -138,8 +138,15 @@ async function start() {
     if (!folder) return 'This folder is gone.';
     const { chosen } = editorList();
     if (!chosen) return 'Choose a code editor in the settings first.';
+    // The page gives a file of the review. It may only be inside the folder.
+    let at: { file: string; line: number | null } | undefined;
+    if (file) {
+      const full = path.resolve(folder, String(file.path));
+      if (!full.startsWith(path.resolve(folder) + path.sep)) return 'This file is not in the folder of the agent.';
+      at = { file: full, line: Number.isInteger(file.line) && file.line! > 0 ? file.line : null };
+    }
     try {
-      await openIn(chosen, folder);
+      await openIn(chosen, folder, at);
       return null;
     } catch (x) {
       return x instanceof Error ? x.message : String(x);

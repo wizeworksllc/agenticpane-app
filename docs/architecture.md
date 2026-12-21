@@ -106,36 +106,50 @@ Rules:
 - "Sign in" opens the CLI's own login screen in a terminal.
 - Use the full path of the program. On Windows, start `.cmd` files the right way.
 
-## Worktrees: how to make them feel natural
+## Worktrees: a copy of the project for each agent
 
-You name a task. AgenticPane does the rest.
+Status: built (phase 2). Ports, checks, comments to the agent, and the import of worktrees that AgenticPane did not make are not built yet.
 
-1. Make a branch and a worktree from the branch that you choose.
-2. Copy the files on the list, such as `.env`.
-3. Run the setup command, such as `pnpm install`.
-4. Give the worktree its own port, as `AGENTICPANE_PORT`.
-5. Start the agent.
-6. When the work lands, delete the worktree, the branch, and the processes.
+You name a task and choose "In its own copy" in the New pane dialog. AgenticPane does the rest:
 
-The project can hold these settings in `agenticpane.json`:
+1. It makes a new branch from the branch that the project folder is on now. The name comes from the task, such as `ap/fix-the-login-page`. You can type your own.
+2. It makes a git worktree for it in a folder next to the project, never inside it: `G:\code\app` gets `G:\code\app.worktrees\fix-the-login-page`.
+3. It copies the files that `agenticpane.json` lists, such as `.env`. It only copies them. It never reads or shows what is in them.
+4. It runs the `setup` command of `agenticpane.json` in the agent's own terminal, so you see it. Then the agent starts in the copy. If the setup fails, the pane says so and shows its output. "Resume" then starts the agent without the setup.
+5. The status bar and the side bar show the copy and its branch at once.
+6. **Review** (pane `…` menu, or the branch in the status bar): the changed files with the number of added and removed lines, and the lines of each file, in one column or side by side. A copy compares with the start of its branch: commits and changes that are not committed, and new files. An agent in the project compares with the last commit. If another agent changed the same file, the review says so. A file opens in your editor at the changed line.
+7. **Land**: AgenticPane joins the branch into its base branch in the project folder. When the base did not move, the base simply moves forward. Otherwise git makes a merge commit. Files in the copy that are not committed are committed first, if you say so, with the task as the message. The files that AgenticPane copied stay out of that commit.
+8. **Pull request** (instead of land): only when the `gh` program is installed and the project has a git server. The dialog shows the branch and the server before anything is pushed.
+9. **Clean up**: after land, or with "Discard this copy", AgenticPane asks, then stops the agent, closes its pane, deletes the folder and deletes the branch.
+10. When the main window opens, AgenticPane lists the copies whose agent is gone, and offers to delete them. You can also ask for this list: search for "Find copies that are left over".
+
+The project can hold these settings in `agenticpane.json`, at the top of the project. All parts are optional.
 
 ```json
 {
-  "worktrees": { "copy": [".env"], "setup": "pnpm install", "teardown": "" },
-  "run": { "dev": "pnpm dev --port $AGENTICPANE_PORT" },
-  "land": { "checks": ["pnpm test", "pnpm typecheck"] }
+  "worktrees": {
+    "copy": [".env", "config/local.json"],
+    "setup": "pnpm install"
+  }
 }
 ```
 
-Safety rules:
+- `copy`: files or folders, as paths inside the project. A path outside the project is an error. A file that does not exist is skipped. A file that the copy already has is not overwritten.
+- `setup`: one command. It runs in the shell that a plain terminal uses (PowerShell, or `cmd.exe`, or `sh`).
+- A broken `agenticpane.json` stops the start of the agent with a clear message. Nothing is made.
 
-- Never delete a worktree that has work which is not saved in git. Ask first.
-- Run one git write at a time for each repository.
-- Ask git for the worktree list once, then share the answer.
-- Compare Windows paths without looking at upper or lower case.
-- Find worktrees that AgenticPane did not make, and offer to use them.
-- Show the disk use of each worktree.
-- A worktree separates files only. It is not a security wall. Say this in the app.
+Later, also: `"teardown"`, `"run": { "dev": "pnpm dev --port $AGENTICPANE_PORT" }` with its own port for each copy, and `"land": { "checks": ["pnpm test"] }`.
+
+Safety rules (all built):
+
+- Never delete a copy that has work which is saved nowhere else without a second question. It says what is lost: the files that are not committed, and the commits that are on no other branch and on no server.
+- Never land when the project folder has changed files that are not committed, when it is on another branch, or when git finds a conflict. AgenticPane then says why. It never forces, resets, stashes or switches the branch of your project folder. It checks for conflicts first, with `git merge-tree`, so nothing changes when there is one.
+- One git write at a time for each project.
+- AgenticPane only changes or deletes copies that it made. It keeps a list of them.
+- Windows paths are compared without upper or lower case.
+- A copy separates files only. It is not a security wall. The New pane dialog says this.
+
+The daemon runs git for all of this (`packages/daemon/src/worktree.ts`). It answers only for agents that it knows.
 
 ## Windows and drag and drop
 

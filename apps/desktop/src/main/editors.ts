@@ -9,10 +9,24 @@ export interface Editor {
   /** The program, or on a Mac the `.app` folder. */
   file: string;
 }
-/** Notepad++ opens a folder only with this word. The others take the folder as it is. */
-const argsFor = (id: string, folder: string) => (id === 'notepadpp' ? ['-openFoldersAsWorkspace', folder] : [folder]);
-
 const JETBRAINS = ['idea', 'webstorm', 'rider', 'pycharm', 'goland', 'phpstorm', 'clion', 'rustrover', 'datagrip'];
+
+/** One file inside the folder, and the line to show. */
+export interface FileAt {
+  file: string;
+  line: number | null;
+}
+
+/** Notepad++ opens a folder only with this word. The others take the folder as it is. With a file, each its own way. */
+function argsFor(id: string, folder: string, at?: FileAt): string[] {
+  if (!at) return id === 'notepadpp' ? ['-openFoldersAsWorkspace', folder] : [folder];
+  const line = at.line ?? 1;
+  if (['vscode', 'vscode-insiders', 'cursor', 'windsurf'].includes(id)) return [folder, '--goto', `${at.file}:${line}`];
+  if (id === 'zed' || id === 'sublime') return [folder, `${at.file}:${line}`];
+  if (id === 'notepadpp') return [`-n${line}`, at.file];
+  if (JETBRAINS.includes(id)) return ['--line', String(line), at.file];
+  return [at.file];
+}
 
 /** The places where the installers put them. The first one that exists wins. */
 function windowsPlaces(env: NodeJS.ProcessEnv): [string, string, string[]][] {
@@ -120,10 +134,11 @@ export const customEditor = (file: string): Editor => ({
 });
 
 /** How we start it: the program and its words. A batch file needs cmd.exe, which wants its own quotes. */
-export function commandFor(e: Editor, folder: string, platform: NodeJS.Platform = process.platform) {
-  const args = argsFor(e.id, folder);
+export function commandFor(e: Editor, folder: string, platform: NodeJS.Platform = process.platform, at?: FileAt) {
+  const args = argsFor(e.id, folder, at);
+  // `open` gives an app only files and folders, no line.
   if (platform === 'darwin' && e.file.endsWith('.app'))
-    return { file: 'open', args: ['-a', e.file, ...args], verbatim: false };
+    return { file: 'open', args: ['-a', e.file, at ? at.file : folder], verbatim: false };
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(e.file)) {
     // Windows paths cannot hold a quote, so wrapping each one in quotes is safe.
     const line = [e.file, ...args].map((a) => `"${a}"`).join(' ');
@@ -133,9 +148,10 @@ export function commandFor(e: Editor, folder: string, platform: NodeJS.Platform 
 }
 
 /** Starts the editor on its own. It goes on when AgenticPane closes. */
-export function openIn(e: Editor, folder: string): Promise<void> {
-  if (folder.includes('"')) return Promise.reject(new Error('This folder name cannot be opened.'));
-  const c = commandFor(e, folder);
+export function openIn(e: Editor, folder: string, at?: FileAt): Promise<void> {
+  if (folder.includes('"') || at?.file.includes('"'))
+    return Promise.reject(new Error('This folder name cannot be opened.'));
+  const c = commandFor(e, folder, process.platform, at);
   // Our own Electron settings must not reach another Electron app, such as VS Code.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !k.startsWith('ELECTRON_') && k !== 'NODE_OPTIONS'),

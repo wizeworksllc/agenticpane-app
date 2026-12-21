@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>AgenticPane mockup: a copy for each agent (worktrees)</title>
+<style>
+@font-face { font-family: Manrope; src: url(../../packages/brand/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: JB; src: url(../../packages/brand/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2); }
+/* The same colors and parts as one-row.html. */
+:root { --b1:#101214; --b2:#191b1e; --b3:#25282c; --line:#33373d; --ink:#f5f5f5; --ink2:#a1a1aa; --claude:#12b3b0; --codex:#8b6cf6; --copilot:#c22a86; --amber:#ffb000; --brand:#ffb000; --desk:#2b2e33; --add:#12361f; --addln:#1d4d2e; --del:#3d1717; --delln:#5a2121; --ok:#22c55e; --bad:#ef4444; --warnbg:#3a2a06; color-scheme:dark; }
+[data-theme=light] { --b1:#fff; --b2:#f3f4f5; --b3:#e5e7ea; --line:#d3d6da; --ink:#111315; --ink2:#52525b; --claude:#0ea5a5; --codex:#6d4fe0; --copilot:#b3206f; --brand:#8a5200; --desk:#c9cdd2; --add:#e6f6ea; --addln:#c8ecd2; --del:#fbeaea; --delln:#f4cccc; --ok:#15803d; --bad:#b91c1c; --warnbg:#fff4d6; color-scheme:light; }
+* { box-sizing:border-box } html,body { margin:0; min-height:100% } [hidden] { display:none !important }
+body { background:var(--desk); color:var(--ink); font:500 14px/1.4 Manrope,"Segoe UI",system-ui,sans-serif; padding:14px; }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0 }
+:focus-visible { outline:2px solid #3b82f6; outline-offset:-2px }
+svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.note { max-width:1280px; margin:0 auto 12px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center }
+.seg { display:flex; border:1px solid var(--line); border-radius:6px; background:var(--b2); overflow:hidden } .seg button { height:32px; padding:0 12px } .seg button:hover { background:var(--b3) }
+.seg button[aria-pressed=true] { background:var(--ink); color:var(--b1); font-weight:700 }
+.app { position:relative; width:1280px; height:820px; margin:auto; background:var(--b1); display:flex; flex-direction:column; overflow:hidden; border-radius:8px; box-shadow:0 18px 50px #0006 }
+.icon { width:32px; height:32px; border-radius:6px; display:grid; place-items:center; flex:none } .icon:hover { background:var(--b3) }
+.win { display:flex; align-self:stretch; flex:none; margin-left:4px } .win i { width:46px; display:grid; place-items:center } .win svg { width:10px; height:10px; stroke-width:1; stroke-linecap:butt }
+.new { display:flex; align-items:center; gap:6px; background:var(--amber); color:#111315; border-radius:6px; font-weight:700; white-space:nowrap; flex:none; height:30px; padding:0 12px; margin:0 4px 0 6px } .new svg { width:16px; height:16px }
+.row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--b3) }
+.one { height:44px; background:var(--b2); font-size:15px } .one .brand { display:flex; align-items:center; width:268px; padding-left:12px; flex:none } .one .logo { width:178px } .one .free { flex:1 }
+.mid { flex:1; display:flex; min-height:0 } .main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative }
+.side { width:268px; flex:none; background:var(--b2); border-right:1px solid var(--b3); display:flex; flex-direction:column; padding:10px 12px; font-size:15px }
+.side h2 { font-size:13px; margin:0; padding:0 8px; display:flex; align-items:center; color:var(--ink2) } .side h2 span { margin-right:auto }
+.side p { margin:0; padding:8px; border-radius:6px; display:flex; gap:12px; align-items:center } .side p.on { background:color-mix(in srgb,var(--amber) 25%,transparent); font-weight:700 } .side p b { margin-left:auto; font-size:13px; font-weight:500; color:var(--ink2) }
+.side hr { border:0; border-top:1px solid var(--line); margin:12px 8px }
+.ses { padding:6px 8px; font-weight:600; border-radius:6px; font-size:14px } .ses.on { background:var(--b3) } .ses .top { display:flex; align-items:center; gap:8px } .ses .top em { font-style:normal; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ses small { display:flex; gap:8px; align-items:center; font-size:12px; font-weight:500; color:var(--ink2); padding-left:28px; margin-top:3px } .ses small svg, .copy svg { width:13px; height:13px }
+.tool { display:inline-flex; align-items:center; gap:5px; border-radius:5px; background:var(--b3); padding:0 7px; font-size:12px; line-height:19px; white-space:nowrap } .tool::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--c) }
+.copy { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:5px; padding:0 6px; font-size:12px; line-height:19px; white-space:nowrap; color:var(--ink) }
+.st { display:inline-flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap } .st i { width:8px; height:8px; border-radius:50% } .st.run i { background:#3b82f6 } .st.ok i { background:var(--ok) } .st.ask i { background:var(--amber); border-radius:1px; rotate:45deg }
+.panes { flex:1; min-height:0; padding:9px; display:grid; grid-template:1fr 1fr / 1fr 1fr; gap:6px }
+.pane { border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#101214; display:flex; flex-direction:column; min-width:0; min-height:0 } .pane.on { outline:2px solid var(--amber); outline-offset:-2px }
+.pane header { height:44px; flex:none; background:var(--b2); display:flex; align-items:center; gap:9px; padding:0 8px 0 12px; white-space:nowrap } .pane header .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:700 }
+.badge { color:#fff; border-radius:5px; padding:1px 8px; font-weight:600; font-size:12px; display:inline-flex; gap:5px; align-items:center }
+.term { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; padding:6px 10px } pre { margin:0; color:#f5f5f5; font:12.5px/18px JB,Consolas,monospace } pre i { font-style:normal; color:#7aa7ff } pre u { text-decoration:none; color:#22c55e } pre s { text-decoration:none; color:#8a8f98 }
+.bar { height:28px; flex:none; background:var(--b2); border-top:1px solid var(--b3); display:flex; align-items:center; gap:2px; padding:0 6px; font-size:12px; white-space:nowrap; overflow:hidden } .bar > span { display:flex; align-items:center; gap:6px; padding:0 8px; height:100% } .bar svg { width:14px; height:14px } .bar .on { background:var(--b3) }
+.dim { color:var(--ink2) } .warn { color:#c2410c } [data-theme=dark] .warn { color:#fb923c } .mono { font-family:JB,Consolas,monospace }
+.menu { position:absolute; z-index:9; min-width:240px; background:var(--b2); border:1px solid var(--line); border-radius:8px; padding:5px; box-shadow:0 14px 40px #0008; font-size:14px }
+.menu button, .menu .it { display:flex; width:100%; align-items:center; gap:10px; padding:7px 10px; border-radius:6px; text-align:left } .menu .it.hl { background:var(--b3) } .menu svg { width:16px; height:16px } .menu hr { border:0; border-top:1px solid var(--line); margin:4px 0 }
+.pop { position:absolute; z-index:9; width:390px; background:var(--b2); border:1px solid var(--line); border-radius:8px; box-shadow:0 14px 40px #0008; font-size:13px } .pop > div { padding:12px } .pop > div + div { border-top:1px solid var(--line) }
+
+/* Dialogs */
+.scrim { position:absolute; inset:0; background:#0009; display:grid; place-items:center; z-index:20 }
+.dlg { width:560px; background:var(--b2); border:1px solid var(--line); border-radius:10px; padding:22px 24px; box-shadow:0 24px 60px #000a }
+.dlg h1 { font-size:19px; margin:0 0 4px } .dlg .sub { color:var(--ink2); margin:0 0 16px }
+.lab { display:block; font-weight:700; margin:14px 0 6px }
+.cards { display:grid; gap:8px } .cards.two { grid-template-columns:1fr 1fr }
+.card { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--b1); text-align:left } .card[aria-checked=true] { border-color:var(--amber); box-shadow:inset 0 0 0 1px var(--amber) }
+.card .dot { width:16px; height:16px; border-radius:50%; border:2px solid var(--ink2); flex:none; margin-top:2px } .card[aria-checked=true] .dot { border:5px solid var(--amber) }
+.card b { display:block } .card span.s { font-size:12.5px; color:var(--ink2) }
+.input { width:100%; background:var(--b1); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:13px JB,Consolas,monospace; color:var(--ink) } textarea.input { font:500 14px Manrope,system-ui; min-height:70px; resize:none }
+.hint { font-size:12.5px; color:var(--ink2); margin-top:6px; display:flex; gap:6px; align-items:center } .hint svg { width:14px; height:14px }
+.acts { display:flex; gap:8px; justify-content:flex-end; margin-top:20px; align-items:center } .acts .l { margin-right:auto; font-size:12.5px; color:var(--ink2) }
+.btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 13px; border:1px solid var(--line); border-radius:6px; background:var(--b1); white-space:nowrap; font-weight:600 } .btn svg { width:16px; height:16px }
+.btn.pri { background:var(--amber); border-color:var(--amber); color:#111315 } .btn.red { background:var(--bad); border-color:var(--bad); color:#fff } .btn.ghost { background:none; border-color:transparent } .btn.sm { height:26px; padding:0 9px; font-size:12.5px }
+.box { border-radius:8px; padding:10px 12px; display:flex; gap:10px; align-items:flex-start; margin-top:12px; font-size:13px } .box svg { width:18px; height:18px; margin-top:1px } .box.warn2 { background:var(--warnbg); border:1px solid color-mix(in srgb,var(--amber) 60%,transparent) } .box.bad { background:var(--del); border:1px solid var(--bad) } .box.good { background:var(--add); border:1px solid var(--ok) } .box.info { background:var(--b1); border:1px solid var(--line) }
+.box ul { margin:4px 0 0; padding-left:18px }
+.list { list-style:none; margin:8px 0 0; padding:0; border:1px solid var(--line); border-radius:8px; overflow:hidden } .list li { display:flex; gap:10px; align-items:center; padding:8px 12px; background:var(--b1) } .list li + li { border-top:1px solid var(--line) }
+.check { display:flex; gap:9px; align-items:center; margin-top:10px } .check i { width:16px; height:16px; border-radius:4px; background:var(--amber); display:grid; place-items:center; color:#111 } .check i svg { width:12px; height:12px; stroke-width:3 }
+
+/* Review */
+.rev { position:absolute; inset:0; z-index:15; background:var(--b1); display:flex; flex-direction:column }
+.rev .tb { height:54px; flex:none; display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:1px solid var(--line); background:var(--b2) } .rev .tb h1 { font-size:17px; margin:0 } .rev .tb .path { color:var(--ink2); font-size:13px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rev .body { flex:1; min-height:0; display:grid; grid-template-columns:300px 1fr }
+.files { border-right:1px solid var(--line); overflow:auto; padding:8px; background:var(--b2) } .files h2 { font-size:12px; color:var(--ink2); margin:6px 8px 8px; letter-spacing:.04em }
+.f { display:flex; gap:8px; align-items:center; padding:6px 8px; border-radius:6px; width:100%; text-align:left; font-size:13px } .f.on { background:var(--b3); font-weight:700 } .f .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left }
+.k { font:700 11px JB,monospace; width:16px; text-align:center; border-radius:3px; flex:none } .k.A { color:var(--ok) } .k.M { color:#3b82f6 } .k.D { color:var(--bad) }
+.plus { color:var(--ok); font:12px JB,monospace } .minus { color:var(--bad); font:12px JB,monospace } .ovl { color:var(--brand); display:flex } .ovl svg { width:14px; height:14px }
+.diff { overflow:auto; font:12.5px/19px JB,Consolas,monospace; min-width:0 }
+.fh { position:sticky; top:0; display:flex; gap:10px; align-items:center; padding:8px 12px; background:var(--b2); border-bottom:1px solid var(--line); font:600 13px Manrope,system-ui; z-index:1 } .fh .p { flex:1 }
+.hk { background:var(--b3); color:var(--ink2); padding:2px 12px }
+.ln { display:grid; grid-template-columns:48px 48px 18px 1fr; white-space:pre } .ln span:nth-child(-n+2) { color:var(--ink2); text-align:right; padding-right:8px; user-select:none } .ln.a { background:var(--add) } .ln.a span:nth-child(-n+3) { background:var(--addln) } .ln.x { background:var(--del) } .ln.x span:nth-child(-n+3) { background:var(--delln) }
+.ln span:nth-child(3) { text-align:center; color:var(--ink2) }
+.split { display:grid; grid-template-columns:1fr 1fr } .split > div { min-width:0 } .split > div + div { border-left:1px solid var(--line) } .split .ln { grid-template-columns:48px 18px 1fr }
+.ovlbox { margin:10px 12px; }
+</style>
+</head>
+<body>
+<div class="note" id="note"></div>
+<div class="app" id="app"></div>
+<script>
+const I = {
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  term: '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  max: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+  diff: '<path d="M12 3v14"/><path d="M5 10h14"/><path d="M5 21h14"/>',
+  land: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  pr: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+};
+const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const icon = (n, name) => `<button class="icon" type="button" title="${name}" aria-label="${name}">${svg(n)}</button>`;
+const $ = (s) => document.querySelector(s);
+const PACK = '../../images/AgenticPane-Logo-Pack';
+const SCENES = [['new', 'New pane'], ['pane', 'Pane in a copy'], ['review', 'Review'], ['split', 'Side by side'], ['land', 'Land'], ['clean', 'Clean up'], ['lose', 'Second confirm'], ['left', 'Left over']];
+const start = new URLSearchParams(location.hash.slice(1));
+const v = { scene: [...start.keys()].find((k) => SCENES.some(([s]) => s === k)) ?? 'new', theme: start.get('theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') };
+
+const tool = (c, n) => `<span class="tool" style="--c:var(--${c})">${n}</span>`;
+const RUN = ['#1d4ed8', 'Running', 'run'], OK = ['#166534', 'Completed', 'ok'], ASK = ['#9a3412', 'Needs input', 'ask'];
+// [tool, label, title, state, branch or null]
+const AGENTS = [
+  ['claude', 'Claude Code', 'Show disk use per worktree', OK, 'ap/disk-use'],
+  ['codex', 'Codex', 'Retry the relay after sleep', RUN, 'ap/relay-retry'],
+  ['copilot', 'Copilot', 'Add workspace tests', ASK, null],
+  ['claude', 'Claude Code', 'Fix the pairing copy', RUN, 'ap/pairing-copy'],
+];
+const copyMark = (b) => `<span class="copy" title="Works in its own copy">${svg('branch')}${b}</span>`;
+const st = ([, w, k]) => `<span class="st ${k}"><i></i>${w}</span>`;
+const side = () => `<aside class="side"><h2><span>WORKSPACES</span>${icon('plus', 'Open a project')}</h2>
+  ${[['AgenticPane', 4], ['WizeLens', 1], ['SilicaUI', '']].map(([n, c], i) => `<p class="${i ? '' : 'on'}">${svg('folder')}${n}<b>${c}</b></p>`).join('')}
+  <hr /><h2 style="margin-bottom:6px"><span>SESSIONS</span></h2>
+  ${AGENTS.map(([t, n, title, s, b], i) => `<div class="ses ${i ? '' : 'on'}"><div class="top"><span style="color:var(--${t});display:flex">${svg('term')}</span><em>${title}</em>${st(s)}</div><small>${tool(t, n)}${b ? copyMark(b) : '<span>In the project</span>'}</small></div>`).join('')}</aside>`;
+const lines = ['Reading src/daemon/git.ts ...', '✓ Updated src/daemon/git.ts', '✓ Updated src/renderer/StatusBar.tsx', '  pnpm test', '  27 tests passed', 'Done. 3 files changed.'];
+const text = (i) => [...Array(14)].map((_, n) => { const l = lines[(n + i) % lines.length]; return l.startsWith('✓') ? `<u>✓</u>${l.slice(1)}` : l.startsWith('Reading') ? `<i>${l}</i>` : l.includes('passed') ? `<s>${l}</s>` : l; }).join('\n');
+const panes = () => `<div class="panes">${AGENTS.map(([t, n, title, [color, word], b], i) => `<section class="pane ${i ? '' : 'on'}"><header><span style="color:var(--${t});display:flex">${svg('term')}</span><span class="t">${title}</span>${b ? copyMark(b) : ''}${tool(t, n)}<span class="badge" style="background:${color}">${word}</span>${icon('max', 'Make it big')}${icon('dots', 'More')}</header><div class="term"><pre>${text(i)}</pre></div></section>`).join('')}</div>`;
+const bar = () => `<footer class="bar"><span><i style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block"></i>DESK-PC</span><span>${svg('folder')}AgenticPane <span class="dim">›</span> disk-use</span><span class="${v.scene === 'pane' ? 'on' : ''}" id="br">${svg('branch')}ap/disk-use <span class="warn">●3</span></span><span style="flex:1"></span><span class="dim">Claude Code 1.2M</span><span><span class="st run"><i></i>2 running</span></span><span><span class="st ask"><i></i>1 needs input</span></span><span>4 panes</span></footer>`;
+const topRow = () => `<div class="row one"><span class="brand"><img class="logo" alt="AgenticPane" src="${PACK}/logos/svg/wordmark-color-${v.theme}.svg" /></span><span class="free"></span>${icon('search', 'Search')}<button class="new" type="button">${svg('plus')}New pane</button>${icon('settings', 'Settings')}<div class="win" aria-hidden="true"><i><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></i><i><svg viewBox="0 0 10 10"><path d="M.5.5h9v9h-9z"/></svg></i><i><svg viewBox="0 0 10 10"><path d="m0 0 10 10M10 0 0 10"/></svg></i></div></div>`;
+
+const card = (on, t, s) => `<button class="card" role="radio" aria-checked="${on}" type="button"><i class="dot"></i><span><b>${t}</b><span class="s">${s}</span></span></button>`;
+const newPane = () => `<div class="scrim"><form class="dlg" role="dialog" aria-label="New pane"><h1>New pane</h1><p class="sub">In AgenticPane, on branch main</p>
+  <div class="cards">${card(true, 'Claude Code', 'Version 2.1.4')}${card(false, 'Codex', 'Version 0.77.0')}</div>
+  <span class="lab">What should it do?</span><textarea class="input">Show how much disk each worktree uses</textarea>
+  <span class="lab">Where does it work?</span>
+  <div class="cards two" role="radiogroup">${card(false, 'In the project', 'It changes your project folder')}${card(true, 'In its own copy', 'A git worktree on a new branch')}</div>
+  <span class="lab">Branch</span><input class="input" value="ap/show-how-much-disk-each-worktree" />
+  <div class="hint">${svg('folder')}<span class="mono">G:\\code\\AgenticPane.worktrees\\show-how-much-disk-each-worktree</span></div>
+  <div class="hint">${svg('branch')}Starts from main. Copies .env. Runs <span class="mono">pnpm install</span> first (from agenticpane.json).</div>
+  <div class="hint">${svg('info')}A copy keeps the files apart. It is not a security wall.</div>
+  <div class="acts"><span class="l">Ctrl Enter starts it</span><button class="btn ghost" type="button">Cancel</button><button class="btn pri" type="button">Start</button></div></form></div>`;
+
+const paneMenu = () => `<div class="menu" style="left:300px;top:96px">
+  <div class="it">${svg('code')}Open in VS Code</div><hr />
+  <div class="it hl">${svg('diff')}Review changes</div><div class="it">${svg('land')}Land on main…</div><div class="it">${svg('trash')}Discard this copy…</div><hr />
+  <div class="it">Rename</div><div class="it">Restart</div><div class="it">Stop</div><hr /><div class="it">Close pane</div></div>
+  <div class="pop" style="left:280px;bottom:34px"><div><b style="font-size:15px;display:flex;gap:8px;align-items:center">${svg('branch')}ap/disk-use</b><div class="dim mono" style="font-size:12px;margin-top:2px">G:\\code\\AgenticPane.worktrees\\disk-use</div>
+  <div class="warn" style="margin-top:8px">3 changed files</div><div class="dim">Its own copy. Starts from main. 2 commits not on main yet.</div>
+  <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm pri">${svg('diff')}Review changes</button><button class="btn sm">${svg('land')}Land…</button></div></div>
+  <div><span class="dim" style="font-size:11px;font-weight:700">ALL BRANCHES</span><div style="margin-top:4px">✓ <b>ap/disk-use</b></div><div style="padding-left:16px">main <span class="dim">· 1 agent</span></div><div style="padding-left:16px">ap/relay-retry <span class="dim">in relay-retry</span></div></div></div>`;
+
+const FILES = [['M', 'src/daemon/git.ts', 41, 7, true], ['A', 'src/daemon/disk.ts', 28, 0], ['M', 'src/renderer/StatusBar.tsx', 12, 3], ['D', 'docs/old-disk-notes.md', 0, 19]];
+const L = (o, n, k, t) => `<div class="ln ${k === '+' ? 'a' : k === '-' ? 'x' : ''}"><span>${o}</span><span>${n}</span><span>${k}</span><span>${t}</span></div>`;
+const S = (n, k, t) => `<div class="ln ${k === '+' ? 'a' : k === '-' ? 'x' : ''}"><span>${n}</span><span>${k}</span><span>${t}</span></div>`;
+const one = () => `<div class="hk">@@ -84,9 +84,14 @@ export async function statusOf(folder: string)</div>
+  ${L(84, 84, ' ', 'export async function statusOf(folder: string) {')}${L(85, 85, ' ', "  const git = findProgram('git');")}${L(86, '', '-', '  if (!git) return null;')}${L('', 86, '+', '  if (!git) return { ...EMPTY, missing: true };')}${L(87, 87, ' ', "  const { code, out } = await runProgram(git, ['status']);")}${L('', 88, '+', '  // How big the folder is, for the clean-up question.')}${L('', 89, '+', '  const bytes = await diskOf(folder);')}${L(88, 90, ' ', '  if (code !== 0) return null;')}${L(89, 91, ' ', '  const s: FolderStatus = {')}${L(90, '', '-', '    branch: null, changed: 0,')}${L('', 92, '+', '    branch: null, changed: 0, bytes,')}${L(91, 93, ' ', '  };')}
+  <div class="hk">@@ -130,4 +132,7 @@</div>${L(130, 132, ' ', '  return s;')}${L(131, 133, ' ', '}')}${L('', 134, '+', '')}${L('', 135, '+', "export { diskOf } from './disk.ts';")}`;
+const two = () => `<div class="hk">@@ -84,9 +84,14 @@ export async function statusOf(folder: string)</div><div class="split"><div>
+  ${S(84, ' ', 'export async function statusOf(…) {')}${S(85, ' ', "  const git = findProgram('git');")}${S(86, '-', '  if (!git) return null;')}${S(87, ' ', '  const { code, out } = …;')}${S('', ' ', '')}${S('', ' ', '')}${S(88, ' ', '  if (code !== 0) return null;')}${S(90, '-', '    branch: null, changed: 0,')}</div><div>
+  ${S(84, ' ', 'export async function statusOf(…) {')}${S(85, ' ', "  const git = findProgram('git');")}${S(86, '+', '  if (!git) return { ...EMPTY, missing: true };')}${S(87, ' ', '  const { code, out } = …;')}${S(88, '+', '  // How big the folder is.')}${S(89, '+', '  const bytes = await diskOf(folder);')}${S(90, ' ', '  if (code !== 0) return null;')}${S(92, '+', '    branch: null, changed: 0, bytes,')}</div></div>`;
+const review = () => `<div class="rev"><div class="tb">${icon('back', 'Back to the panes')}<h1>Show disk use per worktree</h1><span class="path">Claude Code · ap/disk-use · compared with main · 4 files, <span class="plus">+81</span> <span class="minus">−29</span></span>
+  <div class="seg"><button aria-pressed="${v.scene !== 'split'}">One column</button><button aria-pressed="${v.scene === 'split'}">Side by side</button></div>${icon('refresh', 'Read again')}<button class="btn">${svg('trash')}Discard…</button><button class="btn pri">${svg('land')}Land on main…</button></div>
+  <div class="body"><div class="files"><h2>CHANGED FILES</h2>${FILES.map(([k, p, a, d, o], i) => `<button class="f ${i ? '' : 'on'}"><span class="k ${k}" title="${{ A: 'Added', M: 'Changed', D: 'Deleted' }[k]}">${k}</span><span class="n">${p}</span>${o ? `<span class="ovl" title="Another agent changed it too">${svg('alert')}</span>` : ''}<span class="plus">+${a}</span><span class="minus">−${d}</span></button>`).join('')}
+  <div class="box warn2" style="margin:12px 4px">${svg('alert')}<span><b>2 agents changed git.ts</b><br>"Retry the relay after sleep" (Codex, ap/relay-retry) changed it too. Land one first. The other may then have a conflict.</span></div>
+  <p class="dim" style="font-size:12px;margin:10px 8px">Read only. Committed and not committed changes, compared with the start of the branch.</p></div>
+  <div class="diff"><div class="fh"><span class="k M">M</span><span class="p mono">src/daemon/git.ts</span><span class="plus">+41</span><span class="minus">−7</span><button class="btn sm">${svg('code')}Open in VS Code</button><button class="btn sm">${svg('copy')}Copy path</button></div>
+  ${v.scene === 'split' ? two() : one()}</div></div></div>`;
+
+const land = () => `<div class="scrim"><div class="dlg" role="dialog"><h1>Land "Show disk use per worktree"?</h1><p class="sub">From <b class="mono">ap/disk-use</b> into <b class="mono">main</b>, in G:\\code\\AgenticPane.</p>
+  <div class="cards" role="radiogroup">${card(true, 'Land on main', 'Fast-forward: main moves to the 2 new commits. No merge commit.')}${card(false, 'Make a pull request', 'Pushes ap/disk-use (2 commits) to origin, github.com/wizeworks/agenticpane. Then runs gh pr create.')}</div>
+  <div class="box info">${svg('info')}<span><b>2 commits</b><ul><li>Count disk use for each worktree</li><li>Show it in the clean-up question</li></ul></span></div>
+  <div class="box warn2">${svg('alert')}<span><b>1 file in the copy is not committed.</b> AgenticPane commits it first, with the message "Show disk use per worktree".</span></div>
+  <div class="check"><i>${svg('check')}</i>Commit it first</div>
+  <div class="acts"><button class="btn ghost">Cancel</button><button class="btn pri">${svg('land')}Land on main</button></div>
+  <p class="dim" style="font-size:12px;margin:10px 0 0">If your project folder has changes that are not committed, or if git finds a conflict, nothing happens. AgenticPane says why. It never forces, resets or stashes.</p></div></div>`;
+const clean = () => `<div class="scrim"><div class="dlg" role="dialog"><div class="box good" style="margin:0 0 14px">${svg('check')}<span><b>Landed on main.</b> 2 commits, fast-forward.</span></div><h1>Remove the copy?</h1><p class="sub">All its work is on main now. Nothing is lost.</p>
+  <ul class="list"><li>${svg('folder')}<span class="mono" style="flex:1">AgenticPane.worktrees\\disk-use</span><span class="dim">1.2 GB</span></li><li>${svg('branch')}<span class="mono" style="flex:1">ap/disk-use</span><span class="dim">branch</span></li><li>${svg('term')}<span style="flex:1">The pane "Show disk use per worktree"</span><span class="dim">stops</span></li></ul>
+  <div class="acts"><button class="btn ghost">Keep it</button><button class="btn pri">${svg('trash')}Remove the copy and the branch</button></div></div></div>`;
+const lose = () => `<div class="scrim"><div class="dlg" role="dialog" style="border-color:var(--bad)"><h1>Delete work that is not saved anywhere?</h1><p class="sub">"Retry the relay after sleep" has work that is only in its copy.</p>
+  <div class="box bad" style="margin-top:0">${svg('alert')}<span><b>This is lost for good:</b><ul><li>3 files that are not committed: <span class="mono">src/relay/socket.ts, src/relay/backoff.ts, src/pair/copy.ts</span></li><li>1 commit that is on no other branch: "Add a retry with a growing delay"</li></ul></span></div>
+  <div class="acts"><button class="btn pri">Keep it</button><button class="btn red">${svg('trash')}Delete the copy and its work</button></div></div></div>`;
+const left = () => `<div class="scrim"><div class="dlg" role="dialog" style="width:640px"><h1>2 copies are left over</h1><p class="sub">AgenticPane made them for agents that are gone. Nothing is left behind unless you want it.</p>
+  <ul class="list"><li>${svg('branch')}<span style="flex:1"><b class="mono">ap/amber-contrast</b><br><span class="dim" style="font-size:12px">AgenticPane.worktrees\\amber-contrast · landed, nothing is lost</span></span><button class="btn sm">Remove</button></li>
+  <li>${svg('branch')}<span style="flex:1"><b class="mono">ap/relay-retry</b><br><span class="warn" style="font-size:12px">▲ 3 files not committed, 1 commit on no other branch</span></span><button class="btn sm">Review</button><button class="btn sm">Remove…</button></li></ul>
+  <div class="acts"><button class="btn ghost">Ask me later</button><button class="btn">Remove the 1 with nothing to lose</button></div></div></div>`;
+
+function draw() {
+  document.documentElement.dataset.theme = v.theme;
+  const s = v.scene;
+  const over = { new: newPane, pane: paneMenu, review, split: review, land, clean, lose, left }[s]();
+  $('#app').innerHTML = `${topRow()}<div class="mid">${side()}<main class="main">${panes()}</main></div>${bar()}${over}`;
+  $('#note').innerHTML = `<div class="seg" role="group">${SCENES.map(([id, n]) => `<button type="button" data-scene="${id}" aria-pressed="${s === id}">${n}</button>`).join('')}</div><div class="seg" role="group">${['light', 'dark'].map((t) => `<button type="button" data-theme-to="${t}" aria-pressed="${v.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b?.dataset.scene) v.scene = b.dataset.scene;
+  else if (b?.dataset.themeTo) v.theme = b.dataset.themeTo;
+  else return;
+  history.replaceState(null, '', `#${v.scene}&theme=${v.theme}`);
+  draw();
+});
+draw();
+document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

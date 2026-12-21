@@ -27,8 +27,8 @@ const bridge: Bridge = {
   editors: () => ipcRenderer.invoke('editors'),
   setEditor: (id) => ipcRenderer.invoke('setEditor', id),
   pickEditor: () => ipcRenderer.invoke('pickEditor'),
-  async openInEditor(id) {
-    const error = await ipcRenderer.invoke('openInEditor', id);
+  async openInEditor(id, file) {
+    const error = await ipcRenderer.invoke('openInEditor', id, file);
     if (error) throw new Error(error);
   },
   front: (workspaceId, agentId) => ipcRenderer.send('front', workspaceId, agentId),

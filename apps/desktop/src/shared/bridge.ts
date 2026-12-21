@@ -40,8 +40,8 @@ export interface Bridge {
   setEditor(id: string): Promise<void>;
   /** Lets the user pick any program as the editor. False when they cancel. */
   pickEditor(): Promise<boolean>;
-  /** The same folder as `openFolder`, in the code editor of the user. */
-  openInEditor(workspaceOrAgentId: string): Promise<void>;
+  /** The same folder as `openFolder`, in the code editor of the user. With a file of that folder: that file, at the line. */
+  openInEditor(workspaceOrAgentId: string, file?: { path: string; line: number | null }): Promise<void>;
   /** Shows a workspace that is in another window, and brings that window to the front. */
   front(workspaceId: string, agentId?: string): void;
   tabDrag(phase: 'start', tab: TabDrag): void;

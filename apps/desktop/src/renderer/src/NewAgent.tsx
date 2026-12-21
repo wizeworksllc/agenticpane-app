@@ -1,4 +1,4 @@
-import type { CliId, CliInfo } from '@agenticpane/protocol';
+import { type CliId, type CliInfo, slugOf } from '@agenticpane/protocol';
 import {
   Button,
   Dialog,
@@ -10,6 +10,7 @@ import {
   SelectableCard,
   Textarea,
 } from '@wizeworks/silicaui-react';
+import { Folder, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ask, cell, focused, isMac, state, wantFocus, workspaceOf, zoomed } from './store.ts';
 
@@ -31,6 +32,11 @@ export function NewAgent() {
   const [command, setCommand] = useState('');
   const [cli, setCli] = useState<CliId | null>(null);
   const [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState<'project' | 'worktree'>(() =>
+    localStorage.getItem('lastPlace') === 'worktree' ? 'worktree' : 'project',
+  );
+  /** Null until the user types a branch name. Until then it follows the task. */
+  const [branch, setBranch] = useState<string | null>(null);
   const clis = s?.clis ?? [];
   const last = localStorage.getItem('lastCli');
   const usable = clis.filter((c) => c.found);
@@ -42,20 +48,30 @@ export function NewAgent() {
   }, [forWorkspace]);
 
   const close = () => newAgentFor.set(null);
+  // A copy needs git. A folder without a branch is not in git.
+  const inGit = !!workspace?.branch;
+  const own = inGit && place === 'worktree';
+  const words = chosen === 'shell' ? command : task;
+  const slug = slugOf(words);
+  const autoBranch = slug ? `ap/${slug}` : '';
   const start = async () => {
     if (!workspace || busy) return;
     setBusy(true);
     localStorage.setItem('lastCli', chosen);
+    if (inGit) localStorage.setItem('lastPlace', place);
     const agent = await ask('agent.start', {
       workspaceId: workspace.id,
       cli: chosen,
-      task: chosen === 'shell' ? command : task,
+      task: words,
+      place: own ? 'worktree' : 'project',
+      branch: own ? (branch ?? autoBranch).trim() : '',
     });
     setBusy(false);
     if (!agent) return;
     setTask('');
     setCommand('');
     setCli(null);
+    setBranch(null);
     zoomed.set(null);
     focused.set(agent.id);
     wantFocus.set({ id: agent.id });
@@ -121,12 +137,63 @@ export function NewAgent() {
               <Textarea
                 id="task"
                 autoFocus
-                rows={4}
+                rows={own ? 2 : 4}
                 className="w-full"
                 value={task}
                 onChange={(e) => setTask(e.target.value)}
                 placeholder="You can leave this empty and type in the terminal"
               />
+            </label>
+          )}
+          {inGit && (
+            <fieldset className="mt-4">
+              <legend className="mb-1.5 font-semibold">Where does it work?</legend>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Where does it work?">
+                <SelectableCard
+                  name="place"
+                  value="project"
+                  checked={!own}
+                  onChange={() => setPlace('project')}
+                  className="px-4 py-2.5"
+                >
+                  <strong className="block font-bold">In the project</strong>
+                  <span className="text-sm ink-idle">It changes your project folder</span>
+                </SelectableCard>
+                <SelectableCard
+                  name="place"
+                  value="worktree"
+                  checked={own}
+                  onChange={() => setPlace('worktree')}
+                  className="px-4 py-2.5"
+                  data-own-copy
+                >
+                  <strong className="block font-bold">In its own copy</strong>
+                  <span className="text-sm ink-idle">A git worktree on a new branch</span>
+                </SelectableCard>
+              </div>
+            </fieldset>
+          )}
+          {own && (
+            <label className="mt-4 block" htmlFor="branch">
+              <span className="mb-1.5 block font-semibold">Branch</span>
+              <Input
+                id="branch"
+                className="w-full font-mono"
+                value={branch ?? autoBranch}
+                onChange={(e) => setBranch(e.target.value)}
+                placeholder="ap/made-from-the-task"
+                spellCheck={false}
+              />
+              <span className="mt-1.5 flex items-center gap-1.5 text-sm ink-idle">
+                <Folder className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate font-mono">
+                  Next to the project: {workspace?.name}.worktrees/{(branch ?? autoBranch).replace(/^ap\//, '') || '…'}
+                </span>
+              </span>
+              <span className="mt-1 flex items-center gap-1.5 text-sm ink-idle">
+                <Info className="size-3.5 shrink-0" aria-hidden />
+                Starts from {workspace?.branch}. A copy keeps the files apart. It is not a security wall.
+              </span>
             </label>
           )}
           <div className="mt-5 flex items-center justify-end gap-2">

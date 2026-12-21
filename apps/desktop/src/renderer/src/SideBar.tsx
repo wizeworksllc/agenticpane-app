@@ -264,6 +264,7 @@ function Session({ s, a, active, here }: { s: AppState; a: Agent; active: boolea
       {a.question && <span className="mt-0.5 block truncate pl-7 text-sm ink-attention">{a.question.title}</span>}
       <span className="mt-1 flex min-w-0 items-center gap-2 pl-7 text-xs ink-idle">
         <AgentBadge cli={a.cli} label={label} small />
+        {a.worktree && <CopyMark a={a} />}
         {elsewhere && <span className="min-w-0 truncate">in {elsewhere.name}</span>}
       </span>
     </button>
@@ -362,6 +363,18 @@ const Place = ({ w }: { w: Workspace }) =>
     </span>
   );
 
+/** An agent that works in its own copy shows the branch of that copy. */
+const CopyMark = ({ a }: { a: Agent }) => (
+  <span
+    className="flex min-w-0 items-center gap-1 rounded-field border border-base-300 px-1.5 leading-[18px]"
+    title={`Works in its own copy, on branch ${a.branch ?? a.worktree?.branch}`}
+    data-copy={a.id}
+  >
+    <GitBranch className="size-3 shrink-0" aria-hidden />
+    <span className="truncate">{a.branch ?? a.worktree?.branch}</span>
+  </span>
+);
+
 function WorkspaceDetails({ s, w }: { s: AppState; w: Workspace }) {
   const mine = agentsIn(s, w.id);
   return (
@@ -430,7 +443,7 @@ function SessionDetails({ s, a }: { s: AppState; a: Agent }) {
       {a.note && <p className="mt-2 text-xs">{a.note}</p>}
       <span className="mt-2 flex items-center gap-3 border-t border-base-300 pt-2 text-xs ink-idle">
         {w && <span className="max-w-32 shrink-0 truncate">{w.name}</span>}
-        {w && <Place w={w} />}
+        {a.worktree ? <CopyMark a={a} /> : w && <Place w={w} />}
         <span className="ml-auto flex shrink-0 items-center gap-3">
           {a.cli !== 'shell' && <WorkTime agent={a} />}
           {tokens > 0 && <span className="tabular-nums">{short(tokens)} tokens</span>}

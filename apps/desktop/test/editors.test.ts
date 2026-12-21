@@ -49,4 +49,17 @@ describe('code editors', () => {
     expect(bat.args.at(-1)).toBe(`""C:\\tools\\my-editor.cmd" "${folder}""`);
     expect(customEditor('C:\\tools\\my-editor.cmd').name).toBe('my-editor');
   });
+
+  it('opens one file at its line, each editor in its own way', () => {
+    const at = { file: 'C:\\p\\src\\a.ts', line: 12 };
+    const args = (id: string) => commandFor({ id, name: id, file: 'x.exe' }, 'C:\\p', 'win32', at).args;
+    expect(args('vscode')).toEqual(['C:\\p', '--goto', 'C:\\p\\src\\a.ts:12']);
+    expect(args('zed')).toEqual(['C:\\p', 'C:\\p\\src\\a.ts:12']);
+    expect(args('notepadpp')).toEqual(['-n12', 'C:\\p\\src\\a.ts']);
+    expect(args('webstorm')).toEqual(['--line', '12', 'C:\\p\\src\\a.ts']);
+    expect(args('custom')).toEqual(['C:\\p\\src\\a.ts']);
+    expect(
+      commandFor({ id: 'zed', name: 'Zed', file: '/A/Zed.app' }, '/p', 'darwin', { file: '/p/a', line: 3 }).args,
+    ).toEqual(['-a', '/A/Zed.app', '/p/a']);
+  });
 });
