@@ -41,6 +41,8 @@ import {
   moveToWindow,
   OPS,
   type OpName,
+  type Overlap,
+  type Review,
   type Status,
   setBounds,
   setPanes,
@@ -58,6 +60,20 @@ import { startHookServer } from './hooks.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
 import { type AgentRow, Store } from './store.ts';
 import { Usage } from './usage.ts';
+import {
+  type CopyRecord,
+  changedFiles,
+  checkCopy,
+  copyFiles,
+  fileDiff,
+  land,
+  landPlan,
+  makeWorktree,
+  pullRequest,
+  readConfig,
+  removeCopy,
+  topOf,
+} from './worktree.ts';
 
 const LABELS: Record<CliId, string> = { claude: 'Claude Code', codex: 'Codex', copilot: 'Copilot', shell: 'Terminal' };
 const PROGRAMS = ['claude', 'codex', 'copilot'] as const;
@@ -98,6 +114,8 @@ interface Live {
   /** What the CLI told us. The screen can overrule it while the CLI starts. */
   told: Tracked;
   screenAsks: string | null;
+  /** While the setup command of a new copy runs in the terminal, before the agent: called when it ends. */
+  onSetupEnd: ((code: number) => void) | null;
 }
 
 /** Where an agent works now and what it does. Only in memory: the next event of its CLI tells it again. */
@@ -130,6 +148,10 @@ export class Daemon {
   private timers: NodeJS.Timeout[] = [];
   private aloneSince = Date.now();
   private quitting = false;
+  /** The copies of projects that AgenticPane made, also after their agent is gone. */
+  private copies: CopyRecord[];
+  /** One git write at a time in each project. */
+  private locks = new Map<string, Promise<unknown>>();
 
   private constructor(o: DaemonOptions) {
     this.o = o;
@@ -138,6 +160,11 @@ export class Daemon {
     this.store = new Store(o.dataDir);
     this.workspaces = this.store.workspaces().map((w) => ({ ...w, branch: branchOf(w.path) }));
     for (const a of this.store.agents()) this.agents.set(a.id, a);
+    this.copies = this.store.get<CopyRecord[]>('worktrees') ?? [];
+    // An agent in its own copy works there from the start. No event of its CLI has to tell us.
+    for (const a of this.agents.values())
+      if (a.worktree)
+        this.places.set(a.id, { folder: a.worktree.folder, branch: branchOf(a.worktree.folder), activity: null });
     this.layout = this.store.get<Layout>('layout') ?? emptyLayout();
     this.usage = new Usage({
       dataDir: o.dataDir,
@@ -254,6 +281,15 @@ export class Daemon {
     const live = this.live.get(m.id);
     const a = this.agents.get(m.id);
     if (!a || !live) return;
+    if (live.onSetupEnd) {
+      // The setup command of a new copy runs in this terminal. It is not the agent.
+      if (m.ev === 'exit') {
+        const end = live.onSetupEnd;
+        live.onSetupEnd = null;
+        end(m.exitCode);
+      }
+      return;
+    }
     if (m.ev === 'exit') {
       const fine = live.stopping || m.exitCode === 0;
       this.ended(a.id, fine ? 'stopped' : 'failed', fine ? null : `It ended with code ${m.exitCode}.`);
@@ -304,6 +340,7 @@ export class Daemon {
       sizedAt: 0,
       told,
       screenAsks: null,
+      onSetupEnd: null,
     };
     const Kind = a.cli === 'claude' ? ClaudeTracker : a.cli === 'copilot' ? CopilotTracker : null;
     if (Kind) live.tracker = new Kind((t) => this.tell(a.id, t), told);
@@ -315,9 +352,14 @@ export class Daemon {
 
   /** Before the CLI is ready, it can show a question that no hook tells us about. So we read the screen. */
   private async watchStart(id: string, live: Live) {
-    const begin = Date.now();
+    let begin = Date.now();
     while (this.live.get(id) === live && live.told.status === 'starting') {
       await sleep(600);
+      // A setup command can take minutes, and its screen is not the agent's.
+      if (live.onSetupEnd) {
+        begin = Date.now();
+        continue;
+      }
       const text = await this.host.call<string>('screen', { id }).catch(() => '');
       if (this.live.get(id) !== live) return;
       const slow = Date.now() - begin > SLOW_START_MS ? 'It is slow to start. Look at it.' : null;
@@ -433,7 +475,11 @@ export class Daemon {
 
   /** Git is slow in big projects, and each window asks. So one answer serves all for a moment. */
   private folderStatus(folder: string) {
-    const known = [...this.workspaces.map((w) => w.path), ...[...this.places.values()].flatMap((p) => p.folder ?? [])];
+    const known = [
+      ...this.workspaces.map((w) => w.path),
+      ...[...this.places.values()].flatMap((p) => p.folder ?? []),
+      ...[...this.agents.values()].flatMap((a) => a.worktree?.folder ?? []),
+    ];
     if (!known.some((k) => samePath(k, folder)))
       throw new Error('This folder is not a workspace or the place of an agent.');
     const key = path.resolve(folder).toLowerCase();
@@ -495,7 +541,14 @@ export class Daemon {
     this.push();
   }
 
-  private async startAgent(o: { workspaceId: string; cli: CliId; task: string; title: string }): Promise<Agent> {
+  private async startAgent(o: {
+    workspaceId: string;
+    cli: CliId;
+    task: string;
+    title: string;
+    place: 'project' | 'worktree';
+    branch: string;
+  }): Promise<Agent> {
     const task = o.task.trim();
     const first = task.split('\n')[0]!.trim();
     const a: AgentRow = {
@@ -515,7 +568,8 @@ export class Daemon {
       autoTitle: !o.title.trim(),
       command: o.cli === 'shell' ? first : null,
     };
-    this.folderOf(a);
+    const home = this.folderOf(a);
+    if (o.place === 'worktree') await this.makeCopy(a, home, task, o.branch);
     this.agents.set(a.id, a);
     this.store.saveAgent(a);
     this.layout = showWorkspace(this.layout, a.workspaceId);
@@ -524,14 +578,91 @@ export class Daemon {
     return this.shown(a);
   }
 
+  /** A new branch and worktree for the agent, with the files and the setup of `agenticpane.json`. */
+  private async makeCopy(a: AgentRow, home: string, task: string, branch: string) {
+    const top = await topOf(home);
+    const config = readConfig(top);
+    const made = await this.inRepo(top, () => makeWorktree({ project: home, task, branch, fallback: a.cli }));
+    a.worktree = { folder: made.folder, branch: made.branch, base: made.base };
+    a.setup = config.setup;
+    // Known before the files are copied, so that a copy is never left behind unknown.
+    const record: CopyRecord = { ...a.worktree, project: made.top, workspaceId: a.workspaceId, copied: [] };
+    this.copies = [...this.copies, record];
+    record.copied = copyFiles(made.top, made.folder, config.copy);
+    this.store.set('worktrees', this.copies);
+    this.places.set(a.id, { folder: made.folder, branch: made.branch, activity: null });
+  }
+
+  /** Where the agent's terminal starts: its copy, at the same place inside it as the workspace in the project. */
+  private workOf(a: AgentRow): string {
+    const home = this.folderOf(a);
+    if (!a.worktree) return home;
+    const top = gitRootOf(home);
+    const inside = path.join(a.worktree.folder, top ? path.relative(top, home) : '');
+    return fs.existsSync(inside) ? inside : a.worktree.folder;
+  }
+
+  private inRepo<T>(folder: string, f: () => Promise<T>): Promise<T> {
+    const key = path.resolve(folder).toLowerCase();
+    const next = (this.locks.get(key) ?? Promise.resolve()).catch(() => {}).then(f);
+    this.locks.set(
+      key,
+      next.catch(() => {}),
+    );
+    return next;
+  }
+
+  /** Runs the setup command of a new copy in the agent's own terminal, so the user sees it. Gives its exit code. */
+  private async runSetup(id: string, live: Live, command: string, cwd: string): Promise<number> {
+    const sh = shellProgram();
+    const name = path.basename(sh.file).toLowerCase();
+    const say = `AgenticPane runs the setup of agenticpane.json: ${command}`;
+    const args = /^(pwsh|powershell)/.test(name)
+      ? [
+          '-NoLogo',
+          '-NoProfile',
+          '-Command',
+          `Write-Host '${say.replaceAll("'", "''")}'; ${command}; exit $LASTEXITCODE`,
+        ]
+      : /^cmd/.test(name)
+        ? ['/d', '/c', command]
+        : ['-c', `printf '%s\\n' '${say.replaceAll("'", "'\\''")}'; ${command}`];
+    const end = new Promise<number>((r) => {
+      live.onSetupEnd = r;
+    });
+    const term: CreateTerm = { id, file: sh.file, args: [...sh.first, ...args], cwd, env: { AGENTICPANE: '1' } };
+    await this.host.call('create', term as unknown as Msg);
+    return end;
+  }
+
   private async launch(a: AgentRow, task: string) {
     const program = this.programs.get(a.cli);
-    const cwd = this.folderOf(a);
+    const cwd = this.workOf(a);
     this.change(a.id, { status: 'starting', question: null, note: null });
-    this.watch(a);
+    const live = this.watch(a);
     try {
       if (!program) throw new Error(`${LABELS[a.cli]} is not installed on this computer.`);
-      if (!fs.existsSync(cwd)) throw new Error('The project folder is gone.');
+      if (!fs.existsSync(cwd))
+        throw new Error(a.worktree ? 'The copy of the project is gone.' : 'The project folder is gone.');
+      if (a.setup) {
+        const setup = a.setup;
+        this.change(a.id, { setup: null });
+        const code = await this.runSetup(a.id, live, setup, cwd);
+        if (this.live.get(a.id) !== live) return;
+        if (live.stopping) {
+          this.ended(a.id, 'stopped', null);
+          return;
+        }
+        if (code !== 0) {
+          const again = a.cli === 'shell' ? 'Start again' : 'Resume';
+          this.ended(
+            a.id,
+            'failed',
+            `The setup command ended with code ${code}. Its output is above. ${again} starts it without the setup.`,
+          );
+          return;
+        }
+      }
       const term: CreateTerm = { id: a.id, file: program.file, args: program.first, cwd, env: { AGENTICPANE: '1' } };
       if (a.cli === 'claude') {
         const resume = a.resumable && !!a.session;
@@ -716,13 +847,24 @@ export class Daemon {
 
   // ---------- views
 
-  private shown({ session: _s, resumable: _r, autoTitle: _t, bridge: _b, command: _c, ...a }: AgentRow): Agent {
+  private shown({
+    session: _s,
+    resumable: _r,
+    autoTitle: _t,
+    bridge: _b,
+    command: _c,
+    setup: _u,
+    ...a
+  }: AgentRow): Agent {
     const p = this.places.get(a.id);
     const w = this.workspaces.find((x) => x.id === a.workspaceId);
+    const own = a.worktree ?? null;
     return {
       ...a,
-      folder: p?.folder ?? null,
-      branch: p?.folder ? p.branch : (w?.branch ?? null),
+      worktree: own,
+      // An agent in its own copy that looks at the project folder for a moment still works in its copy.
+      folder: p?.folder ?? own?.folder ?? null,
+      branch: p?.folder ? p.branch : own ? branchOf(own.folder) : (w?.branch ?? null),
       activity: a.status === 'working' ? (p?.activity ?? null) : null,
     };
   }
@@ -850,6 +992,38 @@ export class Daemon {
       case 'layout.apply':
         this.applyLayout(a.change);
         return null;
+      case 'review.files':
+        return this.review(this.agent(a.id));
+      case 'review.file': {
+        const row = this.agent(a.id);
+        const at = this.reviewPlace(row);
+        const f = (await changedFiles(at.folder, at.base, at.skip)).find((x) => x.path === a.path);
+        if (!f) throw new Error('This file has no changes now.');
+        return fileDiff(at.folder, at.base, f);
+      }
+      case 'worktree.plan':
+        return landPlan(this.copyOf(this.agent(a.id)));
+      case 'worktree.land': {
+        const row = this.agent(a.id);
+        const r = this.copyOf(row);
+        const done = await this.inRepo(r.project, () => land(r, { commit: a.commit, message: row.title }));
+        this.readBranches();
+        return done;
+      }
+      case 'worktree.pr': {
+        const row = this.agent(a.id);
+        const r = this.copyOf(row);
+        return this.inRepo(r.project, () => pullRequest(r, { commit: a.commit, message: row.title }));
+      }
+      case 'worktree.check': {
+        const r = this.copyAt(a.folder);
+        return checkCopy(r, this.ownerOf(r)?.id ?? null);
+      }
+      case 'worktree.remove':
+        await this.removeWorktree(a.folder, a.force);
+        return null;
+      case 'worktree.leftovers':
+        return this.leftovers();
       case 'clis.check':
         await this.checkClis();
         return null;
@@ -893,6 +1067,101 @@ export class Daemon {
     this.layout = showWorkspace(this.layout, w.id);
     this.saveLayout();
     return w;
+  }
+
+  // ---------- copies of the project
+
+  /** The folder to compare, and with what. A copy compares with its base branch, a project with its last commit. */
+  private reviewPlace(row: AgentRow) {
+    const shown = this.shown(row);
+    const home = this.folderOf(row);
+    const folder = shown.folder ?? gitRootOf(home) ?? home;
+    const own = row.worktree && samePath(folder, row.worktree.folder) ? row.worktree : null;
+    const skip = this.copies.find((c) => samePath(c.folder, folder))?.copied ?? [];
+    return { folder, base: own?.base ?? 'HEAD', skip };
+  }
+
+  private async review(row: AgentRow): Promise<Review> {
+    const at = this.reviewPlace(row);
+    const files = await changedFiles(at.folder, at.base, at.skip);
+    const mine = new Set(files.map((f) => f.path));
+    const overlaps = new Map<string, Overlap>();
+    const others = [...this.agents.values()].filter((x) => x.id !== row.id && x.workspaceId === row.workspaceId);
+    await Promise.all(
+      others.map(async (x) => {
+        const there = this.reviewPlace(x);
+        // Agents in one folder share their changes. That is no overlap.
+        if (samePath(there.folder, at.folder)) return;
+        const theirs = await changedFiles(there.folder, there.base, there.skip).catch(() => []);
+        for (const f of theirs) {
+          if (!mine.has(f.path)) continue;
+          const o = overlaps.get(f.path) ?? { path: f.path, agents: [] };
+          o.agents.push({ id: x.id, title: x.title, branch: this.shown(x).branch ?? null });
+          overlaps.set(f.path, o);
+        }
+      }),
+    );
+    return {
+      folder: at.folder,
+      base: at.base,
+      files: files.map(({ untracked: _u, ...f }) => f),
+      overlaps: [...overlaps.values()].sort((x, y) => x.path.localeCompare(y.path)),
+    };
+  }
+
+  private ownerOf(r: CopyRecord) {
+    return [...this.agents.values()].find((x) => x.worktree && samePath(x.worktree.folder, r.folder));
+  }
+
+  /** Only a copy that AgenticPane made. */
+  private copyAt(folder: string): CopyRecord {
+    const r = this.copies.find((c) => samePath(c.folder, folder));
+    if (!r) throw new Error('AgenticPane did not make this copy, so it does not change it.');
+    return r;
+  }
+
+  private copyOf(row: AgentRow): CopyRecord {
+    if (!row.worktree) throw new Error('This agent works in the project, not in its own copy.');
+    return this.copyAt(row.worktree.folder);
+  }
+
+  /** Stops its agent, closes its pane, and deletes the folder and the branch. */
+  private async removeWorktree(folder: string, force: boolean) {
+    const r = this.copyAt(folder);
+    const owner = this.ownerOf(r);
+    const c = await checkCopy(r, owner?.id ?? null);
+    if ((c.uncommitted.length > 0 || c.unlanded > 0) && !force)
+      throw new Error('This copy has work that is not saved anywhere else. Say first that you want to lose it.');
+    if (owner) await this.removeAgent(owner.id);
+    await this.inRepo(r.project, async () => {
+      // Windows keeps a file locked for a moment after the program that used it ends.
+      for (let i = 0; ; i++) {
+        try {
+          return await removeCopy(r);
+        } catch (e) {
+          if (i >= 5) throw e;
+          await sleep(600);
+        }
+      }
+    });
+    this.copies = this.copies.filter((x) => x !== r);
+    this.store.set('worktrees', this.copies);
+    this.push();
+  }
+
+  /** Copies whose agent is gone. A copy whose folder and branch are both gone is forgotten. */
+  private async leftovers() {
+    const out = [];
+    for (const r of this.copies) {
+      if (this.ownerOf(r)) continue;
+      const c = await checkCopy(r, null);
+      if (c.folderExists || c.branchExists) out.push(c);
+      else {
+        this.copies = this.copies.filter((x) => x !== r);
+        this.store.set('worktrees', this.copies);
+      }
+    }
+    return out;
   }
 
   private async removeAgent(id: string) {

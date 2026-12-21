@@ -16,7 +16,9 @@ import { FolderOpen } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { askQuit, quit, searchOpen, TopRow } from './chrome.tsx';
 import { DropShade, useWorkspaceDrops } from './drag.tsx';
+import { LandDialog, Leftovers, leftoversAsked, RemoveCopy } from './Land.tsx';
 import { NewAgent, newAgentFor } from './NewAgent.tsx';
+import { Review } from './Review.tsx';
 import { SETTINGS_KEY, Settings } from './Settings.tsx';
 import { SIDE_BAR_KEY, SideBar, toggleSideBar } from './SideBar.tsx';
 import { StatusBar } from './StatusBar.tsx';
@@ -153,6 +155,12 @@ function Search({ s }: { s: AppState }) {
         if (id) openInEditor(id);
       },
     },
+    {
+      id: 'leftovers',
+      label: 'Find copies that are left over',
+      group: 'Do',
+      onSelect: () => leftoversAsked.set(Date.now()),
+    },
     { id: 'light', label: 'Light theme', group: 'Do', onSelect: () => setPrefs({ theme: 'light' }) },
     { id: 'dark', label: 'Dark theme', group: 'Do', onSelect: () => setPrefs({ theme: 'dark' }) },
   ];
@@ -232,6 +240,7 @@ export function App() {
         {win.id === 'main' && <SideBar s={s} win={win} land={land} side={side} />}
         <main ref={body} className="relative flex min-w-0 flex-1 flex-col">
           <DropShade land={land} />
+          <Review s={s} />
           <div className="flex min-h-0 flex-1">
             {shown.map((id) => {
               const w = workspaceOf(s, id);
@@ -270,6 +279,9 @@ export function App() {
       <Search s={s} />
       <Quit />
       <Settings />
+      <LandDialog s={s} />
+      <RemoveCopy />
+      <Leftovers atStart={win.id === 'main'} />
       <Problems />
     </div>
   );

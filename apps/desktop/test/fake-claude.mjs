@@ -82,6 +82,16 @@ if (task) {
     fs.writeFileSync(file, 'export {};\n');
     await hook('PostToolUse', { tool_name: 'Write', tool_input: { file_path: file }, cwd: process.cwd() });
   }
+  if (/own copy/.test(task)) {
+    // It works in the folder where it started: its own copy. Two agents change the same file, as happens.
+    const shared = path.join(process.cwd(), 'src', 'app.ts');
+    const own = path.join(process.cwd(), 'src', `${task.split(/\W/)[0].toLowerCase()}.ts`);
+    await hook('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: shared }, cwd: process.cwd() });
+    fs.writeFileSync(shared, `export const app = 'app';\nexport const by = ${JSON.stringify(task)};\n`);
+    fs.writeFileSync(own, `export const done = true;\n`);
+    await hook('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: shared }, cwd: process.cwd() });
+    console.log(ok(`Updated src/app.ts and ${path.basename(own)}`));
+  }
   if (/slow/.test(task)) {
     await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'pnpm test --watch' }, cwd: process.cwd() });
     await sleep(600_000);

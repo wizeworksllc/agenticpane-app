@@ -32,16 +32,20 @@ import {
   Check,
   CodeXml,
   Copy,
+  FileDiff,
   Folder,
   FolderOpen,
   GitBranch,
+  GitMerge,
   Laptop,
   LoaderCircle,
   Plus,
   TriangleAlert,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { landing } from './Land.tsx';
 import { newAgentFor } from './NewAgent.tsx';
+import { reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateLine } from './status.tsx';
 import {
   ap,
@@ -225,10 +229,24 @@ function gitWords(git: FolderStatus) {
   };
 }
 
-function BranchButton({ s, w, folder, branch }: { s: AppState; w: Workspace; folder: string | null; branch: string }) {
+function BranchButton({
+  s,
+  w,
+  agent,
+  folder,
+  branch,
+}: {
+  s: AppState;
+  w: Workspace;
+  agent: Agent | undefined;
+  folder: string | null;
+  branch: string;
+}) {
   const git = useGit(folder ?? w.path, branch);
   const [list, setList] = useState<Branch[] | null>(null);
+  const [isOpen, setOpen] = useState(false);
   const open = (is: boolean) => {
+    setOpen(is);
     if (!is) return;
     setList(null);
     ap.call('workspace.branches', { id: w.id, ...(folder ? { folder } : {}) }).then(setList, () => setList([]));
@@ -238,7 +256,7 @@ function BranchButton({ s, w, folder, branch }: { s: AppState; w: Workspace; fol
   const dirty = (git?.changed ?? 0) + (git?.untracked ?? 0);
   const words = git && gitWords(git);
   return (
-    <Popover onOpenChange={open}>
+    <Popover open={isOpen} onOpenChange={open}>
       <PopoverTrigger>
         <button
           type="button"
@@ -292,7 +310,41 @@ function BranchButton({ s, w, folder, branch }: { s: AppState; w: Workspace; fol
             ) : (
               <li className="ink-idle">Asking git…</li>
             )}
+            {agent?.worktree && (
+              <li className="ink-idle" data-own-copy>
+                Its own copy. It started from {agent.worktree.base}.
+              </li>
+            )}
           </ul>
+          {agent && (
+            <div className="mt-2.5 flex gap-1.5">
+              <Button
+                size="xs"
+                color="primary"
+                onClick={() => {
+                  setOpen(false);
+                  reviewing.set(agent.id);
+                }}
+              >
+                <FileDiff className="size-3.5" aria-hidden />
+                Review changes
+              </Button>
+              {agent.worktree && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  color="neutral"
+                  onClick={() => {
+                    setOpen(false);
+                    landing.set(agent.id);
+                  }}
+                >
+                  <GitMerge className="size-3.5" aria-hidden />
+                  Land on {agent.worktree.base}…
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <div className="p-3">
           <h4 className="mb-1 text-xs font-bold ink-idle">ALL BRANCHES</h4>
@@ -443,7 +495,7 @@ export function StatusBar({ s, win }: { s: AppState; win: WindowLayout }) {
           </>
         )}
         {w && show.branch && branch && (
-          <BranchButton key={`${w.id} ${folder}`} s={s} w={w} folder={folder} branch={branch} />
+          <BranchButton key={`${w.id} ${folder}`} s={s} w={w} agent={agent} folder={folder} branch={branch} />
         )}
         {agent && show.activity && (
           <span className="flex h-full min-w-0 shrink items-center">

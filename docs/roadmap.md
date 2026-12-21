@@ -3,7 +3,7 @@
 We build in this order. We do not promise dates.
 
 1. **One computer, many agents.** Panes, tabs, windows that you can drag out, and a list of who needs you. *Built on Windows. We use it now and fix what feels bad.*
-2. **A copy of the project for each agent** (a git worktree). AgenticPane makes it, sets it up and cleans it up. You look at the changes and land them.
+2. **A copy of the project for each agent** (a git worktree). AgenticPane makes it, sets it up and cleans it up. You look at the changes and land them. *Built: make, set up, review, land or pull request, clean up. Not yet: a port for each copy, checks before land, comments to the agent, OpenCode.*
 3. **More computers.** Pair two computers. Start work on one from the other.
 4. **Phone.** Answer a question or start work. See what your agents do.
 5. **Linux and macOS downloads.**
@@ -17,6 +17,8 @@ A full code editor stays out. AgenticPane opens the project in your own editor i
 ## Ideas for later
 
 ### See what an agent changed
+
+*Built in phase 2. See [architecture.md](architecture.md#worktrees-a-copy-of-the-project-for-each-agent).*
 
 A read-only view of the files that one agent changed. You read it. You do not type in it.
 
