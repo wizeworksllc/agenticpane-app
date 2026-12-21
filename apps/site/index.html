@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgenticPane: all your coding agents in one window</title>
+    <meta name="description" content="Run Claude Code, Codex and other coding agents side by side, with the tools and logins you already have. See which one needs you. Free." />
+    <link rel="canonical" href="https://agenticpane.com/" />
+    <meta name="theme-color" content="#FFB000" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://agenticpane.com/" />
+    <meta property="og:title" content="AgenticPane" />
+    <meta property="og:description" content="All your coding agents in one window. Free." />
+    <meta property="og:image" content="https://agenticpane.com/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/site.css" />
+    <script type="module" src="/src/demo.ts"></script>
+  </head>
+  <body class="bg-base-100">
+    <a href="#main" class="btn btn-secondary absolute top-2 left-2 z-10 -translate-y-20 focus:translate-y-0">Go to the text</a>
+
+    <div class="bg-primary text-primary-content">
+      <header class="wrap flex items-center justify-between gap-4 py-5">
+        <a href="/" aria-label="AgenticPane, home"><img src="../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-mono-black.svg" alt="AgenticPane" width="200" height="38" /></a>
+        <nav class="flex items-center gap-6 font-semibold" aria-label="Main">
+          <a class="link link-hover hidden sm:inline" href="#next">What comes next</a>
+          <a class="link link-hover" href="https://wize.works">WizeWorks</a>
+        </nav>
+      </header>
+
+      <main id="main" class="wrap pt-12 pb-44 sm:pt-20 sm:pb-64">
+        <h1 class="text-hero max-w-4xl font-extrabold">All your coding agents in one window.</h1>
+        <p class="mt-6 max-w-2xl text-lg sm:text-xl">
+          Run Claude Code, Codex and other tools side by side. Use the logins you already have. See at once which one needs you.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a class="btn btn-secondary btn-lg" href="#demo">Try the demo</a>
+          <span class="font-semibold">Free. The Windows download comes soon.</span>
+        </div>
+      </main>
+    </div>
+
+    <section class="wrap -mt-36 sm:-mt-52" aria-label="Demo of the app">
+      <div data-theme="dark" class="overflow-hidden rounded-box border border-base-300 shadow-2xl" id="demo">
+        <div class="flex h-12 items-center justify-between gap-4 bg-base-200 px-4 text-sm">
+          <img src="../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg" alt="" width="28" height="28" />
+          <span><span class="ink-idle">my-company /</span> web-shop</span>
+          <span class="ink-idle">Demo</span>
+        </div>
+        <div class="flex items-end gap-6 border-y border-base-300 px-4 pt-3 text-sm">
+          <span class="border-b-4 border-primary pb-2 font-bold">web-shop</span>
+          <span class="ink-idle pb-3">billing</span>
+          <span class="ink-idle hidden pb-3 sm:inline">docs</span>
+        </div>
+        <div class="grid gap-2 p-2 md:grid-cols-2">
+          <article class="pane" data-pane="ask" data-focus>
+            <header>
+              <strong class="font-bold">Claude Code</strong>
+              <span class="ink-idle min-w-0 flex-1 truncate">Add live order updates</span>
+              <span class="badge badge-sm badge-attention" data-state>Needs input</span>
+            </header>
+            <pre class="flex-1"><span data-line class="font-bold">&gt; Add live order updates</span><span data-line class="ink-running">Reading src/orders ...</span><span data-line>Updated src/orders/feed.ts</span><span data-line>I need the ws package for this.</span></pre>
+            <div class="flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 bg-attention px-3 py-2 text-sm text-attention-content" data-question>
+              <strong class="font-bold">Run this command?</strong>
+              <code class="flex-1 font-mono whitespace-nowrap">pnpm add ws</code>
+              <span class="flex gap-2">
+                <button type="button" class="btn btn-sm btn-neutral" data-answer="no">No</button>
+                <button type="button" class="btn btn-sm btn-primary" data-answer="yes">Yes</button>
+              </span>
+            </div>
+          </article>
+          <article class="pane" data-pane="work">
+            <header>
+              <strong class="font-bold">Codex</strong>
+              <span class="ink-idle min-w-0 flex-1 truncate">Find the slow test</span>
+              <span class="badge badge-sm badge-running" data-state>Running</span>
+            </header>
+            <pre class="flex-1"><span data-line class="font-bold">&gt; Find the slow test</span><span data-line class="ink-running">Running pnpm test ...</span><span data-line>41 tests passed</span><span data-line>checkout.test.ts took 9.2 s</span></pre>
+          </article>
+          <article class="pane hidden md:flex" data-pane="done">
+            <header>
+              <strong class="font-bold">Claude Code</strong>
+              <span class="ink-idle min-w-0 flex-1 truncate">Fix the date in the footer</span>
+              <span class="badge badge-sm badge-completed" data-state>Completed</span>
+            </header>
+            <pre><span data-line class="font-bold">&gt; Fix the date in the footer</span><span data-line>Updated src/layout/footer.tsx</span><span data-line class="ink-completed">12 tests passed</span><span data-line>Done.</span></pre>
+          </article>
+          <article class="pane hidden md:flex" data-pane="shell">
+            <header>
+              <strong class="font-bold">Terminal</strong>
+              <span class="ink-idle min-w-0 flex-1 truncate">pnpm dev</span>
+              <span class="badge badge-sm badge-idle" data-state>Idle</span>
+            </header>
+            <pre><span data-line class="font-bold">$ pnpm dev</span><span data-line>Ready on http://localhost:3000</span></pre>
+          </article>
+        </div>
+        <div class="flex min-h-10 flex-wrap items-center gap-x-5 border-t border-base-300 bg-base-200 px-4 py-2 text-sm" aria-live="polite">
+          <span class="flex items-center gap-2"><span class="status status-sm status-warning"></span><span data-count="Needs input">1 needs input</span></span>
+          <span class="flex items-center gap-2"><span class="status status-sm status-info"></span><span data-count="Running">1 running</span></span>
+          <span class="flex items-center gap-2"><span class="status status-sm status-success"></span><span data-count="Completed">1 completed</span></span>
+        </div>
+      </div>
+      <p class="mt-4 text-center" id="hint">This is a demo. One agent has a question. Press Yes.</p>
+    </section>
+
+    <section class="wrap py-20 sm:py-28" aria-labelledby="what">
+      <h2 id="what" class="max-w-3xl text-3xl font-extrabold tracking-tight sm:text-5xl">You stop looking for the agent that waits.</h2>
+      <dl class="mt-12 divide-y divide-base-300 border-y border-base-300">
+        <div class="grid gap-2 py-7 md:grid-cols-[2fr_3fr] md:gap-10">
+          <dt class="text-xl font-bold">It tells you who needs you</dt>
+          <dd class="text-lg">Each agent shows one word: Running, Needs input or Completed. Windows sends you an alert. You answer Yes or No without a search through ten terminals.</dd>
+        </div>
+        <div class="grid gap-2 py-7 md:grid-cols-[2fr_3fr] md:gap-10">
+          <dt class="text-xl font-bold">Your tools, your logins</dt>
+          <dd class="text-lg">AgenticPane starts the real Claude Code and the real Codex on your computer. It never asks for an API key. Any other command line tool runs in a plain terminal.</dd>
+        </div>
+        <div class="grid gap-2 py-7 md:grid-cols-[2fr_3fr] md:gap-10">
+          <dt class="text-xl font-bold">Each project can have its own window</dt>
+          <dd class="text-lg">Drag a project to your second screen. Drag it back when you are done. The agents in it do not stop.</dd>
+        </div>
+        <div class="grid gap-2 py-7 md:grid-cols-[2fr_3fr] md:gap-10">
+          <dt class="text-xl font-bold">Close it, and the work goes on</dt>
+          <dd class="text-lg">The agents run apart from the window. Close the app or let it crash. Open it again, and all is where you left it.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="next" class="bg-base-200 py-20 sm:py-28" aria-labelledby="next-title">
+      <div class="wrap grid gap-10 md:grid-cols-[2fr_3fr]">
+        <div>
+          <h2 id="next-title" class="text-3xl font-extrabold tracking-tight sm:text-4xl">What comes next</h2>
+          <p class="mt-4 text-lg">We build in this order. We do not promise dates.</p>
+        </div>
+        <ol class="grid gap-7 text-lg">
+          <li><strong class="block text-xl font-bold">1. A copy of the project for each agent</strong> Ten agents can work on one project and not touch each other's files.</li>
+          <li><strong class="block text-xl font-bold">2. All your computers together</strong> Start work on another computer, and get the result back.</li>
+          <li><strong class="block text-xl font-bold">3. Your phone</strong> Answer a question, or start new work, when you are not at your desk.</li>
+          <li><strong class="block text-xl font-bold">4. Linux and Mac downloads</strong> We test on Linux already. Windows comes first.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="wrap grid gap-10 py-20 sm:py-28 md:grid-cols-[2fr_3fr]" aria-labelledby="ask-title">
+      <h2 id="ask-title" class="text-3xl font-extrabold tracking-tight sm:text-4xl">Questions</h2>
+      <div class="grid gap-8 text-lg">
+        <div>
+          <h3 class="text-xl font-bold">What does it cost?</h3>
+          <p class="mt-1">Nothing. You pay only for the plans you already have with Anthropic, OpenAI or others.</p>
+        </div>
+        <div>
+          <h3 class="text-xl font-bold">Why is it free?</h3>
+          <p class="mt-1">WizeWorks makes tools for people who build software. If you like this one, we hope you look at the others.</p>
+        </div>
+        <div>
+          <h3 class="text-xl font-bold">Does it send my code to you?</h3>
+          <p class="mt-1">No. AgenticPane sends us nothing. Your agents talk to their own companies, the same as when you start them in a normal terminal.</p>
+        </div>
+      </div>
+    </section>
+
+    <section data-theme="dark" class="bg-base-100 py-20" aria-labelledby="tools">
+      <div class="wrap">
+        <h2 id="tools" class="text-3xl font-extrabold tracking-tight sm:text-4xl">Other tools we make</h2>
+        <ul class="mt-10 grid gap-x-10 gap-y-8 text-lg sm:grid-cols-3">
+          <li><a class="link link-primary text-xl font-bold" href="https://wizelens.com">WizeLens</a><p class="mt-1">See all that one request did, from the click to the SQL query.</p></li>
+          <li><a class="link link-primary text-xl font-bold" href="https://silicaui.com">SilicaUI</a><p class="mt-1">The open design system that AgenticPane is made with.</p></li>
+          <li><a class="link link-primary text-xl font-bold" href="https://kanninja.com">kanNINJA</a><p class="mt-1">A task board that also runs inside Claude and ChatGPT.</p></li>
+        </ul>
+        <footer class="mt-20 flex flex-wrap items-end justify-between gap-6 border-t border-base-300 pt-8 text-sm">
+          <div class="max-w-xl">
+            <p>© 2026 WizeWorks LLC. Made by <a class="link" href="https://wize.works">wize.works</a>.</p>
+            <p class="ink-idle mt-2">Claude Code is made by Anthropic. Codex is made by OpenAI. They do not make or check AgenticPane.</p>
+          </div>
+          <img src="../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-dark.svg" alt="AgenticPane" width="200" height="38" />
+        </footer>
+      </div>
+    </section>
+  </body>
+</html>

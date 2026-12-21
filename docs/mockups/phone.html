@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgenticPane phone mockup</title>
+<link rel="stylesheet" href="agenticpane.css">
+<style>
+body { background: var(--base-200); font-size: 15px; }
+main { display: flex; flex-wrap: wrap; justify-content: center; gap: 32px; padding: 32px 20px; }
+figure { margin: 0; }
+figcaption { margin: 0 4px 12px; font-weight: 600; }
+.ph { width: 360px; height: 740px; max-width: calc(100vw - 32px); background: var(--base-100); border: 1px solid var(--line); border-radius: 34px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); }
+.top { padding: 26px 20px 10px; display: flex; align-items: center; gap: 10px; }
+.top h1 { font-size: 24px; margin: 0; flex: 1; }
+.top.small h1 { font-size: 17px; }
+.body { flex: 1; overflow: auto; padding: 4px 16px 16px; }
+.body h2 { font-size: 13px; color: var(--ink-2); margin: 20px 4px 6px; }
+.need { background: var(--warning-bg); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+.need b { font-size: 16px; } .need p { margin: 4px 0 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ph .btn { height: 44px; border-radius: 8px; justify-content: center; font-size: 15px; }
+.li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.li:last-child { border-bottom: 0; }
+.li div { flex: 1; min-width: 0; } .li b { display: block; } .li span.muted { font-size: 13px; }
+.nav { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); padding: 6px 0 16px; }
+.nav button { background: none; border: 0; min-height: 44px; color: var(--ink-2); font-size: 13px; }
+.nav .on { color: var(--ink); font-weight: 600; }
+.seg { display: flex; background: var(--base-300); border-radius: 8px; padding: 3px; margin: 0 16px 6px; }
+.seg button { flex: 1; min-height: 36px; border: 0; background: none; border-radius: 6px; color: var(--ink-2); }
+.seg .on { background: var(--raised); color: var(--ink); font-weight: 600; }
+.me { background: var(--raised); border-radius: 12px; padding: 11px 13px; margin: 8px 0 14px 36px; }
+.say { margin: 0 4px 14px; }
+.did { display: flex; justify-content: space-between; gap: 10px; background: var(--base-200); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+.write { display: flex; gap: 8px; padding: 10px 14px 22px; border-top: 1px solid var(--line); }
+.write .input { min-height: 44px; border-radius: 8px; }
+.choice { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; min-height: 56px; border: 1px solid var(--line); border-radius: 10px; background: none; padding: 8px 14px; margin-bottom: 8px; }
+.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice b { display: block; } .choice span span { font-size: 13px; }
+.choice[disabled] { opacity: .55; }
+.sw { width: 44px; height: 26px; border-radius: 13px; border: 0; background: var(--line); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; top: 3px; left: 3px; background: var(--base-100); transition: left .15s; }
+.sw[aria-checked="true"] { background: var(--accent); } .sw[aria-checked="true"]::after { left: 21px; }
+textarea.input { font-size: 15px; border-radius: 8px; min-height: 92px; }
+.foot { padding: 10px 16px 22px; } .foot .btn { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <figure><figcaption>1. See what needs you</figcaption><div class="ph">
+    <div class="top"><h1>Needs you</h1><span class="muted">2</span></div>
+    <div class="body">
+      <div class="need"><b>Fix relay reconnect</b><p>Run <span class="mono">pnpm add ws@8</span>?<br><span class="muted">Claude Code on Desk PC</span></p><div class="two"><button class="btn">No</button><button class="btn warn">Yes</button></div></div>
+      <div class="need"><b>Contrast check for amber</b><p>Change the shared token, or add a new one?<br><span class="muted">Codex on Linux box</span></p><div class="two"><button class="btn">Change it</button><button class="btn">Add new</button></div></div>
+      <h2>Working</h2>
+      <div class="li"><div><b>Windows terminal host</b><span class="muted">agenticpane, Desk PC</span></div><span class="st working">Working</span></div>
+      <div class="li"><div><b>Search is slow on old notes</b><span class="muted">jotacular, Linux box</span></div><span class="st working">Working</span></div>
+      <h2>Ready to review</h2>
+      <div class="li"><div><b>Pairing screen copy</b><span class="muted">3 files, tests pass</span></div><span class="st done">Done</span></div>
+    </div>
+    <div class="nav"><button class="on">Work</button><button>Start</button><button>Devices</button></div></div></figure>
+
+  <figure><figcaption>2. Read and answer</figcaption><div class="ph">
+    <div class="top small"><h1>Fix relay reconnect</h1><span class="st needs">Needs you</span></div>
+    <div class="seg"><button class="on">Chat</button><button>Changes</button><button>Terminal</button></div>
+    <div class="body">
+      <div class="me">When my laptop sleeps, the link drops and never comes back. Fix it.</div>
+      <p class="say">The socket closes after sleep, and nothing opens it again. I will add a retry with a growing delay.</p>
+      <div class="did"><span>Edited 2 files</span><span class="muted">+69 -7</span></div>
+      <div class="did"><span>Read 5 files</span><span class="muted">src/relay</span></div>
+      <p class="say">The new test needs the ws package.</p>
+      <div class="need"><b>Run this command?</b><p class="mono" style="font-size:13px">pnpm add ws@8</p><div class="two"><button class="btn">No</button><button class="btn warn">Yes</button></div></div>
+    </div>
+    <div class="write"><input class="input" aria-label="Message" placeholder="Say something else"><button class="btn">Send</button></div></div></figure>
+
+  <figure><figcaption>3. Start work on another device</figcaption><div class="ph">
+    <div class="top"><h1>Start work</h1></div>
+    <div class="body">
+      <label><span class="lab" style="display:block;margin:0 4px 6px;font-weight:600">What should it do?</span><textarea class="input">Show how much disk each worktree uses</textarea></label>
+      <h2>Run on</h2>
+      <button class="choice on"><span><b>Linux box</b><span class="muted">On, 3 agents running</span></span></button>
+      <button class="choice"><span><b>Desk PC</b><span class="muted">On, 4 agents running</span></span></button>
+      <button class="choice" disabled><span><b>MacBook</b><span class="muted">Asleep. It starts when it wakes.</span></span></button>
+      <h2>Details</h2>
+      <div class="li"><div><b>Project</b></div><span class="muted">agenticpane</span></div>
+      <div class="li"><div><b>Agent</b></div><span class="muted">Claude Code</span></div>
+      <div class="li"><div><b>Work in</b></div><span class="muted">New worktree</span></div>
+    </div>
+    <div class="foot"><button class="btn primary">Start on Linux box</button></div></div></figure>
+
+  <figure><figcaption>4. Devices know each other</figcaption><div class="ph">
+    <div class="top"><h1>Devices</h1></div>
+    <div class="body">
+      <h2>Sent to this phone</h2>
+      <div class="li"><div><b>Try the pairing screen</b><span class="muted">Preview link from Desk PC</span></div><button class="btn">Open</button></div>
+      <h2>Your devices</h2>
+      <div class="li"><div><b>Desk PC</b><span class="muted">Windows, through relay, encrypted</span></div><span>On</span></div>
+      <div class="li"><div><b>Linux box</b><span class="muted">Ubuntu, through relay, encrypted</span></div><span>On</span></div>
+      <div class="li"><div><b>MacBook</b><span class="muted">Seen 2 hours ago</span></div><span class="muted">Asleep</span></div>
+      <h2>What this phone may do</h2>
+      <div class="li"><div><b>Watch</b></div><button class="sw" role="switch" aria-checked="true" aria-label="Watch"></button></div>
+      <div class="li"><div><b>Answer questions</b></div><button class="sw" role="switch" aria-checked="true" aria-label="Answer questions"></button></div>
+      <div class="li"><div><b>Start work</b></div><button class="sw" role="switch" aria-checked="true" aria-label="Start work"></button></div>
+      <div class="li"><div><b>Type in the terminal</b></div><button class="sw" role="switch" aria-checked="false" aria-label="Type in the terminal"></button></div>
+    </div>
+    <div class="nav"><button>Work</button><button>Start</button><button class="on">Devices</button></div></div></figure>
+</main>
+<script>
+if (new URLSearchParams(location.search).get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+document.addEventListener('click', (e) => { const s = e.target.closest('.sw'); if (s) s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true'); });
+</script>
+</body>
+</html>

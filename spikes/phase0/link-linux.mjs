@@ -1,0 +1,4 @@
+// The second computer (Linux). Reports each state change and checks that no event is lost, doubled or out of order.
+import { Session, keep } from './link.mjs'; const c = JSON.parse(process.env.CFG), b = (h) => Buffer.from(h, 'hex'); const s = new Session(); const T = Date.now(); let want = 1, bad = 0;
+s.onEvent = (v) => { if (v.i !== want) bad++; want = v.i + 1; if (v.last) setTimeout(() => { console.log('RESULT ' + JSON.stringify({ got: want - 1, bad, sent: k })); process.exit(0); }, 800); }; s.onState = (x, why) => console.log(((Date.now() - T) / 1000).toFixed(1) + 's', x, why, 'has up to', want - 1);
+let k = 0; const iv = setInterval(() => s.send({ i: ++k, t: 'SECRET-FROM-LINUX' }), 100); s.stopSending = () => clearInterval(iv); keep({ direct: c.direct, relay: c.relay, me: { publicKey: b(c.pk), secretKey: b(c.sk) }, them: b(c.them), session: s });

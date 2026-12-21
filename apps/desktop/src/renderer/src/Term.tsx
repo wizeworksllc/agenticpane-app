@@ -1,0 +1,200 @@
+/** One terminal on the screen. It is only a view: the real terminal lives in the terminal host. */
+import type { Agent } from '@agenticpane/protocol';
+import { isRunning } from '@agenticpane/protocol';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { Terminal } from '@xterm/xterm';
+import { useEffect, useRef } from 'react';
+import { ap, focused, isMac, linkUp, prefs, setPrefs, wantFocus } from './store.ts';
+
+const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/**
+ * The program in the terminal asks questions, such as "which colors do you have?".
+ * The terminal host already answers them. A second answer from here would look like typed text.
+ */
+function stayQuiet(t: Terminal) {
+  const yes = () => true;
+  t.parser.registerCsiHandler({ final: 'c' }, yes);
+  t.parser.registerCsiHandler({ prefix: '>', final: 'c' }, yes);
+  t.parser.registerCsiHandler({ final: 'n' }, yes);
+  t.parser.registerCsiHandler({ prefix: '?', final: 'n' }, yes);
+  t.parser.registerCsiHandler({ intermediates: '$', final: 'p' }, yes);
+  t.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, yes);
+  t.parser.registerDcsHandler({ intermediates: '$', final: 'q' }, yes);
+  for (const n of [4, 10, 11, 12]) t.parser.registerOscHandler(n, (d) => d.includes('?'));
+}
+
+function keys(t: Terminal, cli: () => Agent['cli'], write: (d: string) => void) {
+  t.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown') return true;
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+    // Shift+Enter makes a new line in the agent's text box, and does not send it.
+    if (key === 'enter' && e.shiftKey && !mod && !e.altKey && cli() !== 'shell') {
+      write('\x1b\r');
+      e.preventDefault();
+      return false;
+    }
+    if (mod && key === 'c' && (t.hasSelection() || e.shiftKey)) {
+      void navigator.clipboard.writeText(t.getSelection());
+      t.clearSelection();
+      e.preventDefault();
+      return false;
+    }
+    // Let the browser paste. The terminal then gets the text in one safe piece.
+    if (mod && key === 'v') return false;
+    if (mod && !e.altKey && ['=', '+', '-', '0'].includes(key)) {
+      setPrefs({ fontSize: key === '0' ? 13 : prefs.get().fontSize + (key === '-' ? -1 : 1) });
+      e.preventDefault();
+      return false;
+    }
+    // Keys with Ctrl+Shift are for the app.
+    return !(mod && (e.shiftKey || key === 'tab'));
+  });
+}
+
+const colors = () => ({
+  theme: {
+    background: css('--terminal-background'),
+    foreground: css('--terminal-foreground'),
+    cursor: css('--terminal-foreground'),
+    cursorAccent: css('--terminal-background'),
+    selectionBackground: css('--terminal-selection'),
+  },
+  // Most tools pick their colors for a dark terminal. On white, make the pale ones dark enough to read.
+  minimumContrastRatio: prefs.get().lightTerminals ? 4.5 : 1,
+});
+
+export function Term({ agent }: { agent: Agent }) {
+  const box = useRef<HTMLDivElement>(null);
+  const cli = useRef(agent.cli);
+  cli.current = agent.cli;
+  const running = isRunning(agent.status);
+  const up = linkUp.use();
+  const { id } = agent;
+  const term = useRef<{ t: Terminal; fit: () => void } | null>(null);
+
+  useEffect(() => {
+    const el = box.current!;
+    const t = new Terminal({
+      allowProposedApi: true,
+      fontFamily: css('--font-mono'),
+      fontSize: prefs.get().fontSize,
+      fontWeight: 400,
+      fontWeightBold: 700,
+      lineHeight: 1.15,
+      scrollback: 5000,
+      cursorBlink: true,
+      macOptionIsMeta: true,
+      reflowCursorLine: ap.platform === 'win32',
+      ...colors(),
+    });
+    const fitter = new FitAddon();
+    t.loadAddon(fitter);
+    t.loadAddon(new WebLinksAddon((_e, url) => ap.openLink(url)));
+    stayQuiet(t);
+    const write = (data: string) => void ap.call('term.write', { id, data }).catch(() => {});
+    keys(t, () => cli.current, write);
+    t.open(el);
+    try {
+      const gl = new WebglAddon();
+      gl.onContextLoss(() => gl.dispose());
+      t.loadAddon(gl);
+    } catch {
+      // No graphics card help. The normal way of drawing is slower, but it works.
+    }
+
+    let size = '';
+    const fit = () => {
+      const d = fitter.proposeDimensions();
+      if (!d || !(d.cols > 1) || !(d.rows > 1)) return;
+      if (t.cols !== d.cols || t.rows !== d.rows) t.resize(d.cols, d.rows);
+      const next = `${d.cols}x${d.rows}`;
+      if (next === size) return;
+      size = next;
+      ap.call('term.resize', { id, cols: d.cols, rows: d.rows }).catch(() => {
+        size = ''; // not ready yet, so try again at the next chance
+      });
+    };
+    let timer = 0;
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(fit, 40);
+    };
+    const watcher = new ResizeObserver(later);
+    watcher.observe(el);
+
+    const off = ap.on('daemon', (m) => {
+      if (m.ev === 'state' || m.id !== id) return;
+      const done = () => ap.shown(m.data.length);
+      if (m.ev === 'term.data') {
+        t.write(m.data, done);
+        return;
+      }
+      t.reset();
+      t.options.windowsPty = m.windowsPty;
+      t.resize(m.cols, m.rows);
+      t.write(m.data, () => {
+        done();
+        size = '';
+        fit();
+      });
+    });
+    t.onData(write);
+    t.onBinary(write);
+    const onFocus = () => focused.set(id);
+    el.addEventListener('focusin', onFocus);
+    const offPrefs = prefs.watch(() => {
+      Object.assign(t.options, { fontSize: prefs.get().fontSize, ...colors() });
+      later();
+    });
+    const takeFocus = () => {
+      if (wantFocus.get()?.id === id) t.focus();
+    };
+    const offFocus = wantFocus.watch(takeFocus);
+    takeFocus();
+    term.current = { t, fit };
+    Object.assign(el, { terminal: t }); // for our tests, which read what the user sees
+    // The letters must be there before we measure them.
+    void Promise.all([400, 500, 700].map((w) => document.fonts.load(`${w} 13px "JetBrains Mono"`))).then(() => {
+      t.options.fontFamily = `${css('--font-mono')}, monospace`;
+      later();
+    });
+    return () => {
+      clearTimeout(timer);
+      watcher.disconnect();
+      off();
+      offPrefs();
+      offFocus();
+      term.current = null;
+      void ap.call('term.detach', { id }).catch(() => {});
+      t.dispose();
+    };
+  }, [id]);
+
+  // Join the terminal when it starts, and again when the daemon was away.
+  useEffect(() => {
+    if (!up) return;
+    let stop = false;
+    void (async () => {
+      for (let i = 0; !stop && i < 100; i++) {
+        try {
+          term.current?.fit();
+          await ap.call('term.attach', { id });
+          return;
+        } catch {
+          // An agent that just starts has no terminal yet. An agent that ended long ago never gets one.
+          if (!running) return;
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [id, running, up]);
+
+  return <div ref={box} data-term={id} className="term absolute inset-0 m-2 mr-0.5 overflow-hidden" />;
+}

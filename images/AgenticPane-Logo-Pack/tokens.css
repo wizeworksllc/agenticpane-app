@@ -1,0 +1,44 @@
+/* AgenticPane brand v1.0. UI tokens only; do not remap ANSI terminal colors. */
+:root {
+  --ap-amber: #FFB000;
+  --ap-charcoal: #111315;
+  --ap-off-white: #F5F5F5;
+  --ap-primary: #FFB000;
+  --ap-primary-content: #111315;
+  --ap-font-ui: 'Manrope', system-ui, sans-serif;
+  --ap-font-terminal: 'JetBrains Mono', ui-monospace, monospace;
+  --ap-status-active: #FFB000;
+  --ap-status-running: #3B82F6;
+  --ap-status-completed: #22C55E;
+  --ap-status-attention: #F97316;
+  --ap-status-error: #EF4444;
+  --ap-status-idle: #71717A;
+}
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --ap-base-100: #FFFFFF;
+  --ap-base-200: #F3F4F5;
+  --ap-base-300: #E5E7EA;
+  --ap-base-content: #111315;
+  --ap-primary-foreground: #8A5200;
+  --ap-status-active-text: #8A5200;
+  --ap-status-running-text: #1D4ED8;
+  --ap-status-completed-text: #166534;
+  --ap-status-attention-text: #9A3412;
+  --ap-status-error-text: #B91C1C;
+  --ap-status-idle-text: #52525B;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ap-base-100: #101214;
+  --ap-base-200: #191B1E;
+  --ap-base-300: #25282C;
+  --ap-base-content: #F5F5F5;
+  --ap-primary-foreground: #FFB000;
+  --ap-status-active-text: #FFB000;
+  --ap-status-running-text: #60A5FA;
+  --ap-status-completed-text: #4ADE80;
+  --ap-status-attention-text: #FB923C;
+  --ap-status-error-text: #F87171;
+  --ap-status-idle-text: #A1A1AA;
+}

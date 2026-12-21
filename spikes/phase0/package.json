@@ -1,0 +1,15 @@
+{
+  "name": "agenticpane-phase0",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway tests that prove the hard parts. Not app code.",
+  "dependencies": {
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^45.8.2",
+    "node-pty": "^1.1.0",
+    "noise-handshake": "^4.2.1",
+    "ws": "^8.23.4"
+  }
+}

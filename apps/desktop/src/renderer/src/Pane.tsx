@@ -1,0 +1,188 @@
+import { type Agent, isRunning } from '@agenticpane/protocol';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Input,
+} from '@wizeworks/silicaui-react';
+import { CircleAlert, Ellipsis, Maximize2, Minimize2, SquareTerminal } from 'lucide-react';
+import { type MouseEvent, type PointerEvent, useState } from 'react';
+import { StateBadge, WorkTime } from './status.tsx';
+import { ask, focused, state, zoomed } from './store.ts';
+import { Term } from './Term.tsx';
+
+/** React also sends us the presses in the open menu, although the menu is not inside the bar on the screen. */
+const onBar = (e: MouseEvent) => e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest('button');
+
+function Question({ agent }: { agent: Agent }) {
+  const q = agent.question;
+  if (!q) return null;
+  const answer = (yes: boolean) => void ask('agent.answer', { id: agent.id, questionId: q.id, yes });
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 items-center gap-3 bg-attention px-4 py-2 text-sm text-attention-content"
+      data-question={agent.id}
+    >
+      <CircleAlert className="size-5 shrink-0" aria-hidden />
+      <span className="shrink-0 font-bold">{q.title}</span>
+      <span className="min-w-0 flex-1 truncate font-mono" title={q.detail}>
+        {q.detail}
+      </span>
+      {q.answerable ? (
+        <span className="flex shrink-0 gap-2">
+          <Button size="sm" color="secondary" onClick={() => answer(false)}>
+            No
+          </Button>
+          <Button size="sm" color="primary" onClick={() => answer(true)}>
+            Yes
+          </Button>
+        </span>
+      ) : (
+        <span className="shrink-0">Answer in the terminal</span>
+      )}
+    </div>
+  );
+}
+
+function Ended({ agent }: { agent: Agent }) {
+  if (isRunning(agent.status)) return null;
+  return (
+    <div className="flex shrink-0 items-center gap-3 border-t border-base-300 bg-base-200 px-4 py-2 text-sm">
+      <span className="min-w-0 flex-1">{agent.note ?? 'This agent is stopped.'}</span>
+      <Button size="sm" variant="ghost" color="neutral" onClick={() => void ask('agent.remove', { id: agent.id })}>
+        Close
+      </Button>
+      <Button size="sm" color="primary" onClick={() => void ask('agent.resume', { id: agent.id })}>
+        {agent.cli === 'shell' ? 'Start again' : 'Resume'}
+      </Button>
+    </div>
+  );
+}
+
+export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEvent) => void }) {
+  const isFocused = focused.use() === agent.id;
+  const isBig = zoomed.use() === agent.id;
+  const [name, setName] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const label = state.use()?.clis.find((c) => c.id === agent.cli)?.label ?? agent.cli;
+  const running = isRunning(agent.status);
+  const rename = () => {
+    if (name?.trim() && name !== agent.title) void ask('agent.rename', { id: agent.id, title: name });
+    setName(null);
+  };
+
+  return (
+    <section
+      aria-label={`${label}: ${agent.title}`}
+      data-pane={agent.id}
+      className={`@container absolute inset-0 flex flex-col overflow-hidden rounded-box border-2 bg-base-100 ${
+        isFocused ? 'border-primary' : 'border-base-300'
+      }`}
+    >
+      <header
+        role="toolbar"
+        aria-label={`${label} pane`}
+        className="flex h-11 shrink-0 cursor-grab items-center gap-2.5 border-b border-base-300 bg-base-200 pr-1.5 pl-2.5"
+        onPointerDown={(e) => {
+          if (name === null && onBar(e)) onGrab?.(e);
+        }}
+        onDoubleClick={(e) => {
+          if (name === null && onBar(e)) zoomed.set(isBig ? null : agent.id);
+        }}
+      >
+        <SquareTerminal className="size-5 shrink-0 opacity-80" aria-hidden />
+        <strong className="shrink-0 font-bold">{label}</strong>
+        {agent.title !== label && <span className="h-4 w-px shrink-0 bg-base-content/25" />}
+        {name === null ? (
+          <span className="min-w-0 flex-1 truncate text-sm" title={agent.title}>
+            {agent.title === label ? '' : agent.title}
+          </span>
+        ) : (
+          <Input
+            size="sm"
+            autoFocus
+            className="min-w-0 flex-1"
+            aria-label="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={rename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') rename();
+              if (e.key === 'Escape') setName(null);
+            }}
+          />
+        )}
+        <span className="hidden @md:inline-flex">
+          <StateBadge status={agent.status} />
+        </span>
+        <span className="@md:hidden">
+          <StateBadge status={agent.status} small />
+        </span>
+        <span className="hidden @md:inline">{agent.cli !== 'shell' && <WorkTime agent={agent} />}</span>
+        <Button
+          variant="ghost"
+          color="neutral"
+          size="sm"
+          shape="square"
+          aria-label={isBig ? 'Make it small again' : 'Make it big'}
+          title={isBig ? 'Make it small again' : 'Make it big'}
+          onClick={() => zoomed.set(isBig ? null : agent.id)}
+        >
+          {isBig ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger>
+            <Button variant="ghost" color="neutral" size="sm" shape="square" aria-label="More">
+              <Ellipsis className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setName(agent.title)}>Rename</DropdownMenuItem>
+            {running ? (
+              <DropdownMenuItem onClick={() => void ask('agent.stop', { id: agent.id })}>Stop</DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => void ask('agent.resume', { id: agent.id })}>Resume</DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => (running ? setAsking(true) : void ask('agent.remove', { id: agent.id }))}>
+              Close pane
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      <div className="relative min-h-0 flex-1" style={{ background: 'var(--terminal-background)' }}>
+        <Term agent={agent} />
+      </div>
+      <Question agent={agent} />
+      <Ended agent={agent} />
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Close this pane?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {label} still runs here. It stops when you close the pane. Your files stay as they are.
+          </AlertDialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialogCancel>
+              <Button variant="ghost" color="neutral">
+                Keep it
+              </Button>
+            </AlertDialogCancel>
+            <AlertDialogAction color="error" onClick={() => void ask('agent.remove', { id: agent.id })}>
+              Stop and close
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}

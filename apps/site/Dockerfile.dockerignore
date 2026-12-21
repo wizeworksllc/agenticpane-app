@@ -1,0 +1,6 @@
+**
+!packages/brand/**
+!apps/site/**
+!images/AgenticPane-Logo-Pack/**
+**/node_modules
+**/dist

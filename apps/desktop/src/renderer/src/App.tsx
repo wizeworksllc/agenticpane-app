@@ -1,0 +1,234 @@
+import type { AppState } from '@agenticpane/protocol';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  type CommandItem,
+  CommandPalette,
+  EmptyState,
+  useToast,
+} from '@wizeworks/silicaui-react';
+import { FolderOpen } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { askQuit, quit, SideBar, StatusBar, searchOpen, TitleBar } from './chrome.tsx';
+import { NewAgent, newAgentFor } from './NewAgent.tsx';
+import {
+  agentsIn,
+  ap,
+  focused,
+  goTo,
+  isMac,
+  layout,
+  myWindow,
+  openProject,
+  problem,
+  setPrefs,
+  state,
+  wantFocus,
+  workspaceOf,
+  zoomed,
+} from './store.ts';
+import { TabRow } from './Tabs.tsx';
+import { WorkspaceView } from './WorkspaceView.tsx';
+
+function Problems() {
+  const toast = useToast();
+  const p = problem.use();
+  useEffect(() => {
+    if (p) toast.add({ title: 'That did not work', description: p.text, type: 'error' });
+  }, [p]);
+  return null;
+}
+
+const nextWaiting = (s: AppState) => {
+  const waiting = s.agents.filter((a) => a.status === 'needs');
+  const at = waiting.findIndex((a) => a.id === focused.get());
+  return waiting[(at + 1) % waiting.length];
+};
+const activeWorkspace = () => {
+  const s = state.get();
+  return s ? (myWindow(s)?.active ?? null) : null;
+};
+const nextTab = (step: number) => {
+  const w = state.get() && myWindow(state.get()!);
+  if (!w?.active || w.tabs.length < 2) return;
+  const id = w.tabs[(w.tabs.indexOf(w.active) + step + w.tabs.length) % w.tabs.length]!;
+  void layout({ kind: 'show', workspaceId: id });
+};
+
+/** Keys with Ctrl+Shift (or Command) are for the app. All other keys belong to the terminal. */
+function onKey(e: KeyboardEvent) {
+  const s = state.get();
+  if (!s) return;
+  const key = e.key.toLowerCase();
+  const mine = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey;
+  let used = true;
+  if (mine && key === 'k') searchOpen.set(!searchOpen.get());
+  else if (mine && key === 'n') newAgentFor.set(activeWorkspace());
+  else if (mine && key === 'o') void openProject();
+  else if (mine && key === 'u') {
+    const a = nextWaiting(s);
+    if (a) void goTo(a);
+  } else if (mine && key === 'enter' && focused.get()) zoomed.set(zoomed.get() ? null : focused.get());
+  else if (e.ctrlKey && key === 'tab') nextTab(e.shiftKey ? -1 : 1);
+  else used = false;
+  if (used) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
+function Search({ s }: { s: AppState }) {
+  const open = searchOpen.use();
+  const k = isMac ? '⌘' : 'Ctrl+Shift+';
+  const items: CommandItem[] = [
+    ...s.agents.map((a) => ({
+      id: a.id,
+      label: a.title,
+      description: `${s.clis.find((c) => c.id === a.cli)?.label ?? a.cli} in ${workspaceOf(s, a.workspaceId)?.name}`,
+      group: 'Sessions',
+      onSelect: () => void goTo(a),
+    })),
+    ...s.workspaces.map((w) => ({
+      id: w.id,
+      label: w.name,
+      description: w.path,
+      group: 'Workspaces',
+      onSelect: () => void layout({ kind: 'show', workspaceId: w.id }),
+    })),
+    {
+      id: 'new',
+      label: 'New pane',
+      shortcut: `${k}N`,
+      group: 'Do',
+      onSelect: () => newAgentFor.set(activeWorkspace()),
+    },
+    { id: 'open', label: 'Open a project', shortcut: `${k}O`, group: 'Do', onSelect: () => void openProject() },
+    {
+      id: 'next',
+      label: 'Go to the next agent that needs input',
+      shortcut: `${k}U`,
+      group: 'Do',
+      disabled: !s.agents.some((a) => a.status === 'needs'),
+      onSelect: () => {
+        const a = nextWaiting(s);
+        if (a) void goTo(a);
+      },
+    },
+    { id: 'light', label: 'Light theme', group: 'Do', onSelect: () => setPrefs({ theme: 'light' }) },
+    { id: 'dark', label: 'Dark theme', group: 'Do', onSelect: () => setPrefs({ theme: 'dark' }) },
+  ];
+  return (
+    <CommandPalette
+      items={items}
+      open={open}
+      onOpenChange={searchOpen.set}
+      hotkey={false}
+      placeholder="Find a session, a workspace or a command"
+      label="Search"
+    />
+  );
+}
+
+function Quit() {
+  const open = askQuit.use();
+  return (
+    <AlertDialog open={open} onOpenChange={askQuit.set}>
+      <AlertDialogContent>
+        <AlertDialogTitle>Stop all agents and quit?</AlertDialogTitle>
+        <AlertDialogDescription>
+          You can resume them later. To let them go on in the background, just close the window.
+        </AlertDialogDescription>
+        <div className="mt-4 flex justify-end gap-2">
+          <AlertDialogCancel>
+            <Button variant="ghost" color="neutral">
+              Cancel
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction color="error" onClick={() => quit(true)}>
+            Stop and quit
+          </AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function App() {
+  const s = state.use();
+  const body = useRef<HTMLDivElement>(null);
+  const win = s && myWindow(s);
+  const shown = win ? [win.active, win.split?.workspaceId].filter((x) => !!x) : [];
+  if (win?.split?.side === 'left') shown.reverse();
+  const visible = s ? shown.flatMap((id) => agentsIn(s, id!).map((a) => a.id)) : [];
+  const key = visible.join(' ');
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKey, true);
+    const off = ap.on('reveal', ({ agentId }) => {
+      const a = state.get()?.agents.find((x) => x.id === agentId);
+      if (a) void goTo(a);
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      off();
+    };
+  }, []);
+  useEffect(() => {
+    const ids = key ? key.split(' ') : [];
+    ap.looking(ids);
+    // A workspace that just opened gives the keyboard to one of its panes.
+    if (ids.length > 0 && !ids.includes(focused.get() ?? '')) {
+      focused.set(ids[0]!);
+      wantFocus.set({ id: ids[0]! });
+    }
+  }, [key]);
+
+  if (!s || !win) return <div className="app-drag h-full bg-base-100" />;
+  return (
+    <div className="flex h-full flex-col bg-base-100 text-base-content">
+      <TitleBar s={s} win={win} />
+      <div className="flex min-h-0 flex-1">
+        {win.id === 'main' && <SideBar s={s} win={win} />}
+        <main ref={body} className="relative flex min-w-0 flex-1 flex-col">
+          <TabRow s={s} win={win} body={body} />
+          <div className="flex min-h-0 flex-1">
+            {shown.map((id) => {
+              const w = workspaceOf(s, id);
+              return (
+                w && (
+                  <div key={id} className="min-w-0 flex-1 border-base-300 not-first:border-l">
+                    <WorkspaceView s={s} workspace={w} />
+                  </div>
+                )
+              );
+            })}
+            {shown.length === 0 && (
+              <div className="grid flex-1 place-items-center">
+                <EmptyState
+                  icon={<FolderOpen className="size-10" />}
+                  title="Open a project"
+                  description="A project is a folder on this computer. Each one gets its own tab, and as many agents as you like."
+                  actions={
+                    <Button color="primary" onClick={() => void openProject()}>
+                      Open a project
+                    </Button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+      <StatusBar s={s} win={win} />
+      <NewAgent />
+      <Search s={s} />
+      <Quit />
+      <Problems />
+    </div>
+  );
+}

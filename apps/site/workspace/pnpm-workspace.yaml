@@ -1,0 +1,4 @@
+# The website builds alone. These files take the place of the ones in the project folder.
+packages:
+  - packages/brand
+  - apps/site

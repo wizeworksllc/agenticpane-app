@@ -1,0 +1,28 @@
+# AgenticPane docs
+
+AgenticPane runs many coding agents on all your computers. This folder holds the plan. The app is in `apps/desktop`. The background programs are in `packages`. To start it: `pnpm install`, then `pnpm dev`.
+
+Read in this order:
+
+1. [roadmap.md](roadmap.md): what we build, and in what order.
+2. [mockups/desktop.html](mockups/desktop.html): open it in a browser. Drag the tabs.
+3. [mockups/phone.html](mockups/phone.html): the phone screens.
+4. [architecture.md](architecture.md): how the parts fit together.
+5. [phase0-results.md](phase0-results.md): the 5 hard tests, and what we learned.
+6. [release.md](release.md): how we make the installer, and what is missing.
+7. [brand/README.md](brand/README.md): logo, colors, and fonts.
+
+## Mockups
+
+These are the first ideas, with sample data. The app now follows the newer pictures in `images/mockups`.
+
+| Screen | Live | Picture |
+|---|---|---|
+| Main window | [open](mockups/desktop.html#main) | [png](mockups/img/desktop-main.png), [light](mockups/img/desktop-main-light.png) |
+| Two workspaces side by side | [open](mockups/desktop.html#split) | [png](mockups/img/desktop-split.png) |
+| Dragging a workspace out | [open](mockups/desktop.html#drag) | [png](mockups/img/desktop-drag.png) |
+| Workspace in its own window | [open](mockups/desktop.html#torn) | [png](mockups/img/desktop-torn.png) |
+| New agent | [open](mockups/desktop.html#new) | [png](mockups/img/desktop-new.png) |
+| Review and land | [open](mockups/desktop.html#review) | [png](mockups/img/desktop-review.png) |
+| Devices | [open](mockups/desktop.html#devices) | [png](mockups/img/desktop-devices.png) |
+| Phone | [open](mockups/phone.html) | [png](mockups/img/phone.png) |

@@ -1,0 +1,11 @@
+// Which way to stop a CLI does not flash a console window?
+import { Client, startHost, HERE, sleep, CLAUDE, CODEX } from './client.mjs'; import path from 'node:path'; import fs from 'node:fs'; import { spawn } from 'node:child_process';
+const [, , A, B] = process.argv, flash = path.join(HERE, 'out/flash-close.txt'); fs.rmSync(flash, { force: true }); const w = spawn('pwsh', ['-NoProfile', '-File', path.join(HERE, 'flash.ps1'), '-Out', flash, '-Seconds', '70'], { windowsHide: true, stdio: 'ignore' }); while (!fs.existsSync(flash)) await sleep(100);
+const now = () => new Date().toISOString().slice(11, 23); const b = path.resolve(B); startHost('close'); const c = await Client.open('close'); const gone = new Map(); c.on('exit', (m) => gone.set(m.id, m.code));
+const mk = async (id, kind) => { await c.op('create', kind === 'claude' ? { id, file: CLAUDE, args: ['--model', 'haiku', '--permission-mode', 'manual'], cwd: A } : { id, file: CODEX, args: ['-c', 'model="gpt-6-luna"', '-c', `projects={'${b.toLowerCase()}'={trust_level="trusted"},'${b}'={trust_level="trusted"}}`], cwd: b }); await c.op('attach', { id }); await c.until(id, /for shortcuts|manual mode|Ask Codex/, 20000); };
+await Promise.all(['claude', 'codex'].flatMap((k) => [mk(k + '-polite', k), mk(k + '-force', k)])); await sleep(3000); const report = [];
+const step = async (what, f) => { const at = now(); await f(); await sleep(3500); const hits = fs.readFileSync(flash, 'utf8').split('\n').filter((l) => l.slice(0, 12) >= at && /visible/.test(l)); report.push(`${what}: ${hits.length ? 'FLASH ' + hits.join(' | ') : 'no flash'}`); };
+const polite = async (id) => { for (const k of ['\x03', '\x03', '\x04']) { if (gone.has(id)) break; await c.op('write', { id, data: k }); await sleep(500); } };
+await step('claude polite (Ctrl+C twice)', () => polite('claude-polite')); report.push('   exit code ' + gone.get('claude-polite')); await step('codex polite (Ctrl+C twice)', () => polite('codex-polite')); report.push('   exit code ' + gone.get('codex-polite'));
+await step('codex by force', () => c.op('kill', { id: 'codex-force' })); await step('claude by force', () => c.op('kill', { id: 'claude-force' }));
+await step('host quits, nothing left inside', () => c.op('quit').catch(() => {})); c.close(); w.kill(); console.log(report.join('\n'));

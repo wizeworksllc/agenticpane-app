@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@import "@agenticpane/brand/theme.css";
+@source "../*.html";
+
+html {
+  scroll-behavior: smooth;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+
+@utility wrap {
+  width: min(100% - 2.5rem, 72rem);
+  margin-inline: auto;
+}
+/* The big text gets smaller on a phone, without steps. */
+@utility text-hero {
+  font-size: clamp(2.5rem, 1.2rem + 5.6vw, 5.25rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+@layer components {
+  /* ---- The small copy of the app ---- */
+  .pane {
+    @apply flex min-w-0 flex-col overflow-hidden rounded-box border-2 border-base-300 bg-base-100;
+  }
+  .pane[data-focus] {
+    @apply border-primary;
+  }
+  .pane header {
+    @apply flex h-10 shrink-0 items-center gap-2 border-b border-base-300 bg-base-200 px-3 text-sm;
+  }
+  .pane pre {
+    @apply h-44 overflow-hidden p-3 font-mono text-xs leading-5 whitespace-pre-wrap;
+  }
+  .pane [data-line] {
+    display: block;
+  }
+  .pane [data-new] {
+    animation: arrive 200ms ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pane [data-new] {
+      animation: none;
+    }
+  }
+}

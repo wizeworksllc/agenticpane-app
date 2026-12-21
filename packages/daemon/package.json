@@ -1,0 +1,16 @@
+{
+  "name": "@agenticpane/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./main": "./src/main.ts"
+  },
+  "dependencies": {
+    "@agenticpane/adapters": "workspace:*",
+    "@agenticpane/protocol": "workspace:*",
+    "@agenticpane/pty-host": "workspace:*",
+    "@agenticpane/wire": "workspace:*"
+  }
+}

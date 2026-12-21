@@ -1,0 +1,232 @@
+/** Runs the real daemon and the real terminal host as separate programs, with shells and a fake Claude Code. */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { Agent, AppState } from '@agenticpane/protocol';
+import { Client, pipePath, readOrMakeSecret } from '@agenticpane/wire';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runtimeHere } from '../src/runtime.ts';
+
+let root = '';
+let data = '';
+let project = '';
+let env: NodeJS.ProcessEnv;
+const clients: Client[] = [];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const FAKE_CLAUDE = `
+const fs = require('node:fs'), args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }
+if (args[0] === 'auth') { console.log('{"loggedIn": true}'); process.exit(0); }
+const h = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8')).hooks.PermissionRequest[0].hooks[0];
+const call = (e) => fetch(h.url, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.AGENTICPANE_HOOK_TOKEN }, body: JSON.stringify(e) }).then((r) => r.json());
+const title = (t) => process.stdout.write('\\x1b]0;' + t + '\\x07');
+process.stdin.setRawMode(true);
+process.stdin.on('data', (d) => { if (d.includes(3)) process.exit(0); });
+console.log('ARGS ' + args.filter((a) => /^--(resume|session-id)$/.test(a)).join() + ' TASK ' + args.at(-1));
+(async () => {
+  title('✳ Claude Code'); await new Promise((r) => setTimeout(r, 1000));
+  if (!args.includes('--')) return;
+  await call({ hook_event_name: 'UserPromptSubmit' }); title('◐ Adding a package');
+  const r = await call({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'pnpm add ws' } }).catch(() => ({}));
+  console.log('ANSWER ' + (r.hookSpecificOutput?.decision.behavior ?? 'none'));
+  await call({ hook_event_name: 'Stop' }).catch(() => {}); title('✳ Adding a package');
+})();
+`;
+
+function startDaemon() {
+  const rt = runtimeHere();
+  spawn(rt.node, [rt.daemon, data, '1.0.0'], { env, stdio: 'ignore', detached: true, windowsHide: true }).unref();
+}
+async function connect(): Promise<Client> {
+  const secret = readOrMakeSecret(data);
+  for (let i = 0; ; i++) {
+    try {
+      const c = await Client.connect(pipePath(data, 'daemon'), secret);
+      clients.push(c);
+      return c;
+    } catch (e) {
+      if (i > 150) throw e;
+      await sleep(60);
+    }
+  }
+}
+async function until<T>(f: () => Promise<T | undefined | false>, what: string, ms = 12_000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`never happened: ${what}`);
+    await sleep(40);
+  }
+}
+const agentIn = async (c: Client, id: string) => (await c.call<AppState>('state')).agents.find((a) => a.id === id)!;
+const reach = (c: Client, id: string, status: string) =>
+  until(async () => {
+    const a = await agentIn(c, id);
+    return a.status === status && a;
+  }, status);
+
+/** Collects what a view would show. */
+function screenOf(c: Client, id: string) {
+  const s = { text: '', seq: -1, gaps: 0 };
+  c.on('event', (m) => {
+    if (m.id !== id) return;
+    if (m.ev === 'term.snapshot') {
+      s.text = m.data;
+      s.seq = m.seq;
+    }
+    if (m.ev === 'term.data') {
+      if (s.seq + m.data.length !== m.seq) s.gaps++;
+      s.seq = m.seq;
+      s.text += m.data;
+    }
+  });
+  return s;
+}
+
+beforeEach(() => {
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ap-daemon-')));
+  data = path.join(root, 'data');
+  project = path.join(root, 'My Project');
+  const bin = path.join(root, 'bin');
+  for (const d of [project, bin]) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(bin, 'claude.js'), FAKE_CLAUDE);
+  fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}"  "%~dp0\\claude.js" %*\r\n`);
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.js" "$@"\n`, {
+    mode: 0o755,
+  });
+  // Only our own folder and the system: the real CLIs of the person who runs this test must not be used.
+  const system =
+    process.platform === 'win32'
+      ? [path.dirname(process.execPath), `${process.env.SystemRoot}\\System32`]
+      : ['/usr/local/bin', '/usr/bin', '/bin'];
+  env = { ...process.env, PATH: [bin, ...system].join(path.delimiter) };
+  if (process.platform === 'win32')
+    for (const k of Object.keys(env)) if (/^path$/i.test(k) && k !== 'PATH') delete env[k];
+});
+afterEach(async () => {
+  const c = await Client.connect(pipePath(data, 'daemon'), readOrMakeSecret(data)).catch(() => null);
+  await c?.call('shutdown', { stopAgents: true }).catch(() => {});
+  for (const x of clients.splice(0)) x.close();
+  await sleep(500);
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+describe('daemon', () => {
+  it('refuses a program that does not know the secret', async () => {
+    startDaemon();
+    await connect();
+    await expect(Client.connect(pipePath(data, 'daemon'), 'wrong')).rejects.toThrow();
+  });
+
+  it('opens a project once, also when the path is written in another way', async () => {
+    startDaemon();
+    const c = await connect();
+    const a = await c.call('workspace.add', { path: project });
+    const b = await c.call('workspace.add', { path: `${project}${path.sep}.` });
+    expect(b.id).toBe(a.id);
+    expect(a).toMatchObject({ name: 'My Project', branch: null });
+    fs.mkdirSync(path.join(project, '.git'));
+    fs.writeFileSync(path.join(project, '.git', 'HEAD'), 'ref: refs/heads/feat/x\n');
+    await until(async () => (await c.call<AppState>('state')).workspaces[0]!.branch === 'feat/x', 'the branch shows');
+    expect((await c.call<AppState>('state')).layout.windows[0]!.active).toBe(a.id);
+    await expect(c.call('workspace.add', { path: path.join(root, 'nope') })).rejects.toThrow('not a folder');
+    await expect(c.call('agent.start', { workspaceId: a.id, cli: 'rm' })).rejects.toThrow('not right');
+  });
+
+  it('starts Claude Code with a task, shows its question, and takes the answer from outside', async () => {
+    startDaemon();
+    const c = await connect();
+    const w = await c.call('workspace.add', { path: project });
+    const task = 'Add "ws" & test it\nsecond line';
+    const { id } = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'claude', task });
+    const s = screenOf(c, id);
+    await c.call('term.attach', { id });
+    const asked = await reach(c, id, 'needs');
+    expect(asked.question).toMatchObject({ title: 'Run this command?', detail: 'pnpm add ws', answerable: true });
+    expect(asked.title).toBe('Adding a package');
+    await expect(c.call('agent.answer', { id, questionId: 'q99', yes: true })).rejects.toThrow('already closed');
+    await c.call('agent.answer', { id, questionId: asked.question!.id, yes: true });
+    expect((await reach(c, id, 'done')).turnMs).toBeGreaterThan(0);
+    await until(async () => s.text.includes('ANSWER allow'), 'the answer reaches the CLI');
+    expect(s.text).toContain('Add "ws" & test it');
+    expect(s.text).toContain('ARGS --session-id');
+    expect(s.gaps).toBe(0);
+
+    await c.call('agent.stop', { id });
+    expect(await agentIn(c, id)).toMatchObject({ status: 'stopped', note: null });
+    await c.call('agent.resume', { id });
+    await until(async () => s.text.includes('ARGS --resume'), 'the same conversation goes on');
+    await reach(c, id, 'idle');
+
+    // Stop, and resume before the stop is fully done.
+    const stopping = c.call('agent.stop', { id });
+    await reach(c, id, 'stopped');
+    await c.call('agent.resume', { id });
+    await stopping;
+    await reach(c, id, 'idle');
+    await sleep(1500);
+    expect((await agentIn(c, id)).status).toBe('idle');
+  });
+
+  it('keeps agents and screens when the daemon dies', async () => {
+    startDaemon();
+    let c = await connect();
+    const w = await c.call('workspace.add', { path: project });
+    const shell = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'shell' });
+    const fake = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'claude', task: 'go' });
+    await reach(c, fake.id, 'needs');
+    await c.call('term.write', { id: shell.id, data: 'echo still-$(1+1)-here\r'.replace('$(1+1)', '2') });
+    await c.call('shutdown', {});
+    await sleep(400);
+
+    startDaemon();
+    c = await connect();
+    const s = screenOf(c, shell.id);
+    await c.call('term.attach', { id: shell.id });
+    await until(async () => s.text.includes('still-2-here'), 'the old screen comes back');
+    expect((await agentIn(c, shell.id)).status).not.toBe('stopped');
+    // The old daemon held the question. The CLI goes on by itself, and we follow it again.
+    await reach(c, fake.id, 'idle');
+  });
+
+  it('says what went wrong when a CLI is not installed or ends badly', async () => {
+    startDaemon();
+    const c = await connect();
+    const w = await c.call('workspace.add', { path: project });
+    const codex = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'codex' });
+    expect(await agentIn(c, codex.id)).toMatchObject({
+      status: 'failed',
+      note: 'Codex is not installed on this computer.',
+    });
+    const quick = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'shell', task: 'exit 4' });
+    expect(await reach(c, quick.id, 'failed')).toMatchObject({ title: 'exit 4', note: 'It ended with code 4.' });
+    const shell = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'shell' });
+    await reach(c, shell.id, 'idle');
+    await c.call('term.write', { id: shell.id, data: 'exit 3\r' });
+    expect(await reach(c, shell.id, 'failed')).toMatchObject({ note: 'It ended with code 3.' });
+    await expect(c.call('workspace.remove', { id: w.id })).resolves.toBeNull();
+    expect((await c.call<AppState>('state')).agents).toEqual([]);
+  });
+
+  it('gives two views the same text, with no gaps, while an agent is busy', async () => {
+    startDaemon();
+    const [a, b] = [await connect(), await connect()];
+    const w = await a.call('workspace.add', { path: project });
+    const { id } = await a.call<Agent>('agent.start', { workspaceId: w.id, cli: 'shell' });
+    const [x, y] = [screenOf(a, id), screenOf(b, id)];
+    await a.call('term.attach', { id });
+    await reach(a, id, 'idle');
+    const js =
+      'let n=0;const t=setInterval(()=>{for(let i=0;i<40;i++)console.log(++n);if(n>=4000){clearInterval(t);console.log(`E`+`ND`)}},2)';
+    fs.writeFileSync(path.join(project, 'n.js'), js);
+    await a.call('term.write', { id, data: 'node n.js\r' });
+    await sleep(120);
+    await b.call('term.attach', { id });
+    await until(async () => x.text.includes('END') && y.text.includes('END'), 'both saw the end');
+    await until(async () => x.seq === y.seq, 'both are at the same place');
+    expect([x.gaps, y.gaps]).toEqual([0, 0]);
+  });
+});

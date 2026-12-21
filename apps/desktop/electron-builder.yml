@@ -1,0 +1,40 @@
+appId: com.agenticpane.desktop
+productName: AgenticPane
+copyright: Copyright © 2026 WizeWorks
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  # All code is already inside `out`. Nothing from node_modules is needed.
+  - "!node_modules"
+extraResources:
+  - from: runtime
+    to: runtime
+    filter: ["**/*"]
+  # The packing tool skips folders with this name, unless they are named here.
+  - from: runtime/node_modules
+    to: runtime/node_modules
+    filter: ["**/*"]
+# The terminal engine is built for Node and works in Electron as it is.
+npmRebuild: false
+asar: true
+electronLanguages: [en-US]
+# No upload address yet, so no automatic updates yet. See docs/release.md.
+publish: null
+win:
+  icon: ../../images/AgenticPane-Logo-Pack/platform/windows/app-dark.ico
+  target: [nsis]
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: AgenticPane-Setup-${version}.${ext}
+mac:
+  icon: ../../images/AgenticPane-Logo-Pack/platform/macos/app-dark.icns
+  category: public.app-category.developer-tools
+  target: [dmg, zip]
+linux:
+  icon: ../../images/AgenticPane-Logo-Pack/app-icons/png/app-dark-512.png
+  category: Development
+  target: [AppImage]

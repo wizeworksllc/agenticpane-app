@@ -1,0 +1,720 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  type BridgeConfig,
+  type BridgeEvent,
+  ClaudeTracker,
+  claudeHookSettings,
+  claudeLaunch,
+  claudeSignedIn,
+  codexArgs,
+  codexSignedIn,
+  findProgram,
+  type Program,
+  runProgram,
+  shellProgram,
+  type Tracked,
+} from '@agenticpane/adapters';
+import {
+  type Agent,
+  type AppState,
+  type CliId,
+  type CliInfo,
+  closeTab,
+  closeWindow,
+  emptyLayout,
+  forgetWorkspace,
+  isRunning,
+  type Layout,
+  type LayoutChange,
+  moveToWindow,
+  OPS,
+  type OpName,
+  type Status,
+  setBounds,
+  setPanes,
+  showWorkspace,
+  splitWith,
+  tearOff,
+  unsplit,
+  type Workspace,
+} from '@agenticpane/protocol';
+import type { CreateTerm, TermInfo } from '@agenticpane/pty-host';
+import { Client, connectOrStart, type Msg, type Peer, pipePath, readOrMakeSecret, serve } from '@agenticpane/wire';
+import { branchOf } from './git.ts';
+import { startHookServer } from './hooks.ts';
+import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
+import { type AgentRow, Store } from './store.ts';
+
+const LABELS: Record<CliId, string> = { claude: 'Claude Code', codex: 'Codex', shell: 'Terminal' };
+const QUIET_MS = 2_000;
+const SLOW_START_MS = 45_000;
+const ALONE_MS = 60_000;
+/** What a CLI can ask before it starts, and how we say it. */
+const START_QUESTIONS: [RegExp, string][] = [
+  [/trust this folder|do you trust the/i, 'Do you trust this folder?'],
+  [/update available[\s\S]*enter continue/i, 'Do you want to update it first?'],
+  [/select login method|sign in with/i, 'Please sign in.'],
+];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface DaemonOptions {
+  dataDir: string;
+  version: string;
+  log: (e: unknown) => void;
+  onQuit: () => void;
+  runtime?: Runtime;
+}
+
+/** What we keep in memory for an agent that runs. */
+interface Live {
+  claude: ClaudeTracker | null;
+  bridge: Client | null;
+  quiet: NodeJS.Timeout | null;
+  /** We asked it to stop, so its end is not a failure. */
+  stopping: boolean;
+  /** When the terminal last printed, and when it last got a new size. */
+  printedAt: number;
+  sizedAt: number;
+  /** What the CLI told us. The screen can overrule it while the CLI starts. */
+  told: Tracked;
+  screenAsks: string | null;
+}
+
+export class Daemon {
+  private o: DaemonOptions;
+  private runtime: Runtime;
+  private store: Store;
+  private secret: string;
+  private host!: Client;
+  private hooks!: Awaited<ReturnType<typeof startHookServer>>;
+  private server!: Awaited<ReturnType<typeof serve>>;
+  private workspaces: Workspace[];
+  private agents = new Map<string, AgentRow>();
+  private live = new Map<string, Live>();
+  private layout: Layout;
+  private clis: CliInfo[] = [];
+  private programs = new Map<CliId, Program>();
+  private views = new Map<Peer, Promise<Client>>();
+  private pushTimer: NodeJS.Timeout | null = null;
+  private timers: NodeJS.Timeout[] = [];
+  private aloneSince = Date.now();
+  private quitting = false;
+
+  private constructor(o: DaemonOptions) {
+    this.o = o;
+    this.runtime = o.runtime ?? runtimeHere();
+    this.secret = readOrMakeSecret(o.dataDir);
+    this.store = new Store(o.dataDir);
+    this.workspaces = this.store.workspaces().map((w) => ({ ...w, branch: branchOf(w.path) }));
+    for (const a of this.store.agents()) this.agents.set(a.id, a);
+    this.layout = this.store.get<Layout>('layout') ?? emptyLayout();
+  }
+
+  static async start(o: DaemonOptions): Promise<Daemon> {
+    // Take the name first. If another daemon has it, we end here and touch nothing.
+    let d: Daemon | null = null;
+    let ready!: () => void;
+    const isReady = new Promise<void>((r) => {
+      ready = r;
+    });
+    const secret = readOrMakeSecret(o.dataDir);
+    const server = await serve(pipePath(o.dataDir, 'daemon'), secret, async (op, args, peer) => {
+      await isReady;
+      return d!.handle(op, args, peer);
+    });
+    d = new Daemon(o);
+    d.server = server;
+    await d.connectHost();
+    d.hooks = await startHookServer(d.store.get<number>('hookPort'), (id) => {
+      const claude = d!.live.get(id)?.claude;
+      if (!claude) return null;
+      return {
+        token: d!.token('hook', id),
+        onHook: (e, reply) => {
+          if (e.hook_event_name === 'UserPromptSubmit') d!.change(id, { resumable: true });
+          // `/clear` starts a new conversation with a new name.
+          if (e.session_id && e.session_id !== d!.agents.get(id)?.session) d!.change(id, { session: e.session_id });
+          claude.onHook(e, reply);
+        },
+        onHookClosed: (reply) => claude.onHookClosed(reply),
+      };
+    });
+    d.store.set('hookPort', d.hooks.port);
+    d.findPrograms();
+    await d.meetRunningAgents();
+    ready();
+    d.timers.push(setInterval(() => d!.quitWhenAlone(), 5_000));
+    d.timers.push(setInterval(() => d!.readBranches(), 3_000));
+    void d.checkClis();
+    return d;
+  }
+
+  /** A key for one purpose and one agent. It cannot be used to find the main secret. */
+  private token(use: string, id: string) {
+    return crypto.createHmac('sha256', this.secret).update(`${use}:${id}`).digest('hex');
+  }
+
+  // ---------- the terminal host
+
+  private hostPlace() {
+    return pipePath(this.o.dataDir, 'pty-host');
+  }
+
+  private async connectHost() {
+    this.host = await connectOrStart(this.hostPlace(), this.secret, () =>
+      startDetached(this.runtime.node, this.runtime.ptyHost, [this.o.dataDir]),
+    );
+    this.host.on('event', (m: Msg) => this.onHostEvent(m));
+    this.host.on('close', () => {
+      if (!this.quitting) void this.hostDied();
+    });
+    await this.host.call('watch');
+  }
+
+  /** This must not happen. If it does, every agent is gone, and the user must know. */
+  private async hostDied() {
+    this.o.log('The terminal host stopped.');
+    for (const a of this.agents.values()) {
+      if (isRunning(a.status)) this.ended(a.id, 'failed', 'The terminal host stopped. You can resume this agent.');
+    }
+    for (const v of this.views.values()) v.then((c) => c.close()).catch(() => {});
+    this.views.clear();
+    await this.connectHost().catch(this.o.log);
+  }
+
+  private onHostEvent(m: Msg) {
+    const live = this.live.get(m.id);
+    const a = this.agents.get(m.id);
+    if (!a || !live) return;
+    if (m.ev === 'exit') {
+      const fine = live.stopping || m.exitCode === 0;
+      this.ended(a.id, fine ? 'stopped' : 'failed', fine ? null : `It ended with code ${m.exitCode}.`);
+    } else if (m.ev === 'title') {
+      live.claude?.onTitle(m.title);
+      this.useTitle(a, m.title);
+    } else if (m.ev === 'busy' && a.cli === 'shell') {
+      live.printedAt = Date.now();
+      this.tell(a.id, { status: 'working', question: null });
+      if (live.quiet) clearTimeout(live.quiet);
+      live.quiet = setTimeout(() => this.tell(a.id, { status: 'idle', question: null }), QUIET_MS);
+    }
+  }
+
+  /** After a restart of the daemon the agents still run. After a restart of the computer they do not. */
+  private async meetRunningAgents() {
+    const terms = new Map((await this.host.call<TermInfo[]>('list')).map((t) => [t.id, t]));
+    for (const a of this.agents.values()) {
+      const t = terms.get(a.id);
+      if (t && t.exitCode === null) {
+        this.watch(a);
+        this.live.get(a.id)!.claude?.onTitle(t.title);
+        if (a.cli === 'codex') void this.joinBridge(a).catch(this.o.log);
+      } else if (isRunning(a.status)) {
+        this.change(a.id, { status: 'stopped', note: 'It stopped while AgenticPane was closed.' });
+      }
+    }
+  }
+
+  // ---------- agents
+
+  private watch(a: AgentRow): Live {
+    const asks = a.status === 'needs';
+    const told: Tracked = {
+      status: a.status,
+      question: asks ? { id: 'old', title: 'It has a question for you', detail: '', answerable: false } : null,
+    };
+    const live: Live = {
+      claude: null,
+      bridge: null,
+      quiet: null,
+      stopping: false,
+      printedAt: 0,
+      sizedAt: 0,
+      told,
+      screenAsks: null,
+    };
+    if (a.cli === 'claude') live.claude = new ClaudeTracker((t) => this.tell(a.id, t), told);
+    this.live.set(a.id, live);
+    this.tell(a.id, told);
+    if (a.status === 'starting') void this.watchStart(a.id, live);
+    return live;
+  }
+
+  /** Before the CLI is ready, it can show a question that no hook tells us about. So we read the screen. */
+  private async watchStart(id: string, live: Live) {
+    const begin = Date.now();
+    while (this.live.get(id) === live && live.told.status === 'starting') {
+      await sleep(600);
+      const text = await this.host.call<string>('screen', { id }).catch(() => '');
+      if (this.live.get(id) !== live) return;
+      const slow = Date.now() - begin > SLOW_START_MS ? 'It is slow to start. Look at it.' : null;
+      const asks = START_QUESTIONS.find(([sign]) => sign.test(text))?.[1] ?? slow;
+      if (asks !== live.screenAsks) {
+        live.screenAsks = asks;
+        this.tell(id, live.told);
+      }
+    }
+    live.screenAsks = null;
+    if (this.live.get(id) === live) this.tell(id, live.told);
+  }
+
+  private tell(id: string, t: Tracked) {
+    const live = this.live.get(id);
+    if (!live) return;
+    live.told = t;
+    if (t.status === 'starting' && live.screenAsks) {
+      const question = { id: 'screen', title: live.screenAsks, detail: '', answerable: false };
+      this.change(id, { status: 'needs', question });
+    } else this.change(id, { status: t.status, question: t.question });
+  }
+
+  private change(id: string, part: Partial<AgentRow>) {
+    const a = this.agents.get(id);
+    if (!a) return;
+    const keys = Object.keys(part) as (keyof AgentRow)[];
+    if (keys.every((k) => a[k] === part[k])) return;
+    if (part.status && part.status !== a.status) this.clock(a, part.status);
+    Object.assign(a, part);
+    this.store.saveAgent(a);
+    this.push();
+  }
+
+  /** The time of one piece of work. Waiting for the user is part of it. */
+  private clock(a: AgentRow, next: Status) {
+    const busy = next === 'working' || next === 'needs';
+    const wasBusy = a.turnAt !== null && a.turnMs === null;
+    if (busy && !wasBusy && next === 'working') Object.assign(a, { turnAt: Date.now(), turnMs: null });
+    if (!busy && wasBusy) a.turnMs = Date.now() - a.turnAt!;
+  }
+
+  private readBranches() {
+    let changed = false;
+    this.workspaces = this.workspaces.map((w) => {
+      const branch = branchOf(w.path);
+      if (branch === w.branch) return w;
+      changed = true;
+      return { ...w, branch };
+    });
+    if (changed) this.push();
+  }
+
+  private useTitle(a: AgentRow, raw: string) {
+    if (!a.autoTitle || a.cli === 'shell') return;
+    const folder = path.basename(this.folderOf(a));
+    const title = raw
+      .replace(/^[^\p{L}\p{N}]*Action Required \| /u, '')
+      .replace(/^[^\p{L}\p{N}"'(]+/u, '')
+      .replace(` | ${folder}`, '')
+      .trim();
+    if (
+      title &&
+      title !== folder &&
+      title !== LABELS[a.cli] &&
+      !/^[a-z]:\\|^\/|^(claude|codex|node)(\.exe)?$/i.test(title)
+    ) {
+      this.change(a.id, { title: title.slice(0, 200) });
+    }
+  }
+
+  private folderOf(a: Agent): string {
+    const w = this.workspaces.find((x) => x.id === a.workspaceId);
+    if (!w) throw new Error('This workspace is gone.');
+    return w.path;
+  }
+
+  private findPrograms() {
+    this.programs.clear();
+    for (const id of ['claude', 'codex'] as const) {
+      const p = findProgram(id);
+      if (p) this.programs.set(id, p);
+    }
+    this.programs.set('shell', shellProgram());
+  }
+
+  private async checkClis() {
+    this.findPrograms();
+    const one = async (id: CliId): Promise<CliInfo> => {
+      const p = this.programs.get(id);
+      const info: CliInfo = { id, label: LABELS[id], found: !!p, signedIn: null, version: null };
+      if (!p || id === 'shell') return { ...info, signedIn: id === 'shell' ? true : null };
+      const [version, signedIn] = await Promise.all([
+        runProgram(p, ['--version']).then((r) => /\d+\.\d+\.\d+\S*/.exec(r.out)?.[0] ?? null),
+        id === 'claude' ? claudeSignedIn(p) : codexSignedIn(p),
+      ]);
+      return { ...info, version, signedIn };
+    };
+    this.clis = await Promise.all((['claude', 'codex', 'shell'] as const).map(one));
+    this.push();
+  }
+
+  private async startAgent(o: { workspaceId: string; cli: CliId; task: string; title: string }): Promise<Agent> {
+    const task = o.task.trim();
+    const first = task.split('\n')[0]!.trim();
+    const a: AgentRow = {
+      id: crypto.randomUUID(),
+      workspaceId: o.workspaceId,
+      cli: o.cli,
+      title: o.title.trim() || (first.length > 80 ? `${first.slice(0, 79)}…` : first) || LABELS[o.cli],
+      status: 'starting',
+      question: null,
+      note: null,
+      turnAt: null,
+      turnMs: null,
+      createdAt: Date.now(),
+      session: null,
+      resumable: false,
+      bridge: null,
+      autoTitle: !o.title.trim(),
+      command: o.cli === 'shell' ? first : null,
+    };
+    this.folderOf(a);
+    this.agents.set(a.id, a);
+    this.store.saveAgent(a);
+    this.layout = showWorkspace(this.layout, a.workspaceId);
+    this.saveLayout();
+    await this.launch(a, task);
+    return this.shown(a);
+  }
+
+  private async launch(a: AgentRow, task: string) {
+    const program = this.programs.get(a.cli);
+    const cwd = this.folderOf(a);
+    this.change(a.id, { status: 'starting', question: null, note: null });
+    this.watch(a);
+    try {
+      if (!program) throw new Error(`${LABELS[a.cli]} is not installed on this computer.`);
+      if (!fs.existsSync(cwd)) throw new Error('The project folder is gone.');
+      const term: CreateTerm = { id: a.id, file: program.file, args: program.first, cwd, env: { AGENTICPANE: '1' } };
+      if (a.cli === 'claude') {
+        const resume = a.resumable && !!a.session;
+        if (!resume) this.change(a.id, { session: crypto.randomUUID(), resumable: false });
+        const settingsFile = path.join(this.o.dataDir, `claude-${a.id}.json`);
+        const url = `http://127.0.0.1:${this.hooks.port}/hook/${a.id}`;
+        fs.writeFileSync(settingsFile, JSON.stringify(claudeHookSettings(url)), { mode: 0o600 });
+        term.args = [...program.first, ...claudeLaunch({ sessionId: a.session!, resume, settingsFile, task })];
+        term.env!.AGENTICPANE_HOOK_TOKEN = this.token('hook', a.id);
+      } else if (a.cli === 'codex') {
+        this.change(a.id, { bridge: crypto.randomBytes(6).toString('hex') });
+        const config: BridgeConfig = {
+          program,
+          cwd,
+          pipe: this.bridgePlace(a),
+          secret: this.token('bridge', a.id),
+          token: this.token('codex', a.id),
+        };
+        await this.host.call('sidecar', {
+          id: a.id,
+          spec: {
+            file: this.runtime.node,
+            args: [this.runtime.codexBridge],
+            cwd,
+            env: { AGENTICPANE_BRIDGE: JSON.stringify(config), ...this.runtime.env },
+          },
+        });
+        const port = await this.joinBridge(a);
+        const resume = a.resumable ? a.session : null;
+        term.args = [...program.first, ...codexArgs({ port, resume, task })];
+        term.env!.AGENTICPANE_CODEX_TOKEN = config.token;
+      }
+      await this.host.call('create', term as unknown as Msg);
+      // The command is typed into the shell. So the shell stays when the command ends, and knows the user's own names.
+      if (a.cli === 'shell' && a.command) void this.typeWhenReady(a.id, a.command);
+    } catch (e) {
+      await this.host.call('kill', { id: a.id }).catch(() => {});
+      this.ended(a.id, 'failed', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** Windows mixes up the text when we type while the shell still starts, or while the pane gets its size. */
+  private async typeWhenReady(id: string, command: string) {
+    const live = this.live.get(id);
+    const begin = Date.now();
+    const since = (t: number) => Date.now() - t;
+    const ready = () =>
+      live!.printedAt > 0 &&
+      since(Math.max(live!.printedAt, live!.sizedAt)) > 600 &&
+      // Nobody may be looking at it. Then it never gets a size.
+      (live!.sizedAt > 0 || since(begin) > 1500);
+    while (this.live.get(id) === live && !ready() && since(begin) < 5000) await sleep(50);
+    if (this.live.get(id) === live) await this.host.call('write', { id, data: `${command}\r` }).catch(this.o.log);
+  }
+
+  private bridgePlace(a: AgentRow) {
+    return pipePath(this.o.dataDir, `codex-${a.bridge}`);
+  }
+
+  private async joinBridge(a: AgentRow): Promise<number> {
+    const live = this.live.get(a.id)!;
+    const c = await connectOrStart(this.bridgePlace(a), this.token('bridge', a.id), () => {}, 25_000).catch(() => {
+      throw new Error('Codex did not start its local server.');
+    });
+    if (this.live.get(a.id) !== live) {
+      c.close();
+      throw new Error('This agent was stopped.');
+    }
+    live.bridge = c;
+    const use = (s: BridgeEvent) => {
+      if (s.threadId) this.change(a.id, { session: s.threadId });
+      if (s.status === 'working' || s.status === 'done') this.change(a.id, { resumable: true });
+      this.tell(a.id, { status: s.status, question: s.question });
+    };
+    c.on('event', use);
+    const { port, state } = await c.call<{ port: number; state: BridgeEvent }>('hello');
+    use(state);
+    return port;
+  }
+
+  private ended(id: string, status: 'stopped' | 'failed', note: string | null) {
+    const live = this.live.get(id);
+    this.live.delete(id);
+    live?.claude?.stop();
+    live?.bridge?.close();
+    if (live?.quiet) clearTimeout(live.quiet);
+    fs.rmSync(path.join(this.o.dataDir, `claude-${id}.json`), { force: true });
+    this.change(id, { status, note, question: null });
+  }
+
+  /** Ask politely first, so that the CLI can save its work. */
+  private async stopAgent(id: string) {
+    const a = this.agents.get(id);
+    const live = this.live.get(id);
+    if (!a || !live) return;
+    live.stopping = true;
+    // The user can resume it while we still wait. Then this is a new run, and it is not ours to stop.
+    const alive = () => this.live.get(id) === live;
+    if (a.cli !== 'shell') {
+      for (let i = 0; i < 3 && alive(); i++) {
+        await this.host.call('write', { id, data: '\x03' }).catch(() => {});
+        await sleep(400);
+      }
+      for (let i = 0; i < 20 && alive(); i++) await sleep(100);
+    }
+    if (!alive()) return;
+    await this.host.call('kill', { id }).catch(() => {});
+    for (let i = 0; i < 30 && alive(); i++) await sleep(100);
+    if (alive()) this.ended(id, 'stopped', null);
+  }
+
+  // ---------- layout
+
+  private applyLayout(c: LayoutChange) {
+    const l = this.layout;
+    const known = !('workspaceId' in c) || this.workspaces.some((w) => w.id === c.workspaceId);
+    if (!known) throw new Error('This workspace is gone.');
+    switch (c.kind) {
+      case 'show':
+        this.layout = showWorkspace(l, c.workspaceId);
+        break;
+      case 'move':
+        this.layout = moveToWindow(l, c.workspaceId, c.windowId, c.index);
+        break;
+      case 'tearOff':
+        this.layout = tearOff(l, c.workspaceId, c.windowId, c.bounds);
+        break;
+      case 'split':
+        this.layout = splitWith(l, c.workspaceId, c.windowId, c.side);
+        break;
+      case 'unsplit':
+        this.layout = unsplit(l, c.windowId);
+        break;
+      case 'closeWindow':
+        this.layout = closeWindow(l, c.windowId);
+        break;
+      case 'closeTab':
+        this.layout = closeTab(l, c.workspaceId);
+        break;
+      case 'bounds':
+        this.layout = setBounds(l, c.windowId, c.bounds);
+        break;
+      case 'panes':
+        this.layout = setPanes(l, c.workspaceId, c.panes);
+        break;
+    }
+    this.saveLayout();
+  }
+
+  private saveLayout() {
+    this.store.set('layout', this.layout);
+    this.push();
+  }
+
+  // ---------- views
+
+  private shown({ session: _s, resumable: _r, autoTitle: _t, bridge: _b, command: _c, ...a }: AgentRow): Agent {
+    return a;
+  }
+
+  private state(): AppState {
+    return {
+      version: this.o.version,
+      workspaces: this.workspaces,
+      agents: [...this.agents.values()].map((a) => this.shown(a)),
+      layout: this.layout,
+      clis: this.clis,
+    };
+  }
+
+  /** Many small changes in one moment become one message. */
+  private push() {
+    this.pushTimer ??= setTimeout(() => {
+      this.pushTimer = null;
+      const m = { ev: 'state', state: this.state() };
+      for (const p of this.server.peers) p.send(m);
+    }, 10);
+  }
+
+  /** Each view has its own line to the terminal host. A slow view then slows down only itself. */
+  private lineFor(peer: Peer): Promise<Client> {
+    const old = this.views.get(peer);
+    if (old) return old;
+    const line = Client.connect(this.hostPlace(), this.secret).then((c) => {
+      c.on('event', (m: Msg) => {
+        if (peer.send(m)) return;
+        c.sock.pause();
+        peer.sock.once('drain', () => c.sock.resume());
+      });
+      if (peer.sock.destroyed) c.close();
+      return c;
+    });
+    this.views.set(peer, line);
+    peer.once('close', () => {
+      this.views.delete(peer);
+      line.then((c) => c.close()).catch(() => {});
+    });
+    return line;
+  }
+
+  private agent(id: string): AgentRow {
+    const a = this.agents.get(id);
+    if (!a) throw new Error('This agent is gone.');
+    return a;
+  }
+
+  async handle(op: string, raw: Msg, peer: Peer): Promise<unknown> {
+    if (!Object.hasOwn(OPS, op)) throw new Error(`The daemon does not know "${op}".`);
+    const parsed = OPS[op as OpName].safeParse(raw);
+    if (!parsed.success) throw new Error(`The message "${op}" is not right: ${parsed.error.issues[0]?.message}`);
+    // biome-ignore lint/suspicious/noExplicitAny: checked one line above
+    const a = parsed.data as any;
+    switch (op as OpName) {
+      case 'state':
+        return this.state();
+      case 'workspace.add':
+        return this.addWorkspace(a.path);
+      case 'workspace.remove': {
+        const mine = [...this.agents.values()].filter((x) => x.workspaceId === a.id);
+        if (mine.some((x) => isRunning(x.status))) throw new Error('Stop the agents in this workspace first.');
+        for (const x of mine) await this.removeAgent(x.id);
+        this.store.removeWorkspace(a.id);
+        this.workspaces = this.workspaces.filter((w) => w.id !== a.id);
+        this.layout = forgetWorkspace(this.layout, a.id);
+        this.saveLayout();
+        return null;
+      }
+      case 'agent.start':
+        return this.startAgent(a);
+      case 'agent.stop':
+        await this.stopAgent(this.agent(a.id).id);
+        return null;
+      case 'agent.resume': {
+        const row = this.agent(a.id);
+        if (isRunning(row.status)) return null;
+        await this.launch(row, '');
+        return null;
+      }
+      case 'agent.remove':
+        this.agent(a.id);
+        await this.removeAgent(a.id);
+        return null;
+      case 'agent.rename':
+        this.agent(a.id);
+        this.change(a.id, { title: a.title.trim(), autoTitle: false });
+        return null;
+      case 'agent.answer': {
+        const live = this.live.get(this.agent(a.id).id);
+        const ok = live?.claude
+          ? live.claude.answer(a.questionId, a.yes)
+          : await live?.bridge?.call('answer', { questionId: a.questionId, yes: a.yes });
+        if (!ok) throw new Error('This question is already closed.');
+        return null;
+      }
+      case 'layout.apply':
+        this.applyLayout(a.change);
+        return null;
+      case 'clis.check':
+        await this.checkClis();
+        return null;
+      case 'term.attach':
+        await (await this.lineFor(peer)).call('attach', { id: a.id });
+        return null;
+      case 'term.detach':
+        await (await this.lineFor(peer)).call('detach', { id: a.id });
+        return null;
+      case 'term.write':
+        await this.host.call('write', { id: a.id, data: a.data });
+        return null;
+      case 'term.resize':
+        await this.host.call('resize', a);
+        if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
+        return null;
+      case 'shutdown':
+        await this.quit(a.stopAgents);
+        return null;
+    }
+  }
+
+  private addWorkspace(given: string): Workspace {
+    const full = path.resolve(given);
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) throw new Error('This is not a folder.');
+    const real = fs.realpathSync.native(full);
+    const same = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    let w = this.workspaces.find((x) => same(x.path) === same(real));
+    if (!w) {
+      w = { id: crypto.randomUUID(), name: path.basename(real) || real, path: real, branch: branchOf(real) };
+      this.store.saveWorkspace(w);
+      this.workspaces = [...this.workspaces, w];
+    }
+    this.layout = showWorkspace(this.layout, w.id);
+    this.saveLayout();
+    return w;
+  }
+
+  private async removeAgent(id: string) {
+    await this.stopAgent(id);
+    await this.host.call('remove', { id }).catch(() => {});
+    this.agents.delete(id);
+    this.store.removeAgent(id);
+    this.push();
+  }
+
+  // ---------- the end
+
+  private quitWhenAlone() {
+    const used = this.server.peers.size > 0 || [...this.agents.values()].some((a) => isRunning(a.status));
+    if (used) this.aloneSince = Date.now();
+    else if (Date.now() - this.aloneSince > ALONE_MS) void this.quit(true);
+  }
+
+  async quit(stopAgents: boolean) {
+    if (this.quitting) return;
+    if (stopAgents) await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
+    this.quitting = true;
+    for (const t of this.timers) clearInterval(t);
+    if (stopAgents) await this.host.call('quit').catch(() => {});
+    this.hooks.close();
+    setTimeout(() => {
+      this.server.close();
+      this.host.close();
+      for (const l of this.live.values()) {
+        l.claude?.stop();
+        l.bridge?.close();
+        if (l.quiet) clearTimeout(l.quiet);
+      }
+      if (this.pushTimer) clearTimeout(this.pushTimer);
+      this.store.close();
+      this.o.onQuit();
+    }, 50); // time for the answer to reach the one who asked
+  }
+}

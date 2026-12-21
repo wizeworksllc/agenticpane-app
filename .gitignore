@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+release/
+runtime/
+test-results/
+*.log
+.env*
+# Our own notes. They stay on this computer.
+private/

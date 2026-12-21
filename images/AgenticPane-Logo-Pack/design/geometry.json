@@ -1,0 +1,38 @@
+{
+  "viewBox": [
+    0,
+    0,
+    1241,
+    237
+  ],
+  "unit": "lowercase x-height = 100",
+  "clearSpace": 25,
+  "promptPath": "M0 0 L68 39 L68 61 L0 100 L0 75 L44 50 L0 25 Z M76 80 H142 V100 H76 Z",
+  "promptWidth": 142,
+  "promptHeight": 100,
+  "promptOrigin": [
+    25,
+    72.78252788104089
+  ],
+  "wordmarkOriginX": 159.7,
+  "baseline": 100,
+  "letterInkGaps": [
+    8.8,
+    8.5,
+    8.4,
+    7.6,
+    8.9,
+    8.9,
+    8.4,
+    8.4,
+    8.8,
+    8.0
+  ],
+  "sourceTypeface": "Montserrat Bold 700",
+  "horizontalScale": 0.91,
+  "opticalOutlineExpansion": 1.5,
+  "markCanvas": 1024,
+  "markWidth": 640,
+  "markPosition": "centered",
+  "tileRadius": 222
+}
