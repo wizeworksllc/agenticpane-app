@@ -1,5 +1,6 @@
 /** Codex, the normal program in a terminal. It talks to a local server through our bridge (see codex-bridge.ts). */
 import type { Question } from '@agenticpane/protocol';
+import type { HookEvent } from './claude.ts';
 import { type Program, runProgram } from './find.ts';
 import type { Tracked } from './track.ts';
 
@@ -20,6 +21,8 @@ export const CODEX_TOKEN_ENV = 'AGENTICPANE_CODEX_TOKEN';
 export interface BridgeEvent extends Tracked {
   ev: 'codex';
   threadId: string | null;
+  /** The last thing that Codex did, for the status bar. An older bridge does not send it. */
+  step?: HookEvent | null;
 }
 
 export function codexArgs(o: { port: number; resume: string | null; task: string }): string[] {
@@ -59,4 +62,52 @@ export function plainCommand(c: string): string {
   if (/^"[\s\S]*"$/.test(inner)) return inner.slice(1, -1).replaceAll('\\"', '"');
   if (/^'[\s\S]*'$/.test(inner)) return inner.slice(1, -1).replaceAll("''", "'");
   return inner;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: messages from Codex, read with care
+type Rpc = any;
+
+/**
+ * What Codex does, as the same kind of event that Claude Code sends to its hooks.
+ * So one code path finds the place and the words for all CLIs.
+ * Only tool names, paths and the first line of a command: never what the user or Codex writes.
+ */
+export function codexStep(m: Rpc, threadId: string | null): HookEvent | null {
+  const p = m?.params;
+  if (!threadId || p?.threadId !== threadId) return null;
+  if (m.method === 'turn/started') return { hook_event_name: 'UserPromptSubmit' };
+  if (m.method === 'turn/completed') return { hook_event_name: 'Stop' };
+  const item = p.item ?? {};
+  const tool = /^(commandExecution|fileChange|mcpToolCall|webSearch|collabAgentToolCall)$/.test(item.type);
+  if (m.method === 'item/completed') return tool ? { hook_event_name: 'PostToolUse' } : null;
+  if (m.method !== 'item/started' || !tool) return null;
+  const pre = (tool_name: string, tool_input: Record<string, unknown> = {}, cwd?: unknown): HookEvent => ({
+    hook_event_name: 'PreToolUse',
+    tool_name,
+    tool_input,
+    ...(typeof cwd === 'string' && cwd && { cwd }),
+  });
+  switch (item.type) {
+    case 'commandExecution': {
+      const command = plainCommand(String(item.command ?? '')).split(/\r?\n/)[0]!;
+      // Codex reads and searches with commands. It tells us so.
+      const [one, ...more] = Array.isArray(item.commandActions) ? item.commandActions : [];
+      if (!more.length && one?.type === 'read' && one.path)
+        return pre('Read', { command, file_path: one.path }, item.cwd);
+      if (!more.length && one?.type === 'search' && one.query)
+        return pre('Grep', { command, pattern: String(one.query) }, item.cwd);
+      return pre('shell', { command }, item.cwd);
+    }
+    case 'fileChange': {
+      const c = Array.isArray(item.changes) ? item.changes[0] : null;
+      if (typeof c?.path !== 'string') return null;
+      return pre(c.kind?.type === 'add' ? 'create' : 'apply_patch', { path: c.path });
+    }
+    case 'mcpToolCall':
+      return pre(`mcp__${item.server}__${item.tool}`);
+    case 'webSearch':
+      return pre('WebSearch');
+    default:
+      return pre('Task');
+  }
 }

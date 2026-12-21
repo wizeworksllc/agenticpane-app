@@ -71,6 +71,7 @@ The CLIs write a file for each conversation. A thread of the daemon (`usage-work
 Each part of the status bar follows the pane that you type in. Each part is a button.
 
 - **Where an agent works.** The daemon learns it from the events of the CLI: the git project of a file that the agent changes, of a folder that it goes to with `cd`, or of its own folder. So an agent that works in a worktree shows that worktree and its branch, also when other panes of the same workspace are on `main`. This is kept in memory only; the next event tells it again.
+- **Codex has no hooks.** Its bridge reads the events of `codex app-server` instead: a command and its folder (`cwd`), a file change and its path, a tool call, and the start and end of a turn. `codexStep` (`packages/adapters/src/codex.ts`) turns each into the same kind of event that Claude Code sends, so one code path (`placeOf` and `activityOf`) serves all CLIs. The bridge sends only the last step, in its state. Codex runs most commands in its own folder, so such a command does not move the bar out of a worktree.
 - **What it does now**, such as `Runs pnpm test`. Only tool names, file names and the first line of a command. Never chat text.
 - **Live git status**: the window asks `folder.status` every 4 seconds while it is in view. The daemon answers all windows from one `git status` for 2 seconds. It answers only for the folder of a workspace or of an agent.
 - **All choices are in one settings window** (the gear, or Ctrl+,). The usage window has a button to its page.
