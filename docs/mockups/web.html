@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>AgenticPane mockup: control from the web</title>
+<style>
+@font-face { font-family: Manrope; src: url(../../packages/brand/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: JB; src: url(../../packages/brand/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2); }
+:root { --b1:#101214; --b2:#191b1e; --b3:#25282c; --line:#33373d; --ink:#f5f5f5; --ink2:#a5a9b0; --claude:#12b3b0; --codex:#8b6cf6; --copilot:#c22a86; --amber:#ffb000; --needs:#f97316; --ok:#22c55e; --run:#3b82f6; --err:#ef4444; --desk:#2b2e33; --term:#0b0c0e; color-scheme:dark; }
+[data-theme=light] { --b1:#fff; --b2:#f3f4f5; --b3:#e5e7ea; --line:#d3d6da; --ink:#111315; --ink2:#53575e; --claude:#0ea5a5; --codex:#6d4fe0; --copilot:#b3206f; --needs:#c2410c; --ok:#15803d; --run:#2563eb; --desk:#c9cdd2; color-scheme:light; }
+* { box-sizing:border-box } html,body { margin:0; min-height:100% }
+body { background:var(--desk); color:var(--ink); font:500 14px/1.45 Manrope,"Segoe UI",system-ui,sans-serif; padding:16px; }
+button,input { font:inherit; color:inherit } button { cursor:pointer; background:none; border:0; padding:0 }
+:focus-visible { outline:2px solid #3b82f6; outline-offset:2px }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.note { max-width:1280px; margin:0 auto 12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.note .sp { flex:1 }
+.btn { height:32px; padding:0 12px; border:1px solid var(--line); border-radius:6px; background:var(--b2); white-space:nowrap; display:inline-flex; align-items:center; gap:6px }
+.btn:hover { background:var(--b3) } .btn[aria-pressed=true] { background:var(--amber); color:#111315; border-color:var(--amber); font-weight:700 }
+.btn.pri { background:var(--amber); color:#111315; border-color:var(--amber); font-weight:700 }
+.btn.sm { height:28px; padding:0 10px; font-size:13px }
+.caption { max-width:1280px; margin:0 auto 12px; color:var(--ink); background:var(--b2); border:1px solid var(--line); border-radius:8px; padding:10px 14px }
+.screen { display:none } .screen.on { display:block }
+.frame { width:1280px; height:800px; margin:auto; background:var(--b1); border-radius:10px; overflow:hidden; box-shadow:0 18px 50px #0006; display:flex; flex-direction:column }
+.url { height:36px; background:var(--b3); display:flex; align-items:center; gap:8px; padding:0 14px; color:var(--ink2); font-size:13px }
+.url span { background:var(--b1); border-radius:14px; padding:3px 14px; flex:1; max-width:520px }
+.top { height:56px; border-bottom:1px solid var(--b3); display:flex; align-items:center; gap:14px; padding:0 20px; background:var(--b2) }
+.top img { height:26px } .top .sp { flex:1 }
+.who { display:flex; align-items:center; gap:8px; color:var(--ink2) }
+.av { width:30px; height:30px; border-radius:50%; background:var(--b3); display:grid; place-items:center; font-weight:700; color:var(--ink) }
+.wrap { flex:1; overflow:auto; padding:28px 40px }
+h1 { font-size:24px; margin:0 0 4px } h2 { font-size:16px; margin:0 0 10px } .dim { color:var(--ink2) } .num { font-variant-numeric:tabular-nums }
+.cards { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin-top:20px }
+.card { border:1px solid var(--line); border-radius:10px; padding:16px; background:var(--b2) }
+.card.click:hover { border-color:var(--amber); cursor:pointer }
+.row { display:flex; align-items:center; gap:8px }
+.state { display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:13px }
+.dot { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none }
+.on-line { color:var(--ok) } .off-line { color:var(--ink2) } .needs { color:var(--needs) } .run { color:var(--run) } .done { color:var(--ok) }
+.pill { border-radius:999px; padding:1px 9px; font-size:12px; font-weight:700; border:1px solid currentColor }
+.badge { display:inline-flex; align-items:center; gap:5px; border-radius:5px; padding:0 7px; font-size:12px; font-weight:600; background:var(--b3); color:var(--ink2) }
+.badge .dot { width:7px; height:7px }
+.lock { display:flex; gap:10px; align-items:flex-start; margin-top:24px; padding:12px 14px; border:1px dashed var(--line); border-radius:8px; color:var(--ink2); max-width:760px }
+/* computer view */
+.split { flex:1; display:grid; grid-template-columns:320px 1fr; min-height:0 }
+.list { border-right:1px solid var(--b3); overflow:auto; background:var(--b2); padding:14px 12px }
+.list h3 { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink2); margin:14px 8px 6px }
+.ask { border:1px solid color-mix(in srgb,var(--needs) 55%,var(--line)); background:color-mix(in srgb,var(--needs) 10%,var(--b1)); border-radius:8px; padding:10px; margin-bottom:8px }
+.ask code { display:block; font:12px/1.4 JB,Consolas,monospace; background:var(--b1); border-radius:5px; padding:6px 8px; margin:6px 0 8px; white-space:pre-wrap }
+.ag { display:flex; gap:10px; padding:8px; border-radius:6px; align-items:flex-start } .ag:hover { background:var(--b3) }
+.ag.sel { background:color-mix(in srgb,var(--amber) 22%,transparent) }
+.ag b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .ag .meta { font-size:12px; color:var(--ink2) }
+.ag svg.i { margin-top:3px } .ag > div { min-width:0; flex:1 }
+.pane { display:flex; flex-direction:column; min-width:0; min-height:0 }
+.ph { height:52px; border-bottom:1px solid var(--b3); display:flex; align-items:center; gap:10px; padding:0 16px; white-space:nowrap }
+.ph b { font-size:16px }
+pre { margin:0; flex:1; background:var(--term); color:#e8e8e8; padding:12px 16px; font:13px/1.5 JB,Consolas,monospace; overflow:hidden; white-space:pre-wrap }
+pre i { font-style:normal; color:#7aa7ff } pre u { text-decoration:none; color:#22c55e } pre s { text-decoration:none; color:#f59e0b } pre em { font-style:normal; color:#9ca3af }
+.answer { border-top:1px solid var(--b3); padding:10px 16px; display:flex; gap:8px; align-items:center; background:var(--b2) }
+.answer .q { flex:1; font-weight:600 }
+.type { border-top:1px solid var(--b3); padding:10px 16px; display:flex; gap:8px; background:var(--b2) }
+.type input { flex:1; height:34px; border:1px solid var(--line); border-radius:6px; background:var(--b1); padding:0 10px }
+.type input:disabled { opacity:.6 }
+.status { height:30px; border-top:1px solid var(--b3); background:var(--b2); display:flex; align-items:center; gap:14px; padding:0 16px; font-size:12px; color:var(--ink2) }
+/* pairing */
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start; margin-top:8px }
+.code { font:700 44px/1 JB,Consolas,monospace; letter-spacing:.08em; margin:14px 0; color:var(--ink) }
+.steps { margin:12px 0 0; padding-left:20px; color:var(--ink2) } .steps li { margin:4px 0 }
+.desk { border:1px solid var(--line); border-radius:10px; background:var(--b2); overflow:hidden }
+.desk .bar { height:34px; background:var(--b3); display:flex; align-items:center; gap:8px; padding:0 12px; font-size:13px; color:var(--ink2) }
+.dlg { margin:22px; border:1px solid var(--line); border-radius:10px; background:var(--b1); padding:18px; box-shadow:0 10px 30px #0005 }
+.sw { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid var(--b3) }
+.toggle { display:inline-block; vertical-align:middle; width:34px; height:20px; border-radius:999px; background:var(--line); position:relative; flex:none }
+.toggle::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff }
+.toggle.on { background:var(--amber) } .toggle.on::after { left:17px; background:#111315 }
+/* phone */
+.phones { display:flex; gap:36px; justify-content:center }
+.phone { width:390px; height:800px; border-radius:36px; border:10px solid #000; background:var(--b1); overflow:hidden; display:flex; flex-direction:column; box-shadow:0 18px 50px #0006 }
+.phone .sb { height:30px; display:flex; justify-content:space-between; padding:6px 22px 0; font-size:12px; font-weight:700 }
+.phone .top { height:52px; padding:0 14px }
+.phone .wrap { padding:14px }
+.keys { display:flex; gap:6px; padding:8px; background:var(--b2); border-top:1px solid var(--b3); overflow:hidden }
+.keys span { border:1px solid var(--line); border-radius:6px; padding:4px 9px; font:12px JB,Consolas,monospace; background:var(--b1) }
+.kb { height:210px; background:var(--b3); display:grid; place-items:center; color:var(--ink2); font-size:12px }
+/* settings */
+.set { display:grid; grid-template-columns:200px 1fr; height:100% }
+.set nav { background:var(--b2); border-right:1px solid var(--b3); padding:18px 12px }
+.set nav p { margin:0; padding:8px 10px; border-radius:6px; display:flex; gap:10px; align-items:center }
+.set nav p.on { background:var(--b3); font-weight:700 }
+.set main { padding:22px 28px; overflow:auto }
+table { border-collapse:collapse; width:100% } th,td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--b3); vertical-align:middle } th { font-size:12px; color:var(--ink2); font-weight:600 }
+.check { color:var(--ok) } .x { color:var(--ink2) }
+</style>
+</head>
+<body>
+<div class="note">
+  <b>Control from the web</b><span class="dim">· mockup with sample data</span><span class="sp"></span>
+  <button class="btn" data-go="computers">1 Computers</button>
+  <button class="btn" data-go="pair">2 Approve a browser</button>
+  <button class="btn" data-go="agents">3 Agents</button>
+  <button class="btn" data-go="phone">4 Phone</button>
+  <button class="btn" data-go="settings">5 Desktop settings</button>
+  <button class="btn" id="theme">Light</button>
+</div>
+<p class="caption" id="cap"></p>
+
+<!-- 1 computers -->
+<section class="screen" id="computers" data-cap="After you sign in at app.agenticpane.com, you see your computers. A computer shows only when its AgenticPane is signed in and the link is on.">
+<div class="frame">
+  <div class="url"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>app.agenticpane.com</span></div>
+  <div class="top"><img class="logo" alt="AgenticPane" /><span class="sp"></span><div class="who"><span>Brandon</span><span class="av">B</span></div></div>
+  <div class="wrap">
+    <h1>Your computers</h1>
+    <p class="dim" style="margin:0">Click one to see its agents. Your agents run there, not here.</p>
+    <div class="cards">
+      <div class="card click" data-go="agents">
+        <div class="row"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><b style="font-size:17px">daNZXT</b><span class="sp" style="flex:1"></span><span class="state on-line"><span class="dot"></span>Online</span></div>
+        <p class="dim" style="margin:10px 0 12px">Windows 11 · 3 workspaces</p>
+        <div class="row" style="gap:14px">
+          <span class="state needs"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>2 need you</span>
+          <span class="state run"><span class="dot"></span>3 running</span>
+          <span class="state done"><span class="dot"></span>4 done</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v10H4zM2 19h20"/></svg><b style="font-size:17px">Office laptop</b><span style="flex:1"></span><span class="state off-line"><span class="dot"></span>Offline</span></div>
+        <p class="dim" style="margin:10px 0 12px">Windows 11 · last online 3 hours ago</p>
+        <span class="dim">Its agents keep running. You see them when it is back online.</span>
+      </div>
+      <div class="card" style="border-style:dashed; display:flex; flex-direction:column; gap:8px; justify-content:center; align-items:flex-start">
+        <b>Add a computer</b>
+        <span class="dim">In AgenticPane on that computer: Settings, Remote access, Sign in.</span>
+      </div>
+    </div>
+    <div class="lock"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span>Your terminals are encrypted between this browser and your computer. Our server passes them along but cannot read them.</span></div>
+  </div>
+</div>
+</section>
+
+<!-- 2 pairing -->
+<section class="screen" id="pair" data-cap="The first time a browser opens a computer, the computer must approve it. Both screens show the same code. The code comes from both keys, so a server in the middle cannot fake it.">
+<div class="frame">
+  <div class="url"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>app.agenticpane.com/c/daNZXT</span></div>
+  <div class="top"><img class="logo" alt="AgenticPane" /><span class="sp"></span><div class="who"><span>Brandon</span><span class="av">B</span></div></div>
+  <div class="wrap">
+    <div class="pair">
+      <div>
+        <p class="dim" style="margin:0">This browser</p>
+        <h1>Approve this browser on daNZXT</h1>
+        <p class="dim">Go to daNZXT. AgenticPane shows a question there. Check that it shows this code:</p>
+        <div class="code num">482 913</div>
+        <ol class="steps">
+          <li>The codes match: click <b>Allow</b> there.</li>
+          <li>They do not match: click <b>Deny</b>. Someone may be in the middle.</li>
+        </ol>
+        <p class="row dim" style="margin-top:22px"><svg class="i" viewBox="0 0 24 24" style="animation:spin 1s linear infinite"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>Waiting for daNZXT…</p>
+      </div>
+      <div class="desk">
+        <div class="bar"><img src="../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg" alt="" style="height:14px" />AgenticPane on daNZXT</div>
+        <div class="dlg">
+          <h2 style="font-size:18px">A browser wants access</h2>
+          <p class="dim" style="margin:0 0 6px"><b style="color:var(--ink)">Chrome on Windows</b>, signed in as you, from Austin, US.</p>
+          <p style="margin:12px 0 2px">Check that the browser shows this code:</p>
+          <div class="code num" style="font-size:34px; margin:6px 0 14px">482 913</div>
+          <p style="margin:0 0 4px; font-weight:700">What may it do?</p>
+          <div class="sw"><span>See agents and terminals</span><span class="toggle on"></span></div>
+          <div class="sw"><span>Answer Yes or No</span><span class="toggle on"></span></div>
+          <div class="sw"><span>Type in terminals</span><span class="toggle"></span></div>
+          <div class="sw"><span>Start and restart agents</span><span class="toggle"></span></div>
+          <div class="sw"><span>Stop agents</span><span class="toggle"></span></div>
+          <div class="row" style="justify-content:flex-end; margin-top:14px"><button class="btn">Deny</button><button class="btn pri">Allow</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 3 agents -->
+<section class="screen" id="agents" data-cap="A computer: what needs you comes first, then all agents. Click an agent to see its live terminal. This browser may answer, but it may not type (you can allow that on the computer).">
+<div class="frame">
+  <div class="url"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>app.agenticpane.com/c/daNZXT</span></div>
+  <div class="top"><img class="logo" alt="AgenticPane" /><span class="dim">/</span><b>daNZXT</b><span class="state on-line"><span class="dot"></span>Online</span><span class="sp"></span><button class="btn sm"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New agent</button><div class="who"><span class="av">B</span></div></div>
+  <div class="split">
+    <div class="list">
+      <h3 style="margin-top:2px">Needs you · 2</h3>
+      <div class="ask">
+        <div class="row"><b style="flex:1">Implement pane tabs</b><span class="badge"><span class="dot" style="color:var(--claude)"></span>Claude Code</span></div>
+        <span class="dim" style="font-size:12px">AgenticPane · wants to run:</span>
+        <code>pnpm add @xterm/addon-webgl</code>
+        <div class="row"><button class="btn sm pri">Yes</button><button class="btn sm">No</button><span style="flex:1"></span><button class="btn sm">Open</button></div>
+      </div>
+      <div class="ask">
+        <div class="row"><b style="flex:1">Fix the login redirect</b><span class="badge"><span class="dot" style="color:var(--codex)"></span>Codex</span></div>
+        <span class="dim" style="font-size:12px">WizeLens · asks a question</span>
+        <div class="row" style="margin-top:8px"><button class="btn sm">Open</button></div>
+      </div>
+      <h3>AgenticPane</h3>
+      <div class="ag sel"><svg class="i needs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div><b>Implement pane tabs</b><span class="meta">Needs you · 12m · ap/pane-tabs</span></div></div>
+      <div class="ag"><svg class="i run" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg><div><b>Audit keyboard focus</b><span class="meta">Runs pnpm test · 31m · main</span></div></div>
+      <div class="ag"><svg class="i done" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><div><b>Add workspace menu</b><span class="meta">Done · 48m · 92K tokens</span></div></div>
+      <h3>WizeLens</h3>
+      <div class="ag"><svg class="i needs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div><b>Fix the login redirect</b><span class="meta">Needs you · 4m · fix/redirect</span></div></div>
+      <div class="ag"><svg class="i run" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg><div><b>Speed up trace search</b><span class="meta">Edits search.ts · 22m</span></div></div>
+      <h3>SilicaUI</h3>
+      <div class="ag"><svg class="i done" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><div><b>Docs for Tabs</b><span class="meta">Done · 1h 5m</span></div></div>
+    </div>
+    <div class="pane">
+      <div class="ph"><svg class="i" viewBox="0 0 24 24" style="color:var(--claude)"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><b>Implement pane tabs</b><span class="badge"><span class="dot" style="color:var(--claude)"></span>Claude Code</span><span class="state needs"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Needs you</span><span style="flex:1"></span><span class="dim">AgenticPane › ap/pane-tabs</span></div>
+<pre><em>● Read(apps/desktop/src/renderer/src/Tabs.tsx)</em>
+  ⎿  Read 212 lines
+
+<em>● Update(apps/desktop/src/renderer/src/Term.tsx)</em>
+  ⎿  Updated with 14 additions and 3 removals
+
+● The WebGL renderer makes scrolling much faster in big panes.
+  I need its package first.
+
+<s>▌ Bash command
+▌ 
+▌   pnpm add @xterm/addon-webgl
+▌ 
+▌ Do you want to proceed?
+▌ ❯ 1. Yes
+▌   2. Yes, and don't ask again for pnpm add commands
+▌   3. No, and tell Claude what to do differently</s></pre>
+      <div class="answer"><svg class="i needs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span class="q">Run <code style="font-family:JB,Consolas,monospace">pnpm add @xterm/addon-webgl</code>?</span><button class="btn pri">Yes</button><button class="btn">No</button></div>
+      <div class="type"><input disabled placeholder="Typing is off for this browser. Allow it on daNZXT: Settings, Remote access." /><button class="btn" disabled>Send</button></div>
+      <div class="status"><span class="row"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Encrypted</span><span>Relay · 38 ms</span><span>This browser may: see, answer</span></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 4 phone -->
+<section class="screen" id="phone" data-cap="The same app on a phone. Left: what needs you, with Yes and No right there. Right: one agent, with the keys a phone keyboard lacks (this browser may type).">
+<div class="phones">
+  <div class="phone">
+    <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+    <div class="top"><img src="../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg" alt="AgenticPane" style="height:22px" /><b>daNZXT</b><span class="state on-line"><span class="dot"></span></span><span class="sp"></span><span class="av">B</span></div>
+    <div class="wrap" style="overflow:auto">
+      <h2 class="needs" style="margin-bottom:8px">2 need you</h2>
+      <div class="ask">
+        <div class="row"><b style="flex:1">Implement pane tabs</b></div>
+        <span class="dim" style="font-size:12px">AgenticPane · Claude Code · wants to run:</span>
+        <code>pnpm add @xterm/addon-webgl</code>
+        <div class="row"><button class="btn pri" style="flex:1; justify-content:center; height:40px">Yes</button><button class="btn" style="flex:1; justify-content:center; height:40px">No</button></div>
+      </div>
+      <div class="ask">
+        <b>Fix the login redirect</b>
+        <span class="dim" style="display:block; font-size:12px">WizeLens · Codex · asks a question</span>
+        <div class="row" style="margin-top:8px"><button class="btn" style="flex:1; justify-content:center; height:40px">Open</button></div>
+      </div>
+      <h2 style="margin:18px 0 6px">Running · 3</h2>
+      <div class="ag"><svg class="i run" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg><div><b>Audit keyboard focus</b><span class="meta">Runs pnpm test · 31m</span></div></div>
+      <div class="ag"><svg class="i run" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg><div><b>Speed up trace search</b><span class="meta">Edits search.ts · 22m</span></div></div>
+      <h2 style="margin:18px 0 6px">Done · 4</h2>
+      <div class="ag"><svg class="i done" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><div><b>Add workspace menu</b><span class="meta">48m · 92K tokens</span></div></div>
+    </div>
+  </div>
+  <div class="phone">
+    <div class="sb"><span>9:42</span><span>5G ▮▮▮</span></div>
+    <div class="top"><span style="font-size:20px">‹</span><b style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Fix the login redirect</b><span class="badge"><span class="dot" style="color:var(--codex)"></span>Codex</span></div>
+<pre style="font-size:11px; padding:10px">• I found two places that send people back to /login.
+
+  1. auth/callback.ts keeps the old path.
+  2. middleware.ts drops the query.
+
+<s>Which one should I change first?</s>
+
+› <u>change both, and add a test</u>▌</pre>
+    <div class="keys"><span>Esc</span><span>Tab</span><span>↑</span><span>↓</span><span>Ctrl+C</span><span>Enter</span></div>
+    <div class="kb">phone keyboard</div>
+  </div>
+</div>
+</section>
+
+<!-- 5 desktop settings -->
+<section class="screen" id="settings" data-cap="In the desktop app: Settings, Remote access. Sign in once, turn the link on, and see every browser that may control this computer. Change its rights or remove it at any time.">
+<div class="frame">
+  <div class="url" style="justify-content:space-between"><span style="background:none; padding:0">AgenticPane · Settings</span><span style="background:none; padding:0; flex:none">✕</span></div>
+  <div class="set">
+    <nav>
+      <p>Look</p><p>Terminals</p><p>Code editor</p><p>Status bar</p><p>Token usage</p><p class="on">Remote access</p><p>Agents</p><p>Keys</p>
+    </nav>
+    <main>
+      <h1 style="font-size:20px">Remote access</h1>
+      <p class="dim" style="margin:0 0 18px">Control this computer from app.agenticpane.com, on any browser or phone. Everything is encrypted between this computer and the browser.</p>
+      <div class="card row" style="gap:14px; margin-bottom:18px">
+        <span class="av">B</span>
+        <div style="flex:1"><b>Signed in as Brandon</b><div class="dim" style="font-size:13px">This computer: daNZXT</div></div>
+        <span class="state on-line"><span class="dot"></span>Link on · 38 ms</span>
+        <span class="toggle on" title="Link on"></span>
+        <button class="btn sm">Sign out</button>
+      </div>
+      <h2>Browsers that may control this computer</h2>
+      <table>
+        <tr><th>Browser</th><th>Last used</th><th>See</th><th>Answer</th><th>Type</th><th>Start</th><th>Stop</th><th></th></tr>
+        <tr><td><b>Chrome on Android</b><div class="dim" style="font-size:12px">Approved Dec 21</div></td><td class="num">2 min ago</td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle"></span></td><td><span class="toggle"></span></td><td><button class="btn sm">Remove</button></td></tr>
+        <tr><td><b>Edge on Windows</b><div class="dim" style="font-size:12px">Office laptop · approved Dec 21</div></td><td class="num">3 h ago</td><td><span class="toggle on"></span></td><td><span class="toggle on"></span></td><td><span class="toggle"></span></td><td><span class="toggle"></span></td><td><span class="toggle"></span></td><td><button class="btn sm">Remove</button></td></tr>
+      </table>
+      <div class="lock"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>
+        <span>A new browser always needs your approval here, with a matching code. Signing in on the website is not enough.</span></div>
+    </main>
+  </div>
+</div>
+</section>
+
+<style>@keyframes spin { to { transform:rotate(360deg) } } @media (prefers-reduced-motion:reduce) { * { animation:none !important } }</style>
+<script>
+const PACK = '../../images/AgenticPane-Logo-Pack';
+const html = document.documentElement;
+const logos = () => document.querySelectorAll('img.logo').forEach((i) => (i.src = `${PACK}/logos/svg/wordmark-color-${html.dataset.theme}.svg`));
+const show = (id) => {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.note [data-go]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.go === id));
+  document.getElementById('cap').textContent = document.getElementById(id).dataset.cap;
+  history.replaceState(null, '', `#${id}`);
+};
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) show(g.dataset.go); });
+document.getElementById('theme').onclick = (e) => {
+  html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  e.target.textContent = html.dataset.theme === 'dark' ? 'Light' : 'Dark';
+  logos();
+};
+const want = new URLSearchParams(location.search).get('theme');
+if (want) { html.dataset.theme = want; document.getElementById('theme').textContent = want === 'dark' ? 'Light' : 'Dark'; }
+logos();
+show(location.hash.slice(1) || 'computers');
+</script>
+</body>
+</html>

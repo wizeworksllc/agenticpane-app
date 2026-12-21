@@ -11,6 +11,7 @@ Read in this order:
 5. [phase0-results.md](phase0-results.md): the 5 hard tests, and what we learned.
 6. [release.md](release.md): how we make the installer, and what is missing.
 7. [brand/README.md](brand/README.md): logo, colors, and fonts.
+8. [remote.md](remote.md): control your computer from the web (plan).
 
 ## Mockups
 
@@ -28,3 +29,4 @@ These are the first ideas, with sample data. The app now follows the newer pictu
 | Phone | [open](mockups/phone.html) | [png](mockups/img/phone.png) |
 | Token usage (built; the app has the newer look) | [open](mockups/usage.html) | [png](mockups/img/usage.png), [customize](mockups/img/usage-customize.png) |
 | Title bar and tabs in one row (built, but the main window has no tabs: the side bar already lists the workspaces) | [open](mockups/one-row.html) | [png](mockups/img/one-row.png), [many tabs](mockups/img/one-row-many-tabs.png) |
+| Control from the web (plan) | [open](mockups/web.html) | [computers](mockups/img/web-computers.png), [approve a browser](mockups/img/web-pair.png), [agents](mockups/img/web-agents.png), [light](mockups/img/web-agents-light.png), [phone](mockups/img/web-phone.png), [desktop settings](mockups/img/web-settings.png) |
