@@ -176,7 +176,11 @@ describe('daemon', () => {
     await c.call('term.attach', { id });
     const asked = await reach(c, id, 'needs');
     expect(asked.question).toMatchObject({ title: 'Run this command?', detail: 'pnpm add ws', answerable: true });
-    expect(asked.title).toBe('Adding a package');
+    // The new title and the question come at about the same time, in either order.
+    await until(
+      async () => (await c.call<AppState>('state')).agents.find((x) => x.id === id)?.title === 'Adding a package',
+      'the title of the terminal names the work',
+    );
     await expect(c.call('agent.answer', { id, questionId: 'q99', yes: true })).rejects.toThrow('already closed');
     await c.call('agent.answer', { id, questionId: asked.question!.id, yes: true });
     expect((await reach(c, id, 'done')).turnMs).toBeGreaterThan(0);
@@ -228,7 +232,10 @@ describe('daemon', () => {
     await c.call('term.attach', { id });
     const asked = await reach(c, id, 'needs');
     expect(asked.question).toMatchObject({ title: 'Run this command?', detail: 'pnpm add ws', answerable: false });
-    expect(asked.title).toBe('Adding a package');
+    await until(
+      async () => (await c.call<AppState>('state')).agents.find((x) => x.id === id)?.title === 'Adding a package',
+      'the title names the work',
+    );
     expect(s.text).toContain(`TASK ${task}`);
     const session = /session ([\w-]{36})/.exec(s.text)![1]!;
     await c.call('term.write', { id, data: '\r' });

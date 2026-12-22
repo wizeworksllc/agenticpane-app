@@ -192,16 +192,16 @@ describe('rights', () => {
     expect(allowed(DEFAULT_RIGHTS, 'agent.stop')).toBe(false);
   });
 
+  it('lets a browser that sees set the size, and only one that types send a picture', () => {
+    const look = cleanRights({ see: true });
+    expect(allowed(look, 'term.resize')).toBe(true);
+    expect(allowed(look, 'term.image')).toBe(false);
+    expect(allowed(cleanRights({ see: true, type: true }), 'term.image')).toBe(true);
+  });
+
   it('never allows what the list does not name', () => {
     const all = cleanRights({ see: true, answer: true, type: true, start: true, stop: true });
-    for (const op of [
-      'shutdown',
-      'workspace.remove',
-      'worktree.remove',
-      'worktree.land',
-      'layout.apply',
-      'term.resize',
-    ])
+    for (const op of ['shutdown', 'workspace.remove', 'worktree.remove', 'worktree.land', 'layout.apply'])
       expect(allowed(all, op)).toBe(false);
     expect(allowed(all, 'constructor')).toBe(false);
     expect(allowed(all, '__proto__')).toBe(false);

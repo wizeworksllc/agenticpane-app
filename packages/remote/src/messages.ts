@@ -38,6 +38,8 @@ export const REMOTE_OPS: Record<string, Right> = {
   'usage.agents': 'see',
   'term.attach': 'see',
   'term.detach': 'see',
+  /** The screen that the person uses sets the size of the terminal, so the agent wraps its text for that screen. */
+  'term.resize': 'see',
   'agent.answer': 'answer',
   'term.write': 'type',
   'term.image': 'type',

@@ -160,12 +160,14 @@ export function Term({ agent }: { agent: Agent }) {
         // No graphics card help. The normal way of drawing is slower, but it works.
       }
 
+    /** The size that the terminal has now, as far as we know. Another screen can change it. */
     let size = '';
     let gone = false;
     /**
-     * In a browser the terminal keeps the size that the computer gives it, so the screen there does not change.
-     * The letters get smaller until every column fits. Only below MIN_FONT does the pane scroll to the side.
-     * A pane that is too short for all rows shows the bottom, where the agent talks and asks.
+     * A terminal has one size, and the screen that the person uses last sets it: it opens, clicks, types or changes
+     * the size of the pane. The other screens follow that size. In a browser the letters then get smaller until every
+     * column fits. Only below MIN_FONT does the pane scroll to the side. A pane that is too short for all rows shows
+     * the bottom, where the agent talks and asks.
      */
     const fitLetters = () => {
       const screen = el.querySelector<HTMLElement>('.xterm-screen');
@@ -191,11 +193,15 @@ export function Term({ agent }: { agent: Agent }) {
         atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
       });
     const fit = () => {
-      if (remote) return fitLetters();
+      if (gone) return;
+      // A browser that may only look at the terminal never changes it.
+      if (remote && !remote.can('term.resize')) return fitLetters();
+      // Measure with the letters at their full size.
+      if (remote) t.options.fontSize = prefs.get().fontSize;
       const d = fitter.proposeDimensions();
-      if (!d || !(d.cols > 1) || !(d.rows > 1)) return;
+      if (!d || !(d.cols > 1) || !(d.rows > 1)) return fitLetters();
       const next = `${d.cols}x${d.rows}`;
-      if (next === size) return;
+      if (next === size) return remote ? fitLetters() : undefined;
       size = next;
       // Text that waits was made for the old size, so it must be drawn first.
       t.write('', () => gone || t.resize(d.cols, d.rows));
@@ -211,13 +217,23 @@ export function Term({ agent }: { agent: Agent }) {
     const watcher = new ResizeObserver(later);
     watcher.observe(el);
 
+    // The person is back on this screen: it takes the size again.
+    const use = () => {
+      if (document.visibilityState === 'visible') fit();
+    };
+    window.addEventListener('focus', use);
+    document.addEventListener('visibilitychange', use);
+    el.addEventListener('pointerdown', use);
+    el.addEventListener('keydown', use, true);
+
     const off = ap.on('daemon', (m) => {
-      if (m.ev === 'term.size' && m.id === id && remote) {
+      if (m.ev === 'term.size' && m.id === id) {
+        size = `${m.cols}x${m.rows}`;
         // Text that came before was for the old size, so draw it first.
         t.write('', () => {
           if (gone) return;
-          t.resize(m.cols, m.rows);
-          fitLetters();
+          if (t.cols !== m.cols || t.rows !== m.rows) t.resize(m.cols, m.rows);
+          if (remote) fitLetters();
         });
         return;
       }
@@ -268,6 +284,8 @@ export function Term({ agent }: { agent: Agent }) {
     return () => {
       gone = true;
       clearTimeout(timer);
+      window.removeEventListener('focus', use);
+      document.removeEventListener('visibilitychange', use);
       watcher.disconnect();
       off();
       offPrefs();
@@ -305,7 +323,8 @@ export function Term({ agent }: { agent: Agent }) {
       ref={box}
       data-term={id}
       className="term absolute inset-0 m-2 mr-0.5 overflow-hidden"
-      style={remote ? { overflow: 'auto' } : undefined}
+      // No scrollbars: one that comes and goes makes the pane narrower and wider, and the text jumps.
+      style={remote ? { overflow: 'auto', scrollbarWidth: 'none' } : undefined}
     />
   );
 }

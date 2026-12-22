@@ -221,6 +221,34 @@ try {
     await page.screenshot({ path: path.join(shots, '7-browser-terminal.png') });
   });
 
+  await step(
+    'the screen in use sets the size: the browser wraps for itself, and the computer takes it back',
+    async () => {
+      const view = (w) =>
+        w
+          .locator(`[data-term="${agent.id}"]`)
+          .evaluate((el) => ({ cols: el.terminal.cols, rows: el.terminal.rows, font: el.terminal.options.fontSize }));
+      // The browser opened the terminal last, so the agent wraps its text for the phone, at the normal letter size.
+      const desk = await view(main);
+      await until(async () => {
+        const [p, m] = [await view(page), await view(main)];
+        return p.cols === m.cols && p.cols < 60 && p.font === desk.font;
+      }, 'the computer follows the size of the phone');
+      const phone = await view(page);
+      assert.ok(await page.locator(`[data-term="${agent.id}"]`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      // The person is back at the computer and clicks the pane: it takes the size back, and the phone follows.
+      // The settings window is open on the computer, so the press goes to the pane itself.
+      await main.locator(`[data-term="${agent.id}"]`).dispatchEvent('pointerdown');
+      await until(async () => {
+        const [p, m] = [await view(page), await view(main)];
+        return m.cols > phone.cols && p.cols === m.cols;
+      }, 'the computer takes the size back');
+      // A tap on the phone makes it the screen in use again.
+      await page.locator(`[data-term="${agent.id}"]`).click();
+      await until(async () => (await view(main)).cols === phone.cols, 'the phone takes it again');
+    },
+  );
+
   await step('the browser follows a new size on the computer, and every column fits without side scroll', async () => {
     const box = page.locator(`[data-term="${agent.id}"]`);
     const cols = () => box.evaluate((el) => el.querySelector('.xterm-screen')?.getBoundingClientRect().width ?? 0);
