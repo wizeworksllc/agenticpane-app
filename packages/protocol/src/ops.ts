@@ -10,6 +10,7 @@ import {
   type FolderStatus,
   type LandPlan,
   type Machine,
+  type RemoteStatus,
   type Review,
   type TokenCount,
   type UsageReport,
@@ -25,6 +26,13 @@ const rect = z.object({
   maximized: z.boolean().optional(),
 });
 const cells = z.number().int().min(2).max(1000);
+const remoteRights = z.object({
+  see: z.boolean(),
+  answer: z.boolean(),
+  type: z.boolean(),
+  start: z.boolean(),
+  stop: z.boolean(),
+});
 
 /** All that a view may ask of the daemon. Every message is checked against this before it is used. */
 export const OPS = {
@@ -94,6 +102,17 @@ export const OPS = {
   /** The tokens of the conversation in each pane. */
   'usage.agents': z.object({}),
   shutdown: z.object({ stopAgents: z.boolean().default(false) }),
+  // ---- control from the web. Only the desktop may call these: a browser never can.
+  'remote.status': z.object({}),
+  /** Starts the device sign-in. The person types the code in their browser. */
+  'remote.signIn': z.object({ server: z.url({ protocol: /^https?$/ }).max(200) }),
+  'remote.cancelSignIn': z.object({}),
+  'remote.signOut': z.object({}),
+  'remote.enable': z.object({ on: z.boolean() }),
+  'remote.allow': z.object({ id, rights: remoteRights }),
+  'remote.deny': z.object({ id }),
+  'remote.rights': z.object({ key: z.string().regex(/^[0-9a-f]{64}$/), rights: remoteRights }),
+  'remote.forget': z.object({ key: z.string().regex(/^[0-9a-f]{64}$/) }),
 } as const;
 
 export type OpName = keyof typeof OPS;
@@ -123,6 +142,8 @@ interface OpResults {
   'worktree.leftovers': CopyCheck[];
   'usage.read': UsageReport;
   'usage.agents': Record<string, TokenCount>;
+  'remote.status': RemoteStatus;
+  'remote.signIn': RemoteStatus;
 }
 export type OpResult<K extends OpName> = K extends keyof OpResults ? OpResults[K] : null;
 
@@ -134,6 +155,8 @@ export type DaemonEvent =
   | { ev: 'state'; state: AppState }
   /** There are new token numbers. */
   | { ev: 'usage' }
+  /** Only to the desktop: the link to the web changed, or a browser asks for access. */
+  | { ev: 'remote'; status: RemoteStatus }
   | { ev: 'term.snapshot'; id: string; seq: number; cols: number; rows: number; data: string; windowsPty?: WindowsPty }
   | { ev: 'term.data'; id: string; seq: number; data: string };
 

@@ -1,0 +1,148 @@
+# The cloud at app.agenticpane.com: accounts, the relay and the web app.
+# The namespace belongs to the website (apps/site/k8s), which deploys from the public repository.
+#
+# ONE pod, and Recreate, on purpose: the relay keeps the open lines in memory. With two pods a browser
+# and its computer could land on different pods and never meet. A deploy drops every line for a few
+# seconds; the desktop app and the browser connect again by themselves.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloud
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: cloud }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: cloud }
+      annotations:
+        # The workflow puts a fingerprint of the secrets here, so a changed secret restarts the pod.
+        agenticpane.com/env-hash: __ENV_HASH__
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: cloud
+          image: ghcr.io/wizeworksllc/agenticpane-cloud:latest
+          ports: [{ name: http, containerPort: 8787 }]
+          env:
+            - { name: PUBLIC_URL, value: "https://app.agenticpane.com" }
+            - { name: MAIL_FROM, value: "AgenticPane <noreply@agenticpane.com>" }
+            # Caddy sets X-Client-IP from its trusted proxies, so a visitor cannot choose it.
+            - { name: IP_HEADER, value: x-client-ip }
+            - { name: NODE_OPTIONS, value: "--max-old-space-size=256" }
+          # DATABASE_URL, AUTH_SECRET and RESEND_API_KEY, from the vault (scripts/vault-env.sh).
+          envFrom: [{ secretRef: { name: cloud-env } }]
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # Caddy stops sending first, and then the cloud ends.
+          lifecycle:
+            preStop: { exec: { command: [sleep, "5"] } }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+# Caddy (in wize-infrastructure) sends app.agenticpane.com to this name, on port 80.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloud
+spec:
+  selector: { app.kubernetes.io/name: cloud }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+# Only Caddy may talk to the cloud. The cloud may talk to DNS, its own database, and Resend.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloud
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: cloud }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: sparx-prod }
+          podSelector:
+            matchLabels: { app: caddy }
+      ports: [{ protocol: TCP, port: 8787 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    # snet-psql-agenticpane (wize-infrastructure, terraform/envs/azure/agenticpane.tf).
+    - to:
+        - ipBlock: { cidr: 10.20.16.128/28 }
+      ports: [{ protocol: TCP, port: 5432 }]
+    # api.resend.com is behind Cloudflare. Only HTTPS, only Cloudflare's published ranges
+    # (https://www.cloudflare.com/ips-v4/). If Resend moves off Cloudflare, mail fails with
+    # "Resend did not send the mail".
+    - to:
+        - ipBlock: { cidr: 173.245.48.0/20 }
+        - ipBlock: { cidr: 103.21.244.0/22 }
+        - ipBlock: { cidr: 103.22.200.0/22 }
+        - ipBlock: { cidr: 103.31.4.0/22 }
+        - ipBlock: { cidr: 141.101.64.0/18 }
+        - ipBlock: { cidr: 108.162.192.0/18 }
+        - ipBlock: { cidr: 190.93.240.0/20 }
+        - ipBlock: { cidr: 188.114.96.0/20 }
+        - ipBlock: { cidr: 197.234.240.0/22 }
+        - ipBlock: { cidr: 198.41.128.0/17 }
+        - ipBlock: { cidr: 162.158.0.0/15 }
+        - ipBlock: { cidr: 104.16.0.0/13 }
+        - ipBlock: { cidr: 104.24.0.0/14 }
+        - ipBlock: { cidr: 172.64.0.0/13 }
+        - ipBlock: { cidr: 131.0.72.0/22 }
+      ports: [{ protocol: TCP, port: 443 }]
+---
+# The role Job talks to DNS and the database, and to nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-role
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: db-role }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - ipBlock: { cidr: 10.20.16.128/28 }
+      ports: [{ protocol: TCP, port: 5432 }]

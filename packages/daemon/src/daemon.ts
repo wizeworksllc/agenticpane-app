@@ -57,6 +57,7 @@ import { Client, connectOrStart, type Msg, type Peer, pipePath, readOrMakeSecret
 import { activityOf } from './activity.ts';
 import { branchesOf, branchOf, gitRootOf, placeOf, samePath, statusOf } from './git.ts';
 import { startHookServer } from './hooks.ts';
+import { RemoteLink, RemoteView } from './remote.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
 import { type AgentRow, Store } from './store.ts';
 import { Usage } from './usage.ts';
@@ -125,6 +126,9 @@ interface Place {
   activity: string | null;
 }
 
+/** A window of the desktop app, or a browser through the link to the web. */
+type View = Peer | RemoteView;
+
 export class Daemon {
   private o: DaemonOptions;
   private runtime: Runtime;
@@ -143,7 +147,8 @@ export class Daemon {
   private layout: Layout;
   private clis: CliInfo[] = [];
   private programs = new Map<CliId, Program>();
-  private views = new Map<Peer, Promise<Client>>();
+  private views = new Map<View, Promise<Client>>();
+  private remote!: RemoteLink;
   private pushTimer: NodeJS.Timeout | null = null;
   private timers: NodeJS.Timeout[] = [];
   private aloneSince = Date.now();
@@ -170,7 +175,7 @@ export class Daemon {
       dataDir: o.dataDir,
       program: this.runtime.usage,
       onChange: () => {
-        for (const p of this.server.peers) p.send({ ev: 'usage' });
+        for (const p of this.everyView()) p.send({ ev: 'usage' });
       },
       log: o.log,
     });
@@ -217,6 +222,15 @@ export class Daemon {
     d.findPrograms();
     await d.meetRunningAgents();
     ready();
+    d.remote = new RemoteLink({
+      dataDir: o.dataDir,
+      log: o.log,
+      handle: (op, args, view) => d!.handle(op, args, view),
+      onStatus: (status) => {
+        for (const p of d!.server.peers) p.send({ ev: 'remote', status });
+      },
+    });
+    d.remote.start();
     d.timers.push(setInterval(() => d!.quitWhenAlone(), 5_000));
     d.timers.push(setInterval(() => d!.readBranches(), 3_000));
     // Also when no window is open, because the CLIs delete their old files.
@@ -887,12 +901,17 @@ export class Daemon {
     this.pushTimer ??= setTimeout(() => {
       this.pushTimer = null;
       const m = { ev: 'state', state: this.state() };
-      for (const p of this.server.peers) p.send(m);
+      for (const p of this.everyView()) p.send(m);
     }, 10);
   }
 
   /** Each view has its own line to the terminal host. A slow view then slows down only itself. */
-  private lineFor(peer: Peer): Promise<Client> {
+  /** The windows of the desktop app, and the browsers through the link to the web. */
+  private everyView(): View[] {
+    return [...this.server.peers, ...(this.remote?.views ?? [])];
+  }
+
+  private lineFor(peer: View): Promise<Client> {
     const old = this.views.get(peer);
     if (old) return old;
     const line = Client.connect(this.hostPlace(), this.secret).then((c) => {
@@ -918,8 +937,10 @@ export class Daemon {
     return a;
   }
 
-  async handle(op: string, raw: Msg, peer: Peer): Promise<unknown> {
+  async handle(op: string, raw: Msg, peer: View): Promise<unknown> {
     if (!Object.hasOwn(OPS, op)) throw new Error(`The daemon does not know "${op}".`);
+    // The link checked it already. A second check here costs nothing.
+    if (peer instanceof RemoteView && !peer.may(op)) throw new Error('This browser is not allowed to do that.');
     const parsed = OPS[op as OpName].safeParse(raw);
     if (!parsed.success) throw new Error(`The message "${op}" is not right: ${parsed.error.issues[0]?.message}`);
     // biome-ignore lint/suspicious/noExplicitAny: checked one line above
@@ -1052,6 +1073,31 @@ export class Daemon {
       case 'shutdown':
         await this.quit(a.stopAgents);
         return null;
+      case 'remote.status':
+        return this.remote.status();
+      case 'remote.signIn':
+        return this.remote.startSignIn(a.server);
+      case 'remote.cancelSignIn':
+        this.remote.cancelSignIn();
+        return null;
+      case 'remote.signOut':
+        await this.remote.signOut();
+        return null;
+      case 'remote.enable':
+        this.remote.setEnabled(a.on);
+        return null;
+      case 'remote.allow':
+        this.remote.allow(a.id, a.rights);
+        return null;
+      case 'remote.deny':
+        this.remote.deny(a.id);
+        return null;
+      case 'remote.rights':
+        this.remote.setRights(a.key, a.rights);
+        return null;
+      case 'remote.forget':
+        this.remote.forget(a.key);
+        return null;
     }
   }
 
@@ -1177,7 +1223,9 @@ export class Daemon {
   // ---------- the end
 
   private quitWhenAlone() {
-    const used = this.server.peers.size > 0 || [...this.agents.values()].some((a) => isRunning(a.status));
+    // With the link to the web on, a browser may want to start an agent at any time.
+    const used =
+      this.server.peers.size > 0 || this.remote.wanted || [...this.agents.values()].some((a) => isRunning(a.status));
     if (used) this.aloneSince = Date.now();
     else if (Date.now() - this.aloneSince > ALONE_MS) void this.quit(true);
   }
@@ -1186,6 +1234,7 @@ export class Daemon {
     if (this.quitting) return;
     if (stopAgents) await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     this.quitting = true;
+    this.remote.stop();
     for (const t of this.timers) clearInterval(t);
     if (stopAgents) await this.host.call('quit').catch(() => {});
     this.hooks.close();

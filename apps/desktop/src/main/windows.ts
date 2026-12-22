@@ -92,7 +92,7 @@ function open(id: string, wanted: Place | null) {
   win.once('ready-to-show', () => win.show());
 
   w.link.on('event', (m: DaemonEvent) => {
-    if (m.ev !== 'state' && m.ev !== 'usage') {
+    if (m.ev === 'term.data' || m.ev === 'term.snapshot') {
       w.onTheWay += m.data.length;
       if (w.onTheWay > MAX_ON_THE_WAY && !w.paused) {
         w.paused = true;

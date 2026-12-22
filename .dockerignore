@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/out
+**/release
+**/runtime
+**/test-results
+**/.data
+.git
+private
+docs
+*.log
+.env*

@@ -1,0 +1,87 @@
+/** Your computers. Click one to see its agents. */
+import { Button } from '@wizeworks/silicaui-react';
+import { Monitor, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { type Computer, computers, go, removeComputer } from './api.ts';
+import { ago, Notice, Shell } from './ui.tsx';
+
+export const list = { now: [] as Computer[] };
+
+export function ComputersScreen() {
+  const [rows, setRows] = useState<Computer[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      computers().then(
+        (r) => {
+          list.now = r;
+          if (live) setRows(r);
+        },
+        (e) => live && setError((e as Error).message),
+      );
+    void load();
+    // Online and offline change while you look.
+    const t = window.setInterval(load, 10_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
+  return (
+    <Shell>
+      <h1 className="mt-4 mb-1 text-2xl font-bold">Your computers</h1>
+      <p className="mb-5 text-sm ink-idle">The agents run on your computers. Here you see them and answer them.</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      {rows && rows.length === 0 && (
+        <div className="rounded-box border border-base-300 p-5">
+          <p className="font-semibold">No computer yet.</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
+            <li>Open AgenticPane on your computer.</li>
+            <li>Go to Settings, Remote access, and click Sign in.</li>
+            <li>Type the code here, on the page that opens.</li>
+          </ol>
+        </div>
+      )}
+      <ul className="flex flex-col gap-2">
+        {rows?.map((c) => (
+          <li key={c.id} className="flex items-center gap-2 rounded-box border border-base-300 bg-base-100">
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-3 p-4 text-left"
+              onClick={() => go(`/c/${encodeURIComponent(c.id)}`)}
+              data-computer={c.name}
+            >
+              <Monitor className="size-6 shrink-0 ink-brand" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <strong className="block truncate">{c.name}</strong>
+                <span className="flex items-center gap-1.5 text-sm ink-idle">
+                  <span
+                    className={`inline-block size-2 rounded-full ${c.online ? 'bg-success' : 'bg-base-300'}`}
+                    aria-hidden
+                  />
+                  {c.online ? 'Online' : `Offline, last seen ${ago(c.lastSeen)}`}
+                </span>
+              </span>
+            </button>
+            <Button
+              className="mr-2"
+              size="sm"
+              shape="square"
+              variant="ghost"
+              color="neutral"
+              aria-label={`Remove ${c.name}`}
+              onClick={() => {
+                if (!confirm(`Remove ${c.name}? It is signed out, and must sign in again to be used from here.`))
+                  return;
+                void removeComputer(c.id).then(() => setRows((r) => r?.filter((x) => x.id !== c.id) ?? null));
+              }}
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Shell>
+  );
+}

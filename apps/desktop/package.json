@@ -13,6 +13,7 @@
     "dev": "pnpm runtime && electron-vite dev",
     "build": "pnpm runtime && electron-vite build",
     "e2e": "node test/e2e.mjs",
+    "e2e:remote": "node test/remote-e2e.mjs",
     "dist": "pnpm build && electron-builder --config electron-builder.yml"
   },
   "devDependencies": {

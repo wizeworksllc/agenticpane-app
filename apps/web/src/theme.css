@@ -1,0 +1,30 @@
+/* The look of the web app. Colors, fonts and themes are in packages/brand, the same as the desktop app. */
+@import "tailwindcss";
+@import "@agenticpane/brand/theme.css";
+@import "@xterm/xterm/css/xterm.css";
+@source "../node_modules/@wizeworks/silicaui-react/dist";
+
+:root {
+  --terminal-background: #101214;
+  --terminal-foreground: #f5f5f5;
+  --tool-claude: #0ea5a5;
+  --tool-codex: #6d4fe0;
+  --tool-copilot: #b3206f;
+}
+:root[data-theme="dark"] {
+  --tool-claude: #12b3b0;
+  --tool-codex: #8b6cf6;
+  --tool-copilot: #c22a86;
+}
+html,
+body,
+#root {
+  min-height: 100%;
+  font-weight: 500;
+}
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.term {
+  color-scheme: dark;
+}

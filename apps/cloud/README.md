@@ -1,0 +1,48 @@
+# AgenticPane cloud
+
+Accounts, the relay and the web app, at `app.agenticpane.com`. The plan and the security design are in `docs/remote.md`.
+
+## On this computer
+
+`pnpm cloud` builds the web app and starts the cloud on `http://localhost:8787`. The data is in `apps/cloud/.data`. Mail goes to the log.
+
+## Settings
+
+| Name | What |
+|---|---|
+| `DATABASE_URL` | `postgres://...` (no query string: a server elsewhere gets checked TLS), `pglite:<folder>`, or `memory` |
+| `PUBLIC_URL` | where people open the app |
+| `AUTH_SECRET` | at least 32 characters. Changing it signs everybody out |
+| `RESEND_API_KEY`, `MAIL_FROM` | mail through Resend. Required when `PUBLIC_URL` is not on this computer |
+| `IP_HEADER` | the header in which our own proxy puts the visitor's address (`x-client-ip` behind Caddy) |
+| `PORT`, `HOST`, `WEB_DIR` | where it listens, and the built web app |
+
+## Online: the first time
+
+The shared parts are in `wize-infrastructure`: `terraform/envs/azure/agenticpane.tf` (the server, the database, the vault) and `terraform/bootstrap-azure/agenticpane.tf` (the identity of this repository), plus the route and the DNS name `app.agenticpane.com`.
+
+1. Merge and release wize-infrastructure. The release makes the vault and the server, and lets the release write the vault.
+2. In wize-infrastructure, set `agenticpane_vault_secrets_enabled` to `true`, merge and release again. This writes the database logins and the sign-in key into the vault.
+3. Resend: add the domain `agenticpane.com`, and put its DNS records in wize-infrastructure (`terraform/modules/dns`, the `resend` records). Wait until Resend says the domain is verified.
+4. Put the three hand-made secrets in the vault:
+
+   ```bash
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name RESEND-API-KEY --value '<the key from Resend, sending access, agenticpane.com only>'
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name GHCR-PULL-USER --value '<your GitHub user name>'
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name GHCR-PULL-TOKEN --value '<a classic token with read:packages only>'
+   ```
+
+5. In this repository (`wizeworksllc/agenticpane-app`):
+   - Turn on Actions.
+   - Make the Environment `production`, limited to the branch `main`.
+   - Run the four `gh variable set` commands from the wize-infrastructure output `agenticpane_cloud_github_setup`.
+6. Run the workflow `cloud` (Actions, "cloud", "Run workflow"). It runs only when you start it, so pushes cost no build minutes.
+
+## What the workflow does
+
+1. Tests the cloud and the crypto, and checks the web app's types.
+2. Builds `apps/cloud/Dockerfile` and pushes `ghcr.io/wizeworksllc/agenticpane-cloud:sha-<commit>` (private).
+3. Reads the vault (`scripts/vault-env.sh`), makes the secrets in the namespace `agenticpane`, runs the role Job (`k8s/jobs`), and applies `k8s`.
+4. Waits for `https://app.agenticpane.com/api/health`.
+
+The cloud runs as ONE pod on purpose: the relay keeps the open lines in memory. A deploy drops every line for a few seconds, and the desktop app and the browser connect again by themselves.

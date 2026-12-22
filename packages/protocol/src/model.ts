@@ -202,3 +202,44 @@ export interface CopyCheck {
   /** Commits that are on no other branch and on no server. */
   unlanded: number;
 }
+
+/** What a browser may do on this computer. Each right also needs `see`. */
+export type RemoteRights = Record<'see' | 'answer' | 'type' | 'start' | 'stop', boolean>;
+
+/** A browser that the person allowed. Its key is its public key, in hex. */
+export interface RemoteBrowser {
+  key: string;
+  name: string;
+  /** A short name for the key, to tell two browsers with the same name apart. */
+  fingerprint: string;
+  rights: RemoteRights;
+  addedAt: number;
+  lastSeen: number | null;
+  online: boolean;
+}
+
+/** A browser that asks for access now. The person checks that its code is the same on both screens. */
+export interface PairRequest {
+  id: string;
+  name: string;
+  code: string;
+  userAgent: string | null;
+  fingerprint: string;
+  at: number;
+}
+
+export interface RemoteStatus {
+  /** The AgenticPane cloud, as `https://app.agenticpane.com`. */
+  server: string;
+  signedIn: boolean;
+  email: string | null;
+  computerName: string | null;
+  /** The person wants the link. It is off until they turn it on. */
+  enabled: boolean;
+  link: 'off' | 'connecting' | 'online' | 'offline';
+  /** While the person signs in: the code to type at `url`. */
+  signIn: { userCode: string; url: string; expiresAt: number } | null;
+  error: string | null;
+  browsers: RemoteBrowser[];
+  requests: PairRequest[];
+}

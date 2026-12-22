@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DaemonEvent } from '@agenticpane/protocol';
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, screen, session, shell } from 'electron';
 import { customEditor, findEditors, openIn } from './editors.ts';
 
 // The development app keeps its own data, so that we can build AgenticPane inside AgenticPane.
@@ -26,7 +26,22 @@ async function start() {
     answer(permission === 'clipboard-sanitized-write'),
   );
 
+  // A browser asks for access: bring the main window to the front, where the question is. The alert names no code.
+  let asking = new Set<string>();
   control.on('event', (m: DaemonEvent) => {
+    if (m.ev === 'remote') {
+      const now = new Set(m.status.requests.map((r) => r.id));
+      if ([...now].some((id) => !asking.has(id))) {
+        const w = wins.get('main');
+        if (w) {
+          showWindow(w);
+          w.win.flashFrame(true);
+        }
+        new Notification({ title: 'A browser wants access', body: 'Check the code in AgenticPane.' }).show();
+      }
+      asking = now;
+      return;
+    }
     if (m.ev !== 'state') return;
     match(m.state);
     watchForAlerts(m.state);

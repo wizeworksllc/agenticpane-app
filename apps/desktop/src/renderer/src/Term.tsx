@@ -129,7 +129,7 @@ export function Term({ agent }: { agent: Agent }) {
     watcher.observe(el);
 
     const off = ap.on('daemon', (m) => {
-      if (m.ev === 'state' || m.ev === 'usage' || m.id !== id) return;
+      if ((m.ev !== 'term.data' && m.ev !== 'term.snapshot') || m.id !== id) return;
       const done = () => ap.shown(m.data.length);
       if (m.ev === 'term.data') {
         t.write(m.data, done);

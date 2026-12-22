@@ -13,10 +13,12 @@
     "dist": "pnpm --filter @agenticpane/desktop dist",
     "test": "vitest run",
     "e2e": "pnpm --filter @agenticpane/desktop e2e",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/site/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/desktop/tsconfig.json && tsc -p apps/site/tsconfig.json && tsc -p apps/cloud/tsconfig.json && tsc -p apps/web/tsconfig.json",
     "lint": "biome check .",
     "format": "biome check --write .",
     "site": "pnpm --filter @agenticpane/site dev",
+    "cloud": "pnpm --filter @agenticpane/web build && node apps/cloud/src/main.ts",
+    "web": "pnpm --filter @agenticpane/web dev",
     "backup": "node scripts/backup.mjs"
   },
   "devDependencies": {

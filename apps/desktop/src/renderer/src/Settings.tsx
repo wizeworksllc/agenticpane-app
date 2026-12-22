@@ -17,6 +17,7 @@ import {
   ChartColumn,
   CodeXml,
   FolderOpen,
+  Globe,
   Keyboard,
   type LucideIcon,
   Minus,
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { askQuit } from './chrome.tsx';
+import { RemotePage } from './Remote.tsx';
 import { SIDE_BAR_KEY } from './SideBar.tsx';
 import {
   ap,
@@ -62,6 +64,12 @@ const PAGES: { id: SettingsPage; name: string; icon: LucideIcon; about: string }
     about: 'Which periods, tools and tokens the usage window counts.',
   },
   { id: 'agents', name: 'Agents', icon: Bot, about: 'The tools on this computer, and how to stop all agents.' },
+  {
+    id: 'remote',
+    name: 'Remote access',
+    icon: Globe,
+    about: 'See and answer your agents from a browser, on any computer or phone.',
+  },
   { id: 'keys', name: 'Keys', icon: Keyboard, about: 'The keys for the app. All other keys go to the terminal.' },
 ];
 
@@ -358,6 +366,7 @@ const BODY: Record<SettingsPage, () => ReactNode> = {
   bar: Bar,
   usage: UsageSettings,
   agents: Agents,
+  remote: RemotePage,
   keys: Keys,
 };
 

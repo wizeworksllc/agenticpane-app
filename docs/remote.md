@@ -1,6 +1,27 @@
 # Control your computer from the web
 
-Status: plan. Nothing here is built yet. Brandon chose the account and the hosting on 2026-12-21.
+Status: steps 1 to 5 are built and tested on this computer (2026-12-21). Nothing is online yet. Brandon chose the account and the hosting on 2026-12-21.
+
+## Try it on this computer
+
+1. `pnpm cloud` builds the web app and starts the cloud on `http://localhost:8787`. Its data is in `apps/cloud/.data`.
+2. In AgenticPane (a build with this feature): Settings, Remote access, **Other server**, type `http://localhost:8787`, then **Sign in to AgenticPane**.
+3. In the browser that opens: make an account, then **Yes, sign it in**.
+4. Open `http://localhost:8787`, click your computer, and click **Ask … for access**. Check the code on both screens and click **Allow** in AgenticPane.
+
+On this computer the mail goes to the log of the cloud, and the sessions of browsers end when the cloud restarts.
+
+## Where the code is
+
+| Part | Code | Tests |
+|---|---|---|
+| Crypto, pairing, rights, the browser side of a line | `packages/remote` | `packages/remote/test` (with the official Noise test vector) |
+| Accounts, the computer list, the relay | `apps/cloud` | `apps/cloud/test/cloud.test.ts` |
+| The link in the daemon | `packages/daemon/src/remote.ts` | `apps/cloud/test/link.test.ts` |
+| The web app | `apps/web` | `apps/desktop/test/remote-e2e.mjs` |
+| The Remote access page and the question | `apps/desktop/src/renderer/src/Remote.tsx` | the same end-to-end test |
+
+`pnpm --filter @agenticpane/desktop e2e:remote` runs the real app, the cloud and a real browser together (build both apps first).
 
 You open `app.agenticpane.com` in a browser, on any computer or phone. You see your agents, what waits for you, and their terminals. You answer a question, type, or start new work. The agents still run on your own computer.
 
@@ -37,7 +58,7 @@ The website `agenticpane.com` stays plain files. The app gets its own address, s
 
 1. You sign in at `app.agenticpane.com` and click your computer.
 2. The browser makes its own key pair. The private key cannot be read out of the browser (WebCrypto, kept in IndexedDB).
-3. Your computer shows: "A browser wants access: Chrome on Android. Code 482 913." The browser shows the same code. The code comes from both public keys, so a server in the middle cannot fake it.
+3. Your computer shows: "A browser wants access: Chrome on Android. Code 482 913." The browser shows the same code. The code comes from both public keys and from two random numbers. The browser sends only a hash of its number first, so a server in the middle cannot try many keys until the codes match (the same idea as Bluetooth numeric comparison). It gets one try in a million, and a person must still click Allow.
 4. You check that the codes match, pick the rights, and click **Allow**.
 5. From then on, this browser opens straight to your agents.
 
@@ -82,9 +103,23 @@ The daemon checks the rights. The web app only hides buttons. A browser without 
 
 Steps 1 to 5 run only on this computer and cost nothing.
 
-## Still to decide (at step 6)
+## Not built yet
 
-- **The database:** a database on the shared Postgres server (no new cost), or its own server (about $13 a month more; the infrastructure docs prefer it).
-- **Which repository holds `apps/cloud`:** the public one (free build minutes, and people can see that the relay cannot read their data) or the private one.
-- **Email:** which sender we use for "confirm your email" and "reset your password".
-- **GitHub sign-in:** most of our users have a GitHub account. It needs a GitHub OAuth app.
+- A list of signed-in browsers on the website, to sign one out from there. Today you remove a browser on the computer, or change your password (that signs out all browsers).
+- Start AgenticPane when the computer starts. Today the link works while the daemon runs: after you opened AgenticPane once, also with the window closed.
+- Push messages to a phone ("An agent needs you").
+- A real mail sender. Until then the cloud runs only on this computer.
+- Removing an account on the website.
+
+## Decided for step 6 (2026-12-21)
+
+- **Repository:** `apps/cloud` stays private for now, like the desktop app.
+- **Email:** Resend sends "confirm your email" and "reset your password".
+- **GitHub sign-in:** later, after email sign-in works. It fits a tool for developers well.
+
+- **Database:** its own Postgres server, like kanNINJA, WizeLens and NounIQ (about $12 a month for the server, plus about $4 for its 32 GB disk).
+
+## Step 6: prepared, not online (2026-12-21)
+
+- wize-infrastructure, branch `feat/agenticpane-cloud` (work folder `G:/code/@wizeworks/worktrees/agenticpane-cloud`): the server, the database and the vault (`terraform/envs/azure/agenticpane.tf`), a second identity for the private repository (`terraform/bootstrap-azure/agenticpane.tf`), the route and the DNS name `app.agenticpane.com`.
+- This repository: `apps/cloud/Dockerfile`, `apps/cloud/k8s`, `.github/workflows/cloud.yml` (runs only when started by hand), and the steps in `apps/cloud/README.md`.

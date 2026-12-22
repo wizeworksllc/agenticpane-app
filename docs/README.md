@@ -11,7 +11,7 @@ Read in this order:
 5. [phase0-results.md](phase0-results.md): the 5 hard tests, and what we learned.
 6. [release.md](release.md): how we make the installer, and what is missing.
 7. [brand/README.md](brand/README.md): logo, colors, and fonts.
-8. [remote.md](remote.md): control your computer from the web (plan).
+8. [remote.md](remote.md): control your computer from the web (built on this computer, not online yet).
 
 ## Mockups
 

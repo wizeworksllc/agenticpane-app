@@ -18,6 +18,7 @@ import { askQuit, quit, searchOpen, TopRow } from './chrome.tsx';
 import { DropShade, useWorkspaceDrops } from './drag.tsx';
 import { LandDialog, Leftovers, leftoversAsked, RemoveCopy } from './Land.tsx';
 import { NewAgent, newAgentFor } from './NewAgent.tsx';
+import { PairQuestion } from './Remote.tsx';
 import { Review } from './Review.tsx';
 import { SETTINGS_KEY, Settings } from './Settings.tsx';
 import { SIDE_BAR_KEY, SideBar, toggleSideBar } from './SideBar.tsx';
@@ -279,6 +280,7 @@ export function App() {
       <Search s={s} />
       <Quit />
       <Settings />
+      {ap.windowId === 'main' && <PairQuestion />}
       <LandDialog s={s} />
       <RemoveCopy />
       <Leftovers atStart={win.id === 'main'} />

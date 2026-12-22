@@ -11,6 +11,11 @@
     "@agenticpane/adapters": "workspace:*",
     "@agenticpane/protocol": "workspace:*",
     "@agenticpane/pty-host": "workspace:*",
-    "@agenticpane/wire": "workspace:*"
+    "@agenticpane/remote": "workspace:*",
+    "@agenticpane/wire": "workspace:*",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.1"
   }
 }
