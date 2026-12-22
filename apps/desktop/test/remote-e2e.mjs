@@ -214,6 +214,19 @@ try {
     await page.screenshot({ path: path.join(shots, '7-browser-terminal.png') });
   });
 
+  await step('the browser follows a new size on the computer, and every column fits without side scroll', async () => {
+    const box = page.locator(`[data-terminal="${agent.id}"]`);
+    const cols = () => box.evaluate((el) => el.querySelector('.xterm-screen')?.getBoundingClientRect().width ?? 0);
+    const fits = () => box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    // As if the pane on the computer got narrow, then wide again.
+    await call('term.resize', { id: agent.id, cols: 50, rows: 20 });
+    await until(fits, 'a 50-column terminal fits the phone');
+    const narrow = await cols();
+    await call('term.resize', { id: agent.id, cols: 70, rows: 20 });
+    await until(async () => (await fits()) && (await cols()) !== narrow, 'a 70-column terminal fits the phone too');
+    await page.screenshot({ path: path.join(shots, '7b-browser-fits.png') });
+  });
+
   await step('the person allows typing on the computer, and the browser types', async () => {
     const b = main.locator('[data-browser]').first();
     await b.waitFor();

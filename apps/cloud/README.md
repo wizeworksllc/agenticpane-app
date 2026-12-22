@@ -8,14 +8,14 @@ Accounts, the relay and the web app, at `app.agenticpane.com`. The plan and the 
 
 ## Settings
 
-| Name | What |
-|---|---|
-| `DATABASE_URL` | `postgres://...` (no query string: a server elsewhere gets checked TLS), `pglite:<folder>`, or `memory` |
-| `PUBLIC_URL` | where people open the app |
-| `AUTH_SECRET` | at least 32 characters. Changing it signs everybody out |
-| `RESEND_API_KEY`, `MAIL_FROM` | mail through Resend. Required when `PUBLIC_URL` is not on this computer |
-| `IP_HEADER` | the header in which our own proxy puts the visitor's address (`x-client-ip` behind Caddy) |
-| `PORT`, `HOST`, `WEB_DIR` | where it listens, and the built web app |
+| Name                          | What                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                | `postgres://...` (no query string: a server elsewhere gets checked TLS), `pglite:<folder>`, or `memory` |
+| `PUBLIC_URL`                  | where people open the app                                                                               |
+| `AUTH_SECRET`                 | at least 32 characters. Changing it signs everybody out                                                 |
+| `RESEND_API_KEY`, `MAIL_FROM` | mail through Resend. Required when `PUBLIC_URL` is not on this computer                                 |
+| `IP_HEADER`                   | the header in which our own proxy puts the visitor's address (`x-client-ip` behind Caddy)               |
+| `PORT`, `HOST`, `WEB_DIR`     | where it listens, and the built web app                                                                 |
 
 ## Online: the first time
 

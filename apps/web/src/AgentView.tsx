@@ -1,6 +1,7 @@
 /**
  * One agent: its live terminal, the question if it asks one, and a bar to type.
- * The terminal keeps the size of the desktop, so the screen there does not change. On a small screen it scrolls.
+ * The terminal keeps the size of the desktop, so the screen there does not change. The letters get smaller until
+ * every column fits. Only when they would be too small to read does the terminal scroll to the side.
  */
 import { Button, Input } from '@wizeworks/silicaui-react';
 import { Terminal } from '@xterm/xterm';
@@ -9,6 +10,25 @@ import { useEffect, useRef, useState } from 'react';
 import { Answer, Pairing, useComputer } from './Computer.tsx';
 import { call, conn, watchTerm } from './connect.ts';
 import { Notice, Shell, StateBadge, ToolBadge, titleOf } from './ui.tsx';
+
+const FONT = '"JetBrains Mono", ui-monospace, monospace';
+const MAX_FONT = 13;
+const MIN_FONT = 7;
+
+/** How wide one letter is, for each pixel of font size. */
+function letterWidth() {
+  const c = document.createElement('canvas').getContext('2d');
+  if (!c) return 0.6;
+  c.font = `100px ${FONT}`;
+  return c.measureText('W'.repeat(10)).width / 1000;
+}
+
+/** The biggest font size, up to MAX_FONT, that shows `cols` columns in `width` pixels. */
+export function fitFont(width: number, cols: number, perPixel: number) {
+  // xterm rounds each cell up to whole device pixels, so keep a little room.
+  const size = Math.floor((width * 0.97) / (cols * perPixel) / 0.5) * 0.5;
+  return Math.max(MIN_FONT, Math.min(MAX_FONT, size));
+}
 
 const KEYS: [string, string][] = [
   ['Esc', '\x1b'],
@@ -22,37 +42,63 @@ const KEYS: [string, string][] = [
 ];
 
 function Screen({ id, canType }: { id: string; canType: boolean }) {
+  const outer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const typing = useRef(canType);
   typing.current = canType;
   useEffect(() => {
     const t = new Terminal({
-      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-      fontSize: window.innerWidth < 640 ? 10 : 13,
+      fontFamily: FONT,
+      fontSize: MAX_FONT,
       cursorBlink: false,
       scrollback: 5000,
       theme: { background: '#101214', foreground: '#f5f5f5' },
       allowProposedApi: false,
     });
     t.open(box.current!);
+    let perPixel = letterWidth();
+    const fit = () => {
+      const el = outer.current;
+      if (!el) return;
+      const pad = Number.parseFloat(getComputedStyle(el).paddingLeft) * 2;
+      const size = fitFont(el.clientWidth - pad, t.cols, perPixel);
+      if (t.options.fontSize !== size) t.options.fontSize = size;
+    };
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(outer.current!);
+    // The real letters must be there before we measure them.
+    void document.fonts.load(`13px "JetBrains Mono"`).then(() => {
+      perPixel = letterWidth();
+      fit();
+    });
     t.onData((data) => {
       if (typing.current) void call('term.write', { id, data }).catch(() => {});
     });
     const off = watchTerm(id, (m) => {
       if (m.ev === 'term.data') return t.write(m.data);
+      if (m.ev === 'term.size') {
+        // Text that came before was for the old size, so draw it first.
+        t.write('', () => {
+          t.resize(m.cols, m.rows);
+          fit();
+        });
+        return;
+      }
       t.reset();
       t.resize(m.cols, m.rows);
+      fit();
       t.write(m.data);
     });
     void call('term.attach', { id }).catch(() => {});
     return () => {
+      watcher.disconnect();
       off();
       void call('term.detach', { id }).catch(() => {});
       t.dispose();
     };
   }, [id]);
   return (
-    <div className="term overflow-x-auto rounded-box bg-[#101214] p-2" data-terminal={id}>
+    <div ref={outer} className="term overflow-x-auto rounded-box bg-[#101214] p-2" data-terminal={id}>
       <div ref={box} className="w-max" />
     </div>
   );

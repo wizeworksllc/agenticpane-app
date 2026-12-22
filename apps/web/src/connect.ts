@@ -14,7 +14,7 @@ export interface Conn {
   retryAt: number | null;
 }
 
-type TermEvent = Extract<DaemonEvent, { ev: 'term.data' | 'term.snapshot' }>;
+type TermEvent = Extract<DaemonEvent, { ev: 'term.data' | 'term.snapshot' | 'term.size' }>;
 
 export const conn = cell<Conn | null>(null);
 const termWatchers = new Map<string, Set<(e: TermEvent) => void>>();
@@ -64,7 +64,8 @@ export function open(computer: Computer) {
       onEvent: (ev) => {
         const m = ev as DaemonEvent;
         if (m.ev === 'state') set({ state: m.state });
-        else if (m.ev === 'term.data' || m.ev === 'term.snapshot') for (const f of termWatchers.get(m.id) ?? []) f(m);
+        else if (m.ev === 'term.data' || m.ev === 'term.snapshot' || m.ev === 'term.size')
+          for (const f of termWatchers.get(m.id) ?? []) f(m);
       },
     });
     set({ line, status: 'connecting', reason: null, retryAt: null });

@@ -190,7 +190,16 @@ export class Host {
   private output(t: Term, data: string) {
     t.seq += data.length;
     t.vt.write(data);
-    const m = { ev: 'term.data', id: t.id, seq: t.seq, data };
+    this.toViews(t, { ev: 'term.data', id: t.id, seq: t.seq, data });
+    const now = Date.now();
+    if (now - t.busyAt > 500) {
+      t.busyAt = now;
+      this.tell({ ev: 'busy', id: t.id });
+    }
+  }
+
+  /** Sends to every view in the same order as the text, so a view that waits for its screen gets it later. */
+  private toViews(t: Term, m: Msg) {
     for (const v of t.views.values()) {
       if (v.behind) continue;
       if (v.held) {
@@ -199,11 +208,6 @@ export class Host {
       }
       v.peer.send(m);
       if (v.peer.waiting > BEHIND_BYTES) this.fallBehind(t, v);
-    }
-    const now = Date.now();
-    if (now - t.busyAt > 500) {
-      t.busyAt = now;
-      this.tell({ ev: 'busy', id: t.id });
     }
   }
 
@@ -250,6 +254,8 @@ export class Host {
     t.rows = rows;
     // The text that waits was made for the old size, so it must be drawn first.
     t.vt.write('', () => t.vt.resize(cols, rows));
+    // A view that does not set the size (a browser) must follow it. Text after this point is for the new size.
+    this.toViews(t, { ev: 'term.size', id: t.id, seq: t.seq, cols, rows });
     return null;
   }
 

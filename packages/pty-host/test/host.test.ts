@@ -10,8 +10,12 @@ class Window extends EventEmitter {
   got: Msg[] = [];
   vt = new headless.Terminal({ cols: 100, rows: 30, scrollback: 5000, allowProposedApi: true });
   send(m: Msg) {
-    if (m.ev !== 'term.snapshot' && m.ev !== 'term.data') return true;
+    if (m.ev !== 'term.snapshot' && m.ev !== 'term.data' && m.ev !== 'term.size') return true;
     this.got.push(m);
+    if (m.ev === 'term.size') {
+      this.vt.write('', () => this.vt.resize(m.cols, m.rows));
+      return true;
+    }
     if (m.ev === 'term.snapshot') this.vt.resize(m.cols, m.rows);
     this.vt.write(m.data);
     return true;
@@ -72,6 +76,24 @@ describe('the terminal host', () => {
       expect(n).toEqual(n.map((_, i) => n[0]! + i));
     }
   }, 20_000);
+
+  it('tells a window that does not set the size about a new size, between the old and the new text', async () => {
+    start(QUIET);
+    await sleep(500);
+    const { w, ready } = join();
+    await ready;
+    print('old|');
+    host.handle('resize', { id: 't', cols: 40, rows: 12 }, null!);
+    print('new|');
+    expect(w.got.map((m) => (m.ev === 'term.size' ? `size ${m.cols}x${m.rows}` : m.ev))).toEqual([
+      'term.snapshot',
+      'term.data',
+      'size 40x12',
+      'term.data',
+    ]);
+    await w.lines();
+    expect([w.vt.cols, w.vt.rows]).toEqual([40, 12]);
+  });
 
   it('draws the text that waits before it changes the size', async () => {
     start(QUIET);

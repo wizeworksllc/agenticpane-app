@@ -128,6 +128,29 @@ describe('the cloud', () => {
   let computerId: string;
   const computerKey = newKey();
 
+  it('never keeps a password as plain text: only a salted scrypt hash', async () => {
+    await signUp('hash-check@example.com');
+    const rows = await cloud.db.query<{ password: string }>(
+      `select a.password from account a join "user" u on u.id = a."userId" where u.email = $1`,
+      ['hash-check@example.com'],
+    );
+    expect(rows).toHaveLength(1);
+    const stored = rows[0]!.password;
+    expect(stored).not.toContain(PASSWORD);
+    // Better Auth writes salt:key, both hex: a 16-byte salt and a 64-byte scrypt key.
+    expect(stored).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    const again = await call('/api/auth/sign-up/email', {
+      body: { email: 'hash-check-2@example.com', password: PASSWORD, name: 'two' },
+    });
+    expect(again.status).toBe(200);
+    const [other] = await cloud.db.query<{ password: string }>(
+      `select a.password from account a join "user" u on u.id = a."userId" where u.email = $1`,
+      ['hash-check-2@example.com'],
+    );
+    // The same password gives a different hash, because each one has its own salt.
+    expect(other!.password).not.toBe(stored);
+  });
+
   it('signs a computer in with the device flow and lists it for the browser', async () => {
     cookie = await signUp('ada@example.com');
     token = await signInComputer(cookie);

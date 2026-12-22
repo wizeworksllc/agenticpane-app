@@ -158,7 +158,9 @@ export type DaemonEvent =
   /** Only to the desktop: the link to the web changed, or a browser asks for access. */
   | { ev: 'remote'; status: RemoteStatus }
   | { ev: 'term.snapshot'; id: string; seq: number; cols: number; rows: number; data: string; windowsPty?: WindowsPty }
-  | { ev: 'term.data'; id: string; seq: number; data: string };
+  | { ev: 'term.data'; id: string; seq: number; data: string }
+  /** The terminal got a new size. Text after it is for that size. Views that set the size themselves can skip it. */
+  | { ev: 'term.size'; id: string; seq: number; cols: number; rows: number };
 
 /** A short name for a branch, made from the task: `Fix the login page!` becomes `fix-the-login-page`. */
 export function slugOf(task: string, max = 40): string {
