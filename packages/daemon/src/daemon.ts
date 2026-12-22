@@ -911,6 +911,26 @@ export class Daemon {
     return [...this.server.peers, ...(this.remote?.views ?? [])];
   }
 
+  /** Keeps a pasted picture as a file for a week, and gives its path. */
+  private keepImage(type: string, data: string): string {
+    const dir = path.join(this.o.dataDir, 'pastes');
+    fs.mkdirSync(dir, { recursive: true });
+    const old = Date.now() - 7 * 24 * 3600_000;
+    for (const f of fs.readdirSync(dir))
+      try {
+        if (fs.statSync(path.join(dir, f)).mtimeMs < old) fs.rmSync(path.join(dir, f));
+      } catch {
+        // Another program uses it. It goes next time.
+      }
+    const bytes = Buffer.from(data, 'base64');
+    if (bytes.length === 0) throw new Error('The picture is empty.');
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[type] ?? 'png';
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    const file = path.join(dir, `pasted-${stamp}-${crypto.randomBytes(3).toString('hex')}.${ext}`);
+    fs.writeFileSync(file, bytes);
+    return file;
+  }
+
   private lineFor(peer: View): Promise<Client> {
     const old = this.views.get(peer);
     if (old) return old;
@@ -1066,6 +1086,8 @@ export class Daemon {
       case 'term.write':
         await this.host.call('write', { id: a.id, data: a.data });
         return null;
+      case 'term.image':
+        return { path: this.keepImage(a.type, a.data) };
       case 'term.resize':
         await this.host.call('resize', a);
         if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();

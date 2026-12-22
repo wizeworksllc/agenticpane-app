@@ -558,6 +558,68 @@ try {
     await call(main, 'layout.apply', { change: { kind: 'unsplit', windowId: 'main' } });
   });
 
+  await step(
+    'a pane carries its workspace by its bar, and a picture pasted on a terminal arrives as a file',
+    async () => {
+      const other = await call(main, 'agent.start', { workspaceId: ws[1].id, cli: 'shell', task: '' });
+      await call(main, 'layout.apply', { change: { kind: 'show', workspaceId: ws[0].id } });
+      await call(main, 'layout.apply', {
+        change: { kind: 'split', workspaceId: ws[1].id, windowId: 'main', side: 'right' },
+      });
+      const bar = main.locator(`[data-pane="${other.id}"] [data-title]`);
+      const b = await bar.boundingBox();
+      const body = await main.locator('main').boundingBox();
+      const c = await content(main);
+      const from = { x: b.x + 20, y: b.y + b.height / 2 };
+      const to = { x: body.x + body.width * 0.1, y: body.y + body.height / 2 };
+      await pointer(c.x + from.x, c.y + from.y);
+      await main.mouse.move(from.x, from.y);
+      await main.mouse.down();
+      for (const k of [0.1, 0.4, 0.8, 1]) {
+        const p = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+        await pointer(c.x + p.x, c.y + p.y);
+        await main.mouse.move(p.x, p.y);
+        await sleep(60);
+      }
+      await main.getByText('Side by side').waitFor();
+      await main.mouse.up();
+      const win = async () => (await state(main)).layout.windows.find((w) => w.id === 'main');
+      await until(async () => (await win()).split?.side === 'left', 'the workspace of the pane moved to the left');
+      assert.equal((await win()).split.workspaceId, ws[1].id);
+      assert.equal((await win()).active, ws[0].id, 'the other workspace stays on screen');
+      await until(async () => {
+        const left = await main.locator(`[data-pane="${other.id}"]`).boundingBox();
+        const right = await main.locator(`[data-pane="${ids.slow}"]`).boundingBox();
+        return left && right && left.x < right.x;
+      }, 'the pane is on the left now');
+
+      // A picture without text on the clipboard. The test makes the paste itself: the real clipboard stays as it is.
+      const png = fs
+        .readFileSync(
+          path.join(desktop, '..', '..', 'images', 'AgenticPane-Logo-Pack', 'app-icons', 'png', 'app-dark-1024.png'),
+        )
+        .toString('base64');
+      await main.locator(`[data-term="${other.id}"]`).evaluate((el, data) => {
+        const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+        const clip = new DataTransfer();
+        clip.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+        el.querySelector('textarea').dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }),
+        );
+      }, png);
+      const dir = path.join(data, 'pastes');
+      const file = await until(
+        () => fs.existsSync(dir) && fs.readdirSync(dir).find((f) => /^pasted-.*\.png$/.test(f)),
+        'the picture is a file',
+      );
+      assert.ok(fs.readFileSync(path.join(dir, file)).equals(Buffer.from(png, 'base64')), 'the same bytes');
+      await shows(main, other.id, file);
+      await shot(main, '15-pane-moved-picture-pasted');
+      await call(main, 'agent.remove', { id: other.id });
+      await call(main, 'layout.apply', { change: { kind: 'unsplit', windowId: 'main' } });
+    },
+  );
+
   await step('open the project in the code editor of the user', async () => {
     // A stand-in for the editor: it writes down what it got. The real editors of this computer stay closed.
     const out = path.join(root, 'editor-got.txt');

@@ -6,7 +6,7 @@ import { type PointerEvent, useMemo, useRef, useState } from 'react';
 import { arrange, type Bar, bars, boxes, movePane, resize, type Tree, type Zone } from '../../shared/panes.ts';
 import { newAgentFor } from './NewAgent.tsx';
 import { Pane } from './Pane.tsx';
-import { agentsIn, focused, layout, narrow, zoomed } from './store.ts';
+import { agentsIn, ap, focused, layout, narrow, zoomed } from './store.ts';
 
 const GAP = 5;
 const pct = (n: number) => `${n * 100}%`;
@@ -92,10 +92,16 @@ export function WorkspaceView({ s, workspace }: { s: AppState; workspace: Worksp
     );
   };
 
+  /**
+   * A pane moves between the panes of its workspace. Outside of them it takes its workspace along, the same way as a
+   * drag from the sidebar: to the other side of the screen, to its place in the list, or out into its own window.
+   */
   const grabPane = (e: PointerEvent, id: string) => {
     if (e.button !== 0 || !base) return;
     const [x0, y0] = [e.clientX, e.clientY];
+    const alone = agents.length < 2;
     let on = false;
+    let whole = false;
     let at: { id: string; zone: Zone } | null = null;
     follow(
       e,
@@ -103,16 +109,28 @@ export function WorkspaceView({ s, workspace }: { s: AppState; workspace: Worksp
         if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
         on = true;
         at = null;
+        const r = root.current?.getBoundingClientRect();
+        const outside = !r || m.clientX < r.left || m.clientX >= r.right || m.clientY < r.top || m.clientY >= r.bottom;
+        if (alone || outside) {
+          setTarget(null);
+          if (!whole) ap.tabDrag('start', { workspaceId: workspace.id, name: workspace.name });
+          whole = true;
+          ap.tabDrag('move');
+          return;
+        }
+        if (whole) ap.tabDrag('cancel');
+        whole = false;
         for (const el of root.current?.querySelectorAll<HTMLElement>('[data-pane]') ?? []) {
-          const r = el.getBoundingClientRect();
-          const inside = m.clientX >= r.left && m.clientX < r.right && m.clientY >= r.top && m.clientY < r.bottom;
-          if (inside && el.dataset.pane !== id) at = { id: el.dataset.pane!, zone: zoneAt(r, m.clientX, m.clientY) };
+          const b = el.getBoundingClientRect();
+          const inside = m.clientX >= b.left && m.clientX < b.right && m.clientY >= b.top && m.clientY < b.bottom;
+          if (inside && el.dataset.pane !== id) at = { id: el.dataset.pane!, zone: zoneAt(b, m.clientX, m.clientY) };
         }
         setTarget(at);
       },
       (ok) => {
         setTarget(null);
-        if (ok && on && at) save(movePane(base, id, at.id, at.zone));
+        if (whole) ap.tabDrag(ok ? 'end' : 'cancel');
+        else if (ok && on && at) save(movePane(base, id, at.id, at.zone));
       },
     );
   };

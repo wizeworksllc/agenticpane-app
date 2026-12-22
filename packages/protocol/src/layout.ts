@@ -94,7 +94,13 @@ export function splitWith(l: Layout, ws: string, windowId: string, side: Side): 
   const before = l.windows.find((w) => w.id === windowId);
   if (!before) return l;
   // Dropping the workspace that is on screen onto its own side: put another tab next to it.
-  const other = before.active !== ws ? before.active : before.tabs.find((t) => t !== ws);
+  // The one that is next to it on screen stays there, so two workspaces can trade sides.
+  const other =
+    before.active !== ws
+      ? before.active
+      : before.split && before.split.workspaceId !== ws
+        ? before.split.workspaceId
+        : before.tabs.find((t) => t !== ws);
   const next = moveToWindow(l, ws, windowId);
   const w = next.windows.find((x) => x.id === windowId)!;
   if (!other) return next;

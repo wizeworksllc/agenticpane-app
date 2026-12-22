@@ -243,6 +243,21 @@ try {
     const rows = page.locator(`[data-term="${agent.id}"] .xterm-rows`);
     await until(async () => (await rows.textContent())?.includes('hello from the phone'), 'the text reaches the agent');
     await page.screenshot({ path: path.join(shots, '8-browser-typed.png') });
+    // A picture pasted in the browser: its clipboard is not on the computer, so the picture travels as a file.
+    await page.locator(`[data-term="${agent.id}"]`).evaluate((el) => {
+      const clip = new DataTransfer();
+      clip.items.add(
+        new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])], 'a.png', { type: 'image/png' }),
+      );
+      el.querySelector('textarea').dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }),
+      );
+    });
+    const pastes = path.join(data, 'pastes');
+    await until(
+      () => fs.existsSync(pastes) && fs.readdirSync(pastes).some((f) => /^pasted-.*\.png$/.test(f)),
+      'the picture from the browser is a file on the computer',
+    );
     await main.screenshot({ path: path.join(shots, '9-desktop-browsers.png') });
   });
 

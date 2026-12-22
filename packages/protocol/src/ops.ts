@@ -93,6 +93,16 @@ export const OPS = {
   'term.attach': z.object({ id }),
   'term.detach': z.object({ id }),
   'term.write': z.object({ id, data: z.string().max(5_000_000) }),
+  /**
+   * A pasted or dropped picture. The computer keeps it as a file and gives back its path, which the terminal pastes:
+   * the agents take a picture by its path. It also works from a browser, whose clipboard is not on the computer.
+   */
+  'term.image': z.object({
+    id,
+    type: z.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+    /** Base64. About 10 MB of picture. */
+    data: z.string().min(1).max(14_000_000),
+  }),
   'term.resize': z.object({ id, cols: cells, rows: cells }),
   'usage.read': z.object({
     from: z.number().int().nullable(),
@@ -142,6 +152,7 @@ interface OpResults {
   'worktree.leftovers': CopyCheck[];
   'usage.read': UsageReport;
   'usage.agents': Record<string, TokenCount>;
+  'term.image': { path: string };
   'remote.status': RemoteStatus;
   'remote.signIn': RemoteStatus;
 }

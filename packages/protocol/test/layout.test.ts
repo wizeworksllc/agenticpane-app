@@ -49,6 +49,12 @@ describe('layout', () => {
     expect(tabs(splitWith(showWorkspace(emptyLayout(), 'a'), 'a', 'main', 'left'))).toEqual(['main:a:a']);
   });
 
+  it('lets the two halves of a split trade sides', () => {
+    const s = splitWith(three(), 'a', 'main', 'right');
+    expect(tabs(splitWith(s, 'c', 'main', 'right'))).toEqual(['main:bac:a|right c']);
+    expect(tabs(splitWith(s, 'a', 'main', 'left'))).toEqual(['main:bca:c|left a']);
+  });
+
   it('shows the other half when one half of a split leaves', () => {
     const s = splitWith(three(), 'a', 'main', 'right');
     expect(tabs(tearOff(s, 'c', 'w2', B))).toEqual(['main:ba:a', 'w2:c:c']);

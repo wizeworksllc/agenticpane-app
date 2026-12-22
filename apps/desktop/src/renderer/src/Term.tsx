@@ -58,6 +58,54 @@ function keys(t: Terminal, cli: () => Agent['cli'], write: (d: string) => void) 
   });
 }
 
+const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
+const base64 = (f: Blob) =>
+  new Promise<string>((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(',') + 1));
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(f);
+  });
+
+/**
+ * A picture that is pasted or dropped on a terminal. The terminal itself only takes text, so the computer keeps the
+ * picture as a file, and the terminal pastes its path. Claude Code shows it as [Image #1].
+ */
+function pictures(el: HTMLElement, t: Terminal, id: string) {
+  const send = async (files: File[]) => {
+    for (const f of files) {
+      try {
+        const { path } = await ap.call('term.image', { id, type: f.type as 'image/png', data: await base64(f) });
+        t.paste(`${/\s/.test(path) ? `"${path}"` : path} `);
+      } catch {
+        // No right to type, or the computer is gone. The text box of the agent stays as it was.
+      }
+    }
+  };
+  const picked = (list: DataTransfer | null) => [...(list?.files ?? [])].filter((f) => PICTURE.test(f.type));
+  // Before the terminal sees it: text goes on as text, and a picture without text becomes a file.
+  el.addEventListener(
+    'paste',
+    (e) => {
+      const files = picked(e.clipboardData);
+      if (!files.length || e.clipboardData?.getData('text/plain')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void send(files);
+    },
+    true,
+  );
+  el.addEventListener('dragover', (e) => {
+    if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')) e.preventDefault();
+  });
+  el.addEventListener('drop', (e) => {
+    const files = picked(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault();
+    void send(files);
+  });
+}
+
 const colors = () => ({
   theme: {
     background: css('--terminal-background'),
@@ -101,6 +149,7 @@ export function Term({ agent }: { agent: Agent }) {
     const write = (data: string) => void ap.call('term.write', { id, data }).catch(() => {});
     keys(t, () => cli.current, write);
     t.open(el);
+    pictures(el, t, id);
     // A browser draws the normal way: graphics on phones and in some browsers lose their context too often.
     if (!remote)
       try {

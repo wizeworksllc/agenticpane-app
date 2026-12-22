@@ -40,6 +40,7 @@ export const REMOTE_OPS: Record<string, Right> = {
   'term.detach': 'see',
   'agent.answer': 'answer',
   'term.write': 'type',
+  'term.image': 'type',
   'agent.start': 'start',
   'agent.resume': 'start',
   'agent.restart': 'start',
