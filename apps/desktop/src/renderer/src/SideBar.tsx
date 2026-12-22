@@ -42,12 +42,15 @@ import { AgentBadge, nameOf, StateBadge, StateLine, StateMark, WorkTime, worst }
 import {
   agentsIn,
   ask,
+  atComputer,
   cell,
   focused,
   goTo,
   homeOf,
   isMac,
   layout,
+  NOT_ALLOWED,
+  narrow,
   openFolder,
   openInEditor,
   openProject,
@@ -56,6 +59,7 @@ import {
   setPrefs,
   shownIn,
   showWorkspace,
+  useCan,
   useEditorLabel,
   useFront,
   workspaceOf,
@@ -112,6 +116,8 @@ function Menu({
   children: ReactNode;
 }) {
   const editorLabel = useEditorLabel();
+  const canStart = useCan('agent.start');
+  const canStop = useCan('agent.stop');
   const away = homeOf(s, w.id) !== win.id;
   const halves = shownIn(win);
   const isHalf = halves.length > 1 && halves.includes(w.id);
@@ -126,12 +132,12 @@ function Menu({
     <ContextMenu onOpenChange={onOpen}>
       <ContextMenuTrigger>{children}</ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onClick={() => newAgentFor.set(w.id)}>
+        <ContextMenuItem disabled={!canStart} onClick={() => newAgentFor.set(w.id)}>
           <Plus className={icon} aria-hidden />
           New pane
         </ContextMenuItem>
         <ContextMenuSeparator />
-        {away ? (
+        {!atComputer ? null : away ? (
           <ContextMenuItem onClick={() => void layout({ kind: 'move', workspaceId: w.id, windowId: win.id })}>
             <PanelTop className={icon} aria-hidden />
             Bring back to this window
@@ -147,27 +153,33 @@ function Menu({
           {isHalf ? 'Show only this one' : 'Show side by side'}
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => openInEditor(w.id)}>
-          <CodeXml className={icon} aria-hidden />
-          {editorLabel}
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => void openFolder(w.id)}>
-          <FolderOpen className={icon} aria-hidden />
-          Open the folder
-        </ContextMenuItem>
+        {atComputer && (
+          <>
+            <ContextMenuItem onClick={() => openInEditor(w.id)}>
+              <CodeXml className={icon} aria-hidden />
+              {editorLabel}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => void openFolder(w.id)}>
+              <FolderOpen className={icon} aria-hidden />
+              Open the folder
+            </ContextMenuItem>
+          </>
+        )}
         <ContextMenuItem onClick={() => void navigator.clipboard.writeText(w.path)}>
           <Copy className={icon} aria-hidden />
           Copy the path
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem disabled={running === 0} onClick={() => stopIn.set(w.id)}>
+        <ContextMenuItem disabled={running === 0 || !canStop} onClick={() => stopIn.set(w.id)}>
           <CircleStop className={icon} aria-hidden />
           Stop all agents here
         </ContextMenuItem>
-        <ContextMenuItem onClick={() => void ask('workspace.remove', { id: w.id })}>
-          <X className={icon} aria-hidden />
-          Remove from the list
-        </ContextMenuItem>
+        {atComputer && (
+          <ContextMenuItem onClick={() => void ask('workspace.remove', { id: w.id })}>
+            <X className={icon} aria-hidden />
+            Remove from the list
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -313,12 +325,16 @@ function Wide({ s, win, land, side, sessions }: BarProps) {
     <aside ref={side} className="flex w-[268px] shrink-0 flex-col border-r border-base-300 bg-base-200">
       <div className="flex items-center pt-3 pr-3 pb-1 pl-5">
         <h2 className="mr-auto text-sm font-bold">WORKSPACES</h2>
-        <Open />
+        {atComputer && <Open />}
         <Toggle small={false} />
       </div>
       <nav className="max-h-[40%] shrink-0 overflow-y-auto px-3 pb-3">
         <List s={s} win={win} land={land} Item={WideItem} />
-        {s.workspaces.length === 0 && <p className="px-2 py-1 text-sm ink-idle">Open a project with the +.</p>}
+        {s.workspaces.length === 0 && (
+          <p className="px-2 py-1 text-sm ink-idle">
+            {atComputer ? 'Open a project with the +.' : 'Open a project on the computer.'}
+          </p>
+        )}
       </nav>
       <hr className="mx-5 border-base-300" />
       <h2 className="px-5 pt-4 pb-1 text-sm font-bold">SESSIONS</h2>
@@ -412,6 +428,7 @@ function SessionDetails({ s, a }: { s: AppState; a: Agent }) {
   const w = workspaceOf(s, a.workspaceId);
   const q = a.question;
   const tokens = amount(agentTokens.use()[a.id], prefs.use().usage.count);
+  const canAnswer = useCan('agent.answer');
   const answer = (yes: boolean) => void ask('agent.answer', { id: a.id, questionId: q!.id, yes });
   return (
     <div data-details={a.id}>
@@ -426,9 +443,11 @@ function SessionDetails({ s, a }: { s: AppState; a: Agent }) {
         <div className="mt-2 rounded-field bg-base-200 p-2">
           <strong className="ink-attention">{q.title}</strong>
           {q.detail && <p className="mt-1 max-h-32 overflow-y-auto font-mono text-xs break-all">{q.detail}</p>}
-          {q.answerable ? (
+          {q.answerable && !canAnswer ? (
+            <p className="mt-1 text-xs">{NOT_ALLOWED}</p>
+          ) : q.answerable ? (
             <span className="mt-2 flex justify-end gap-2">
-              <Button size="sm" variant="outline" color="neutral" onClick={() => answer(false)}>
+              <Button size="sm" color="secondary" onClick={() => answer(false)}>
                 No
               </Button>
               <Button size="sm" color="primary" onClick={() => answer(true)}>
@@ -505,8 +524,8 @@ function Small({ s, win, land, side, sessions }: BarProps) {
       className="flex w-[60px] shrink-0 flex-col items-center border-r border-base-300 bg-base-200 text-xs"
     >
       <div className="flex flex-col items-center gap-1 pt-3 pb-1">
-        <Toggle small />
-        <Open />
+        {!narrow.get() && <Toggle small />}
+        {atComputer && <Open />}
       </div>
       <nav
         aria-label="Workspaces"
@@ -550,7 +569,8 @@ function Small({ s, win, land, side, sessions }: BarProps) {
 }
 
 export function SideBar({ s, win, land, side }: Omit<BarProps, 'sessions'>) {
-  const small = prefs.use().smallSideBar;
+  const phone = narrow.use();
+  const small = prefs.use().smallSideBar || phone;
   // An agent that waits for the user is always at the top.
   const sessions = [...s.agents].sort((a, b) => Number(b.status === 'needs') - Number(a.status === 'needs'));
   const Bar = small ? Small : Wide;

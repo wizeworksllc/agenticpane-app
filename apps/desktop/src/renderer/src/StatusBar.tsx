@@ -49,6 +49,7 @@ import { reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateLine } from './status.tsx';
 import {
   ap,
+  atComputer,
   copyText,
   focused,
   goTo,
@@ -56,7 +57,9 @@ import {
   openFolder,
   openInEditor,
   prefs,
+  remote,
   settingsAt,
+  useCan,
   useEditorLabel,
   workspaceOf,
 } from './store.ts';
@@ -99,7 +102,7 @@ function Computer({ s }: { s: AppState }) {
               <span className="min-w-0 flex-1">
                 <strong className="block truncate">{m.name}</strong>
                 <span className="text-xs ink-idle">
-                  {m.here && 'This computer, '}
+                  {m.here && (remote ? 'Through agenticpane.com, end-to-end encrypted. ' : 'This computer, ')}
                   {running} {running === 1 ? 'agent runs' : 'agents run'}
                 </span>
               </span>
@@ -121,9 +124,20 @@ function Computer({ s }: { s: AppState }) {
               </li>
             ))}
         </ul>
-        <Button size="xs" variant="ghost" color="neutral" className="mt-2" onClick={() => settingsAt.set('agents')}>
-          Agent settings
-        </Button>
+        {remote ? (
+          <div className="mt-3 flex gap-1.5 border-t border-base-300 pt-3">
+            <Button size="xs" color="primary" onClick={() => remote?.leave()}>
+              Your computers
+            </Button>
+            <Button size="xs" variant="ghost" color="neutral" onClick={() => settingsAt.set('remote')}>
+              This browser
+            </Button>
+          </div>
+        ) : (
+          <Button size="xs" variant="ghost" color="neutral" className="mt-2" onClick={() => settingsAt.set('agents')}>
+            Agent settings
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -158,6 +172,7 @@ function useGit(folder: string, branch: string): FolderStatus | null {
 
 function Place({ w, agent, folder }: { w: Workspace; agent: Agent | undefined; folder: string | null }) {
   const editorLabel = useEditorLabel();
+  const canStart = useCan('agent.start');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger>
@@ -182,26 +197,30 @@ function Place({ w, agent, folder }: { w: Workspace; agent: Agent | undefined; f
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-64">
-        <DropdownMenuItem onClick={() => openInEditor(agent?.folder ? agent.id : w.id)}>
-          <CodeXml className="size-4" aria-hidden />
-          {editorLabel}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => void openFolder(agent?.folder ? agent.id : w.id)}>
-          <FolderOpen className="size-4" aria-hidden />
-          Open the folder
-        </DropdownMenuItem>
+        {atComputer && (
+          <>
+            <DropdownMenuItem onClick={() => openInEditor(agent?.folder ? agent.id : w.id)}>
+              <CodeXml className="size-4" aria-hidden />
+              {editorLabel}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void openFolder(agent?.folder ? agent.id : w.id)}>
+              <FolderOpen className="size-4" aria-hidden />
+              Open the folder
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuItem onClick={() => void copyText(folder ?? w.path)}>
           <Copy className="size-4" aria-hidden />
           Copy the path
         </DropdownMenuItem>
-        {folder && (
+        {folder && atComputer && (
           <DropdownMenuItem onClick={() => void openFolder(w.id)}>
             <FolderOpen className="size-4" aria-hidden />
             Open the project folder
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => newAgentFor.set(w.id)}>
+        <DropdownMenuItem disabled={!canStart} onClick={() => newAgentFor.set(w.id)}>
           <Plus className="size-4" aria-hidden />
           New pane in {w.name}
         </DropdownMenuItem>
@@ -329,7 +348,7 @@ function BranchButton({
                 <FileDiff className="size-3.5" aria-hidden />
                 Review changes
               </Button>
-              {agent.worktree && (
+              {agent.worktree && atComputer && (
                 <Button
                   size="xs"
                   variant="outline"

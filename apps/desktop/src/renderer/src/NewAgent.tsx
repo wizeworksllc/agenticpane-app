@@ -12,7 +12,7 @@ import {
 } from '@wizeworks/silicaui-react';
 import { Folder, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ask, cell, focused, isMac, state, wantFocus, workspaceOf, zoomed } from './store.ts';
+import { ask, atComputer, cell, focused, isMac, state, wantFocus, workspaceOf, zoomed } from './store.ts';
 
 /** The workspace that the new pane is for. Null when the sheet is closed. */
 export const newAgentFor = cell<string | null>(null);
@@ -37,14 +37,15 @@ export function NewAgent() {
   );
   /** Null until the user types a branch name. Until then it follows the task. */
   const [branch, setBranch] = useState<string | null>(null);
-  const clis = s?.clis ?? [];
+  // A browser starts only the agent tools, never a plain terminal with any command.
+  const clis = (s?.clis ?? []).filter((c) => atComputer || c.id !== 'shell');
   const last = localStorage.getItem('lastCli');
   const usable = clis.filter((c) => c.found);
   const chosen = cli ?? usable.find((c) => c.id === last)?.id ?? usable[0]?.id ?? 'shell';
 
   // The user can install or sign in to a tool while the app is open.
   useEffect(() => {
-    if (forWorkspace) void ask('clis.check', {});
+    if (forWorkspace && atComputer) void ask('clis.check', {});
   }, [forWorkspace]);
 
   const close = () => newAgentFor.set(null);
@@ -203,7 +204,7 @@ export function NewAgent() {
             <Button type="button" variant="ghost" color="neutral" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" color="primary" loading={busy}>
+            <Button type="submit" color="primary" loading={busy} disabled={!atComputer && chosen === 'shell'}>
               Start
             </Button>
           </div>

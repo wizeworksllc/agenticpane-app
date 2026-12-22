@@ -6,7 +6,7 @@ import { type PointerEvent, useMemo, useRef, useState } from 'react';
 import { arrange, type Bar, bars, boxes, movePane, resize, type Tree, type Zone } from '../../shared/panes.ts';
 import { newAgentFor } from './NewAgent.tsx';
 import { Pane } from './Pane.tsx';
-import { agentsIn, layout, zoomed } from './store.ts';
+import { agentsIn, focused, layout, narrow, zoomed } from './store.ts';
 
 const GAP = 5;
 const pct = (n: number) => `${n * 100}%`;
@@ -37,7 +37,11 @@ export function WorkspaceView({ s, workspace }: { s: AppState; workspace: Worksp
   const [draft, setDraft] = useState<Tree | null>(null);
   const [target, setTarget] = useState<{ id: string; zone: Zone } | null>(null);
   const big = zoomed.use();
-  const zoom = agents.some((a) => a.id === big) ? big : null;
+  const now = focused.use();
+  // On a phone there is room for one pane: the one that you picked last.
+  const phone = narrow.use();
+  const pick = phone ? (agents.find((a) => a.id === now)?.id ?? agents[0]?.id ?? null) : null;
+  const zoom = agents.some((a) => a.id === big) ? big : pick;
   const tree = draft ?? base;
 
   const save = (t: Tree) => void layout({ kind: 'panes', workspaceId: workspace.id, panes: t });

@@ -1,6 +1,6 @@
 /** One open line to one computer, with its state. It connects again when the line breaks. */
 import type { AppState, DaemonEvent } from '@agenticpane/protocol';
-import { ComputerLine, fromHex, RELAY_PATHS, type Socket } from '@agenticpane/remote';
+import { ComputerLine, fromHex, RELAY_PATHS, type Rights, type Socket } from '@agenticpane/remote';
 import { type Computer, cell } from './api.ts';
 import { browserKey } from './key.ts';
 
@@ -10,6 +10,8 @@ export interface Conn {
   line: ComputerLine | null;
   state: AppState | null;
   reason: string | null;
+  /** What the person allowed this browser to do. They can change it on the computer at any time. */
+  rights: Rights | null;
   /** When the next try starts, while it waits. */
   retryAt: number | null;
 }
@@ -18,6 +20,15 @@ type TermEvent = Extract<DaemonEvent, { ev: 'term.data' | 'term.snapshot' | 'ter
 
 export const conn = cell<Conn | null>(null);
 const termWatchers = new Map<string, Set<(e: TermEvent) => void>>();
+const eventWatchers = new Set<(e: DaemonEvent) => void>();
+
+/** Gets every event of the computer that is open now. */
+export function watchEvents(f: (e: DaemonEvent) => void) {
+  eventWatchers.add(f);
+  return () => {
+    eventWatchers.delete(f);
+  };
+}
 let stopCurrent: (() => void) | null = null;
 
 /** Gets every message for one terminal. The caller attaches it. */
@@ -48,7 +59,7 @@ export function open(computer: Computer) {
   const set = (p: Partial<Conn>) => {
     if (!stopped) conn.set({ ...(conn.get() as Conn), ...p });
   };
-  conn.set({ computer, status: 'connecting', line: null, state: null, reason: null, retryAt: null });
+  conn.set({ computer, status: 'connecting', line: null, state: null, reason: null, rights: null, retryAt: null });
 
   const tryOnce = async () => {
     const key = await browserKey();
@@ -57,7 +68,7 @@ export function open(computer: Computer) {
       computerKey: fromHex(computer.publicKey),
       socket: socketTo(computer.id),
       onChange: () => {
-        set({ status: line.status, reason: line.reason });
+        set({ status: line.status, reason: line.reason, rights: line.rights });
         if (line.status === 'ready' && !conn.get()?.state) void load(line);
         if (line.status === 'closed' && !stopped) later();
       },
@@ -66,12 +77,14 @@ export function open(computer: Computer) {
         if (m.ev === 'state') set({ state: m.state });
         else if (m.ev === 'term.data' || m.ev === 'term.snapshot' || m.ev === 'term.size')
           for (const f of termWatchers.get(m.id) ?? []) f(m);
+        for (const f of eventWatchers) f(m);
       },
     });
     set({ line, status: 'connecting', reason: null, retryAt: null });
     try {
       await line.connect();
       wait = 1_000;
+      set({ rights: line.rights });
       if (line.status === 'ready') await load(line);
     } catch (e) {
       set({ reason: line.reason ?? (e as Error).message });

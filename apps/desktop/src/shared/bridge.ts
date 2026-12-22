@@ -1,5 +1,6 @@
 /** What a window can ask of the main process. This is the whole list. */
 import type { DaemonEvent, OpArgs, OpName, OpResult } from '@agenticpane/protocol';
+import type { ReactNode } from 'react';
 
 export interface TabDrag {
   workspaceId: string;
@@ -22,11 +23,30 @@ export interface AppEvents {
   /** The user clicked an alert for this agent. */
   reveal: { agentId: string };
   ghost: { name: string };
+  /** Only in the web app: the person changed what this browser may do. */
+  rights: null;
+}
+
+/**
+ * Only in the web app. There the same screens run in a browser, and the computer is far away.
+ * The browser cannot open files, folders, editors or windows there, and it may do only what the person allowed.
+ */
+export interface RemoteSide {
+  /** True when this browser may call the op now. */
+  can(op: string): boolean;
+  /** The settings page about this browser, its rights and the account. */
+  Page: () => ReactNode;
+  /** Back to the list of computers. */
+  leave(): void;
+  /** Signs out of the account in this browser. */
+  signOut(): void;
 }
 
 export interface Bridge {
   platform: NodeJS.Platform;
   windowId: string;
+  /** Only in the web app. */
+  remote?: RemoteSide;
   call<K extends OpName>(op: K, args: OpArgs<K>): Promise<OpResult<K>>;
   on<K extends keyof AppEvents>(name: K, f: (value: AppEvents[K]) => void): () => void;
   /** Tells how much terminal text is on the screen, so that a fast agent cannot flood the window. */

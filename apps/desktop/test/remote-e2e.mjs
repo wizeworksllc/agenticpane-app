@@ -83,6 +83,10 @@ const watch = (page, who) => {
     // A refused socket (a computer that is offline) is normal here, and the browser tells it.
     if (/WebSocket connection to .* failed/.test(m.text())) return;
     problems.push(`${who} ${m.type()}: ${m.text().slice(0, 300)}`);
+    if (m.text().includes('%s'))
+      void Promise.all(m.args().map((x) => x.jsonValue().catch(() => '?'))).then((v) =>
+        problems.push(`  details: ${v.map(String).join(' | ').slice(0, 1500)}`),
+      );
   });
   page.on('pageerror', (e) => problems.push(`${who} page: ${e.message}`));
 };
@@ -138,8 +142,9 @@ try {
   page.setDefaultTimeout(10_000);
 
   let agent;
+  let w;
   await step('an agent asks a question on the computer', async () => {
-    const w = await call('workspace.add', { path: project });
+    w = await call('workspace.add', { path: project });
     agent = await call('agent.start', {
       workspaceId: w.id,
       cli: 'claude',
@@ -196,7 +201,9 @@ try {
   });
 
   await step('the browser sees the agent that needs you, and answers Yes', async () => {
-    const q = page.locator(`[data-question="${agent.id}"]`);
+    // The phone shows the desk: the small sidebar, and one pane at a time.
+    await page.locator('aside[data-small]').waitFor();
+    const q = page.locator(`[data-pane="${agent.id}"] [data-question="${agent.id}"]`);
     await q.getByText('pnpm add ws').waitFor();
     await page.screenshot({ path: path.join(shots, '6-browser-needs-you.png') });
     await q.getByRole('button', { name: 'Yes' }).click();
@@ -207,15 +214,15 @@ try {
   });
 
   await step('the browser shows the live terminal, but cannot type yet', async () => {
-    await page.locator(`[data-agent="${agent.id}"]`).click();
-    const rows = page.locator(`[data-terminal="${agent.id}"] .xterm-rows`);
+    const rows = page.locator(`[data-term="${agent.id}"] .xterm-rows`);
     await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the terminal shows the answer');
     await page.getByText('This browser can only read.').waitFor();
+    await page.locator(`[data-pane="${agent.id}"] [data-read-only]`).waitFor();
     await page.screenshot({ path: path.join(shots, '7-browser-terminal.png') });
   });
 
   await step('the browser follows a new size on the computer, and every column fits without side scroll', async () => {
-    const box = page.locator(`[data-terminal="${agent.id}"]`);
+    const box = page.locator(`[data-term="${agent.id}"]`);
     const cols = () => box.evaluate((el) => el.querySelector('.xterm-screen')?.getBoundingClientRect().width ?? 0);
     const fits = () => box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     // As if the pane on the computer got narrow, then wide again.
@@ -233,10 +240,89 @@ try {
     await b.getByRole('switch', { name: 'Type' }).click();
     await page.getByRole('textbox', { name: 'Type to the agent' }).fill('hello from the phone');
     await page.getByRole('button', { name: 'Send' }).click();
-    const rows = page.locator(`[data-terminal="${agent.id}"] .xterm-rows`);
+    const rows = page.locator(`[data-term="${agent.id}"] .xterm-rows`);
     await until(async () => (await rows.textContent())?.includes('hello from the phone'), 'the text reaches the agent');
     await page.screenshot({ path: path.join(shots, '8-browser-typed.png') });
     await main.screenshot({ path: path.join(shots, '9-desktop-browsers.png') });
+  });
+
+  let second;
+  await step('on a wide screen the browser shows the same desk as the computer', async () => {
+    second = await call('agent.start', {
+      workspaceId: w.id,
+      cli: 'claude',
+      task: 'say hello',
+      title: 'Write the docs',
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('aside:not([data-small]) [data-open]').first().waitFor();
+    await page.locator(`[data-pane="${agent.id}"]`).waitFor();
+    await page.locator(`[data-pane="${second.id}"]`).waitFor();
+    await page.locator('[data-machines]').waitFor();
+    await page.locator(`[data-session="${second.id}"]`).waitFor();
+    // Only what a browser can do: no code editor, no new window.
+    assert.equal(await page.locator('[data-editor]').count(), 0, 'no code editor button');
+    assert.equal(await page.getByRole('button', { name: 'New window' }).count(), 0, 'no new window button');
+    await sleep(600);
+    await page.screenshot({ path: path.join(shots, '10-browser-desk.png') });
+    await page.evaluate(() => {
+      localStorage.setItem(
+        'prefs',
+        JSON.stringify({ ...JSON.parse(localStorage.getItem('prefs') ?? '{}'), theme: 'dark' }),
+      );
+      window.dispatchEvent(new StorageEvent('storage'));
+    });
+    await sleep(400);
+    await page.screenshot({ path: path.join(shots, '11-browser-desk-dark.png') });
+  });
+
+  await step('a pane docks to a new place by its bar, only in this browser', async () => {
+    const before = JSON.stringify((await call('state')).layout.panes);
+    const title = page.locator(`[data-pane="${agent.id}"] [data-title]`);
+    const from = await title.boundingBox();
+    const to = await page.locator(`[data-pane="${second.id}"]`).boundingBox();
+    await page.mouse.move(from.x + 10, from.y + from.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++)
+      await page.mouse.move(
+        from.x + 10 + ((to.x + to.width / 2 - from.x - 10) * i) / 12,
+        from.y + ((to.y + to.height * 0.92 - from.y) * i) / 12,
+      );
+    await page.mouse.up();
+    await until(async () => {
+      const a = await page.locator(`[data-pane="${agent.id}"]`).boundingBox();
+      const b = await page.locator(`[data-pane="${second.id}"]`).boundingBox();
+      return a && b && a.y > b.y + 100 && Math.abs(a.x - b.x) < 5;
+    }, 'the pane sits below the other one');
+    await page.screenshot({ path: path.join(shots, '12-browser-docked.png') });
+    assert.equal(JSON.stringify((await call('state')).layout.panes), before, 'the panes on the computer stay');
+    await page.reload();
+    await until(async () => {
+      const a = await page.locator(`[data-pane="${agent.id}"]`).boundingBox();
+      const b = await page.locator(`[data-pane="${second.id}"]`).boundingBox();
+      return a && b && a.y > b.y + 100;
+    }, 'the browser keeps the place after a reload');
+  });
+
+  await step('the settings and the menus show only what a browser can do', async () => {
+    await page.keyboard.press('Control+Comma');
+    const settings = page.locator('[data-settings]');
+    await settings.getByRole('button', { name: 'This browser' }).click();
+    await settings.locator('[data-right="type"][data-on="true"]').waitFor();
+    await settings.locator('[data-right="stop"][data-on="false"]').waitFor();
+    await sleep(500);
+    assert.equal(await settings.getByRole('button', { name: 'Code editor' }).count(), 0, 'no code editor page');
+    await page.screenshot({ path: path.join(shots, '13-browser-settings.png') });
+    await page.keyboard.press('Escape');
+    await settings.waitFor({ state: 'detached' });
+    await page.locator(`[data-open="${w.id}"]`).click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await menu.getByText('Copy the path').waitFor();
+    await sleep(300);
+    assert.equal(await menu.getByText('Open the folder').count(), 0, 'no folder on a browser');
+    assert.equal(await menu.getByText('Move to a new window').count(), 0, 'no new window on a browser');
+    await page.screenshot({ path: path.join(shots, '14-browser-menu.png') });
+    await page.keyboard.press('Escape');
   });
 
   await step('removing the browser on the computer closes its line', async () => {

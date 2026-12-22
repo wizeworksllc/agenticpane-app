@@ -9,6 +9,10 @@ COPY apps/desktop/package.json apps/desktop/
 COPY apps/site/package.json apps/site/
 COPY packages packages
 COPY images/AgenticPane-Logo-Pack/tokens.css images/AgenticPane-Logo-Pack/
+# The web app shows the screens of the desktop app, with its logos. Only their source, not the desktop app itself.
+COPY images/AgenticPane-Logo-Pack/logos/svg images/AgenticPane-Logo-Pack/logos/svg
+COPY images/AgenticPane-Logo-Pack/marks/svg images/AgenticPane-Logo-Pack/marks/svg
+COPY apps/desktop/src apps/desktop/src
 COPY apps/cloud apps/cloud
 COPY apps/web apps/web
 RUN pnpm install --frozen-lockfile --filter @agenticpane/cloud... --filter @agenticpane/web... \

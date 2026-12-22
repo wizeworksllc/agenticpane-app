@@ -69,7 +69,7 @@ export function DeviceScreen() {
               access.
             </p>
             <div className="flex justify-center gap-2">
-              <Button variant="outline" color="neutral" onClick={() => void answer(false)}>
+              <Button variant="ghost" color="neutral" onClick={() => void answer(false)}>
                 No
               </Button>
               <Button color="primary" onClick={() => void answer(true)}>

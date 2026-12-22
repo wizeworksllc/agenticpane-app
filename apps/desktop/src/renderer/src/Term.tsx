@@ -6,7 +6,10 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
-import { ap, focused, isMac, linkUp, prefs, setPrefs, wantFocus } from './store.ts';
+import { ap, focused, isMac, linkUp, prefs, remote, setPrefs, wantFocus } from './store.ts';
+
+/** The smallest letters that a browser uses before it scrolls to the side. */
+const MIN_FONT = 6;
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -98,17 +101,48 @@ export function Term({ agent }: { agent: Agent }) {
     const write = (data: string) => void ap.call('term.write', { id, data }).catch(() => {});
     keys(t, () => cli.current, write);
     t.open(el);
-    try {
-      const gl = new WebglAddon();
-      gl.onContextLoss(() => gl.dispose());
-      t.loadAddon(gl);
-    } catch {
-      // No graphics card help. The normal way of drawing is slower, but it works.
-    }
+    // A browser draws the normal way: graphics on phones and in some browsers lose their context too often.
+    if (!remote)
+      try {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        t.loadAddon(gl);
+      } catch {
+        // No graphics card help. The normal way of drawing is slower, but it works.
+      }
 
     let size = '';
     let gone = false;
+    /**
+     * In a browser the terminal keeps the size that the computer gives it, so the screen there does not change.
+     * The letters get smaller until every column fits. Only below MIN_FONT does the pane scroll to the side.
+     * A pane that is too short for all rows shows the bottom, where the agent talks and asks.
+     */
+    const fitLetters = () => {
+      const screen = el.querySelector<HTMLElement>('.xterm-screen');
+      if (!screen || gone) return;
+      const max = prefs.get().fontSize;
+      const now = t.options.fontSize ?? max;
+      const w = screen.offsetWidth;
+      if (!w || !el.clientWidth) return;
+      const scale = el.clientWidth / w;
+      const next = Math.max(MIN_FONT, Math.min(max, Math.floor(now * scale * 2) / 2));
+      if (next === now) return keepBottom();
+      t.options.fontSize = next;
+      // Cells round to whole pixels, so measure once more.
+      requestAnimationFrame(fitLetters);
+    };
+    /** True while the person has not scrolled up to read. */
+    let atBottom = true;
+    const keepBottom = () => {
+      if (remote && atBottom) el.scrollTop = el.scrollHeight;
+    };
+    if (remote)
+      el.addEventListener('scroll', () => {
+        atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+      });
     const fit = () => {
+      if (remote) return fitLetters();
       const d = fitter.proposeDimensions();
       if (!d || !(d.cols > 1) || !(d.rows > 1)) return;
       const next = `${d.cols}x${d.rows}`;
@@ -129,8 +163,20 @@ export function Term({ agent }: { agent: Agent }) {
     watcher.observe(el);
 
     const off = ap.on('daemon', (m) => {
+      if (m.ev === 'term.size' && m.id === id && remote) {
+        // Text that came before was for the old size, so draw it first.
+        t.write('', () => {
+          if (gone) return;
+          t.resize(m.cols, m.rows);
+          fitLetters();
+        });
+        return;
+      }
       if ((m.ev !== 'term.data' && m.ev !== 'term.snapshot') || m.id !== id) return;
-      const done = () => ap.shown(m.data.length);
+      const done = () => {
+        ap.shown(m.data.length);
+        keepBottom();
+      };
       if (m.ev === 'term.data') {
         t.write(m.data, done);
         return;
@@ -154,6 +200,7 @@ export function Term({ agent }: { agent: Agent }) {
     const onFocus = () => focused.set(id);
     el.addEventListener('focusin', onFocus);
     const offPrefs = prefs.watch(() => {
+      // In a browser this is the biggest size. The fit makes it smaller again where it must.
       Object.assign(t.options, { fontSize: prefs.get().fontSize, ...colors() });
       later();
     });
@@ -204,5 +251,12 @@ export function Term({ agent }: { agent: Agent }) {
     };
   }, [id, running, up]);
 
-  return <div ref={box} data-term={id} className="term absolute inset-0 m-2 mr-0.5 overflow-hidden" />;
+  return (
+    <div
+      ref={box}
+      data-term={id}
+      className="term absolute inset-0 m-2 mr-0.5 overflow-hidden"
+      style={remote ? { overflow: 'auto' } : undefined}
+    />
+  );
 }

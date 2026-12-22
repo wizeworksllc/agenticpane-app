@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
+  Tooltip,
 } from '@wizeworks/silicaui-react';
 import {
   CircleAlert,
@@ -21,6 +22,7 @@ import {
   FileDiff,
   GitBranch,
   GitMerge,
+  Lock,
   Maximize2,
   Minimize2,
   SquareTerminal,
@@ -30,7 +32,20 @@ import { type MouseEvent, type PointerEvent, useState } from 'react';
 import { landing, removing } from './Land.tsx';
 import { reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateBadge, WorkTime } from './status.tsx';
-import { ask, focused, openInEditor, state, useEditorLabel, zoomed } from './store.ts';
+import {
+  ask,
+  atComputer,
+  focused,
+  NOT_ALLOWED,
+  narrow,
+  openInEditor,
+  remote,
+  state,
+  touch,
+  useCan,
+  useEditorLabel,
+  zoomed,
+} from './store.ts';
 import { Term } from './Term.tsx';
 import { PaneTokens } from './Usage.tsx';
 
@@ -39,20 +54,29 @@ const onBar = (e: MouseEvent) => e.currentTarget.contains(e.target as Node) && !
 
 function Question({ agent }: { agent: Agent }) {
   const q = agent.question;
+  const canAnswer = useCan('agent.answer');
   if (!q) return null;
   const answer = (yes: boolean) => void ask('agent.answer', { id: agent.id, questionId: q.id, yes });
   return (
     <div
       role="alert"
-      className="flex shrink-0 items-center gap-3 bg-attention px-4 py-2 text-sm text-attention-content"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 bg-attention px-4 py-2 text-sm text-attention-content @md:flex-nowrap"
       data-question={agent.id}
     >
       <CircleAlert className="size-5 shrink-0" aria-hidden />
-      <span className="shrink-0 font-bold">{q.title}</span>
-      <span className="min-w-0 flex-1 truncate font-mono" title={q.detail}>
+      <span className="min-w-0 flex-1 font-bold @md:flex-none @md:shrink-0">{q.title}</span>
+      {/* In a narrow pane the command gets its own line, under the buttons. */}
+      <span
+        className="order-last w-full min-w-0 truncate font-mono @md:order-none @md:w-auto @md:flex-1"
+        title={q.detail}
+      >
         {q.detail}
       </span>
-      {q.answerable ? (
+      {q.answerable && !canAnswer ? (
+        <span className="shrink-0" title={NOT_ALLOWED}>
+          Answer on the computer
+        </span>
+      ) : q.answerable ? (
         <span className="flex shrink-0 gap-2">
           <Button size="sm" color="secondary" onClick={() => answer(false)}>
             No
@@ -68,15 +92,91 @@ function Question({ agent }: { agent: Agent }) {
   );
 }
 
+/** The keys that a phone keyboard does not have. */
+const KEYS: [string, string][] = [
+  ['Esc', '\x1b'],
+  ['Tab', '\t'],
+  ['↑', '\x1b[A'],
+  ['↓', '\x1b[B'],
+  ['←', '\x1b[D'],
+  ['→', '\x1b[C'],
+  ['Ctrl+C', '\x03'],
+  ['Enter', '\r'],
+];
+
+/** Only in a browser on a phone: a box to type in, and the keys. Typing in the terminal itself is hard there. */
+function TypeBar({ agent }: { agent: Agent }) {
+  const [text, setText] = useState('');
+  const canType = useCan('term.write');
+  const send = (data: string) => void ask('term.write', { id: agent.id, data });
+  if (!canType)
+    return (
+      <p className="flex shrink-0 items-center gap-2 border-t border-base-300 bg-base-200 px-3 py-2 text-xs ink-idle">
+        <Lock className="size-3.5 shrink-0" aria-hidden />
+        This browser can only read. You can allow typing on the computer.
+      </p>
+    );
+  return (
+    <div className="shrink-0 border-t border-base-300 bg-base-200 p-2" data-type-bar>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(`${text}\r`);
+          setText('');
+        }}
+      >
+        <Input
+          size="sm"
+          className="min-w-0 flex-1 font-mono"
+          placeholder="Type to the agent…"
+          aria-label="Type to the agent"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <Button type="submit" size="sm" color="primary">
+          Send
+        </Button>
+      </form>
+      <div className="mt-2 flex gap-1 overflow-x-auto">
+        {KEYS.map(([name, data]) => (
+          <Button
+            key={name}
+            size="xs"
+            variant="soft"
+            color="neutral"
+            className="shrink-0 font-mono"
+            onClick={() => send(data)}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Ended({ agent }: { agent: Agent }) {
+  const canStart = useCan('agent.resume');
   if (isRunning(agent.status)) return null;
   return (
     <div className="flex shrink-0 items-center gap-3 border-t border-base-300 bg-base-200 px-4 py-2 text-sm">
       <span className="min-w-0 flex-1">{agent.note ?? 'This agent is stopped.'}</span>
-      <Button size="sm" variant="ghost" color="neutral" onClick={() => void ask('agent.remove', { id: agent.id })}>
-        Close
-      </Button>
-      <Button size="sm" color="primary" onClick={() => void ask('agent.resume', { id: agent.id })}>
+      {atComputer && (
+        <Button size="sm" variant="ghost" color="neutral" onClick={() => void ask('agent.remove', { id: agent.id })}>
+          Close
+        </Button>
+      )}
+      <Button
+        size="sm"
+        color="primary"
+        disabled={!canStart}
+        title={canStart ? undefined : NOT_ALLOWED}
+        onClick={() => void ask('agent.resume', { id: agent.id })}
+      >
         {agent.cli === 'shell' ? 'Start again' : 'Resume'}
       </Button>
     </div>
@@ -92,6 +192,10 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
   const running = isRunning(agent.status);
   const title = nameOf(agent, label);
   const editorLabel = useEditorLabel();
+  const canStart = useCan('agent.restart');
+  const canStop = useCan('agent.stop');
+  const canType = useCan('term.write');
+  const phone = narrow.use();
   const rename = () => {
     if (name?.trim() && name !== agent.title) void ask('agent.rename', { id: agent.id, title: name });
     setName(null);
@@ -165,17 +269,26 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
         </span>
         <span className="hidden @xl:inline">{agent.cli !== 'shell' && <WorkTime agent={agent} />}</span>
         <PaneTokens id={agent.id} />
-        <Button
-          variant="ghost"
-          color="neutral"
-          size="sm"
-          shape="square"
-          aria-label={isBig ? 'Make it small again' : 'Make it big'}
-          title={isBig ? 'Make it small again' : 'Make it big'}
-          onClick={() => zoomed.set(isBig ? null : agent.id)}
-        >
-          {isBig ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-        </Button>
+        {remote && !canType && (
+          <Tooltip content="This browser can only read. You can allow typing on the computer.">
+            <span className="flex shrink-0 items-center ink-idle" role="img" aria-label="Read only" data-read-only>
+              <Lock className="size-4" aria-hidden />
+            </span>
+          </Tooltip>
+        )}
+        {!phone && (
+          <Button
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            shape="square"
+            aria-label={isBig ? 'Make it small again' : 'Make it big'}
+            title={isBig ? 'Make it small again' : 'Make it big'}
+            onClick={() => zoomed.set(isBig ? null : agent.id)}
+          >
+            {isBig ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger>
             <Button variant="ghost" color="neutral" size="sm" shape="square" aria-label="More">
@@ -183,16 +296,20 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => openInEditor(agent.id)}>
-              <CodeXml className="size-4" aria-hidden />
-              {editorLabel}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {atComputer && (
+              <>
+                <DropdownMenuItem onClick={() => openInEditor(agent.id)}>
+                  <CodeXml className="size-4" aria-hidden />
+                  {editorLabel}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem onClick={() => reviewing.set(agent.id)}>
               <FileDiff className="size-4" aria-hidden />
               Review changes
             </DropdownMenuItem>
-            {agent.worktree && (
+            {agent.worktree && atComputer && (
               <>
                 <DropdownMenuItem onClick={() => landing.set(agent.id)}>
                   <GitMerge className="size-4" aria-hidden />
@@ -205,19 +322,31 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
               </>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setName(agent.title)}>Rename</DropdownMenuItem>
+            {atComputer && <DropdownMenuItem onClick={() => setName(agent.title)}>Rename</DropdownMenuItem>}
             {running ? (
               <>
-                <DropdownMenuItem onClick={() => void ask('agent.restart', { id: agent.id })}>Restart</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void ask('agent.stop', { id: agent.id })}>Stop</DropdownMenuItem>
+                <DropdownMenuItem disabled={!canStart} onClick={() => void ask('agent.restart', { id: agent.id })}>
+                  Restart
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!canStop} onClick={() => void ask('agent.stop', { id: agent.id })}>
+                  Stop
+                </DropdownMenuItem>
               </>
             ) : (
-              <DropdownMenuItem onClick={() => void ask('agent.resume', { id: agent.id })}>Resume</DropdownMenuItem>
+              <DropdownMenuItem disabled={!canStart} onClick={() => void ask('agent.resume', { id: agent.id })}>
+                Resume
+              </DropdownMenuItem>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => (running ? setAsking(true) : void ask('agent.remove', { id: agent.id }))}>
-              Close pane
-            </DropdownMenuItem>
+            {atComputer && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => (running ? setAsking(true) : void ask('agent.remove', { id: agent.id }))}
+                >
+                  Close pane
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
@@ -225,6 +354,7 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
         <Term agent={agent} />
       </div>
       <Question agent={agent} />
+      {remote && (phone || touch) && isRunning(agent.status) && <TypeBar agent={agent} />}
       <Ended agent={agent} />
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>

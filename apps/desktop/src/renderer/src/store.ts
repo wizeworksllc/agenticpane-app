@@ -20,6 +20,10 @@ declare global {
 }
 export const ap = window.ap;
 export const isMac = ap.platform === 'darwin';
+/** In the web app the same screens run in a browser, far from the computer. */
+export const remote = ap.remote ?? null;
+/** Files, folders, code editors and windows are on the computer. Only a window there can open them. */
+export const atComputer = !remote;
 
 /** A value that many parts of the screen can watch. */
 export function cell<T>(value: T) {
@@ -56,6 +60,29 @@ void ap.call('state', {}).then(
   },
   () => {},
 );
+
+const rightsChanged = cell(0);
+if (remote) ap.on('rights', () => rightsChanged.set(rightsChanged.get() + 1));
+/** May this window do the op? A window on the computer may do all. A browser may do what the person allowed. */
+export const useCan = (op: OpName) => {
+  rightsChanged.use();
+  return !remote || remote.can(op);
+};
+/**
+ * A phone, or a very narrow browser. Then the sidebar is the small strip, and each workspace shows one pane at a time.
+ * A window on the computer is never this narrow.
+ */
+export const narrow = cell(false);
+/** A finger, not a mouse: the browser then shows keys that a phone keyboard does not have. */
+export const touch = !!remote && matchMedia('(pointer: coarse)').matches;
+if (remote) {
+  const q = matchMedia('(max-width: 767px)');
+  narrow.set(q.matches);
+  q.addEventListener('change', () => narrow.set(q.matches));
+}
+/** Why a browser may not do something, for a tooltip. */
+export const NOT_ALLOWED =
+  'This browser may not do this. You can allow it on the computer, in Settings, Remote access.';
 
 /** Something went wrong, in words for the user. */
 export const problem = cell<{ text: string; at: number } | null>(null);

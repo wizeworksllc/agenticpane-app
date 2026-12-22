@@ -5,7 +5,16 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client"],
+    // The desk loads the screens of the desktop app. Their libraries come from here, as in vite.config.ts,
+    // so the check also works where only the web app is installed.
+    "paths": {
+      "@agenticpane/protocol": ["../../packages/protocol/src/index.ts"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"],
+      "*": ["./node_modules/*", "./node_modules/@types/*"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

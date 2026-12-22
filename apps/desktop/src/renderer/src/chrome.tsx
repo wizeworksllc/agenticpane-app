@@ -28,16 +28,19 @@ import { newAgentFor } from './NewAgent.tsx';
 import {
   agentsIn,
   ap,
+  atComputer,
   cell,
   editorTarget,
   isDark,
   isMac,
   layout,
+  NOT_ALLOWED,
   openInEditor,
   ownWindow,
   prefs,
   settingsAt,
   shownIn,
+  useCan,
   useEditorLabel,
   workspaceOf,
   workspacesHere,
@@ -124,13 +127,17 @@ function toolsFor(s: AppState, win: WindowLayout): Tool[] {
         else if (other) void layout({ kind: 'split', workspaceId: other, windowId: win.id, side: 'right' });
       },
     },
-    {
-      name: 'New window',
-      tip: 'Move this workspace to a new window',
-      icon: PictureInPicture2,
-      off: !active || (win.id !== MAIN_WINDOW && win.tabs.length < 2),
-      run: () => active && ownWindow(active),
-    },
+    ...(atComputer
+      ? [
+          {
+            name: 'New window',
+            tip: 'Move this workspace to a new window',
+            icon: PictureInPicture2,
+            off: !active || (win.id !== MAIN_WINDOW && win.tabs.length < 2),
+            run: () => active && ownWindow(active),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -222,6 +229,7 @@ function Title({ s, win }: { s: AppState; win: WindowLayout }) {
 export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>) {
   const main = win.id === MAIN_WINDOW;
   const active = workspaceOf(s, win.active);
+  const canStart = useCan('agent.start');
   return (
     <header
       className="app-drag @container h-11 shrink-0 border-b border-base-300 bg-base-200"
@@ -233,7 +241,7 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
         {main ? <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
         <span className="min-w-10 flex-1" />
         <div className="app-still flex shrink-0 items-center gap-1">
-          <EditorButton off={!win.active} />
+          {atComputer && <EditorButton off={!win.active} />}
           <Tooltip content={`Search (${isMac ? '⌘K' : 'Ctrl+Shift+K'})`}>
             <Button
               variant="ghost"
@@ -252,8 +260,9 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
             size="sm"
             className="mx-1 font-bold"
             aria-label="New pane"
+            title={canStart ? undefined : NOT_ALLOWED}
             iconStart={<Plus className="size-4" />}
-            disabled={!active}
+            disabled={!active || !canStart}
             onClick={() => active && newAgentFor.set(active.id)}
           >
             <span className="hidden @xl:inline">New pane</span>

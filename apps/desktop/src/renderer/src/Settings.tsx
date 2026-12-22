@@ -33,12 +33,14 @@ import { RemotePage } from './Remote.tsx';
 import { SIDE_BAR_KEY } from './SideBar.tsx';
 import {
   ap,
+  atComputer,
   BAR_PARTS,
   type BarPart,
   editors,
   isMac,
   loadEditors,
   prefs,
+  remote,
   type SettingsPage,
   setPrefs,
   settingsAt,
@@ -47,7 +49,7 @@ import {
 import { UsageBarChoice, UsageSettings } from './Usage.tsx';
 
 export const SETTINGS_KEY = isMac ? '⌘,' : 'Ctrl+,';
-const PAGES: { id: SettingsPage; name: string; icon: LucideIcon; about: string }[] = [
+const ALL_PAGES: { id: SettingsPage; name: string; icon: LucideIcon; about: string }[] = [
   { id: 'look', name: 'Look', icon: Palette, about: 'The colors of the app and the size of the sidebar.' },
   { id: 'terminals', name: 'Terminals', icon: SquareTerminal, about: 'The colors and the text size of all terminals.' },
   {
@@ -72,6 +74,15 @@ const PAGES: { id: SettingsPage; name: string; icon: LucideIcon; about: string }
   },
   { id: 'keys', name: 'Keys', icon: Keyboard, about: 'The keys for the app. All other keys go to the terminal.' },
 ];
+/** A browser has no code editor and no tools of its own. Its own page is about itself and the account. */
+const WEB_PAGES: SettingsPage[] = ['look', 'terminals', 'bar', 'usage', 'remote', 'keys'];
+const PAGES = atComputer
+  ? ALL_PAGES
+  : ALL_PAGES.filter((p) => WEB_PAGES.includes(p.id)).map((p) =>
+      p.id === 'remote'
+        ? { ...p, name: 'This browser', about: 'What this browser may do on the computer, and your account.' }
+        : p,
+    );
 
 /** One choice: its name and a short help at the left, the control at the right. */
 function Choice({ name, help, children }: { name: string; help?: string; children: ReactNode }) {
@@ -328,10 +339,10 @@ const app = isMac ? ['⌘'] : ['Ctrl', 'Shift'];
 const KEYS: [string, string[]][] = [
   ['Search for a session, a workspace or a command', [...app, 'K']],
   ['New pane', [...app, 'N']],
-  ['Open a project', [...app, 'O']],
+  ...(atComputer ? ([['Open a project', [...app, 'O']]] as [string, string[]][]) : []),
   ['Go to the next agent that needs input', [...app, 'U']],
   ['Make the pane big, or small again', [...app, 'Enter']],
-  ['Open in the code editor', [...app, 'E']],
+  ...(atComputer ? ([['Open in the code editor', [...app, 'E']]] as [string, string[]][]) : []),
   ['Small or wide sidebar', [...app, 'B']],
   ['Next workspace', ['Ctrl', 'Tab']],
   ['Workspace before', ['Ctrl', 'Shift', 'Tab']],
@@ -366,7 +377,7 @@ const BODY: Record<SettingsPage, () => ReactNode> = {
   bar: Bar,
   usage: UsageSettings,
   agents: Agents,
-  remote: RemotePage,
+  remote: remote ? remote.Page : RemotePage,
   keys: Keys,
 };
 

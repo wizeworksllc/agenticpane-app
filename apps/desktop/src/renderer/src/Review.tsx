@@ -26,7 +26,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { landing, removing } from './Land.tsx';
 import { nameOf } from './status.tsx';
-import { ap, cell, copyText, openInEditor, useEditorLabel } from './store.ts';
+import { ap, atComputer, cell, copyText, openInEditor, useEditorLabel } from './store.ts';
 
 /** The agent whose changes this window shows. Null when the panes are in view. */
 export const reviewing = cell<string | null>(null);
@@ -182,7 +182,7 @@ function FileView({ a, f, split }: { a: Agent; f: ChangedFile; split: boolean })
           {f.path}
         </span>
         <Counts added={f.added} removed={f.removed} />
-        {f.kind !== 'deleted' && (
+        {f.kind !== 'deleted' && atComputer && (
           <Button
             size="xs"
             variant="outline"
@@ -308,7 +308,7 @@ function ReviewOf({ s, a }: { s: AppState; a: Agent }) {
         >
           <RefreshCw className="size-4" />
         </Button>
-        {own && (
+        {own && atComputer && (
           <>
             <Button size="sm" variant="outline" color="neutral" onClick={() => removing.set({ folder: own.folder })}>
               <Trash className="size-4" aria-hidden />

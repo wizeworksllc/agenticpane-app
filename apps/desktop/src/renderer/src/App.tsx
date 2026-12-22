@@ -26,6 +26,7 @@ import { StatusBar } from './StatusBar.tsx';
 import {
   agentsIn,
   ap,
+  atComputer,
   editorTarget,
   focused,
   goTo,
@@ -35,6 +36,7 @@ import {
   openInEditor,
   openProject,
   problem,
+  remote,
   setPrefs,
   settingsAt,
   shownIn,
@@ -85,13 +87,13 @@ function onKey(e: KeyboardEvent) {
   let used = true;
   if (mine && key === 'k') searchOpen.set(!searchOpen.get());
   else if (mine && key === 'n') newAgentFor.set(activeWorkspace());
-  else if (mine && key === 'o') void openProject();
+  else if (mine && key === 'o' && atComputer) void openProject();
   else if (mine && key === 'b' && ap.windowId === 'main') toggleSideBar();
   else if (mine && key === 'u') {
     const a = nextWaiting(s);
     if (a) void goTo(a);
   } else if (mine && key === 'enter' && focused.get()) zoomed.set(zoomed.get() ? null : focused.get());
-  else if (mine && key === 'e') {
+  else if (mine && key === 'e' && atComputer) {
     const id = editorTarget();
     if (id) openInEditor(id);
   } else if (e.ctrlKey && key === 'tab') nextWorkspace(e.shiftKey ? -1 : 1);
@@ -127,9 +129,12 @@ function Search({ s }: { s: AppState }) {
       label: 'New pane',
       shortcut: `${k}N`,
       group: 'Do',
+      disabled: !!remote && !remote.can('agent.start'),
       onSelect: () => newAgentFor.set(activeWorkspace()),
     },
-    { id: 'open', label: 'Open a project', shortcut: `${k}O`, group: 'Do', onSelect: () => void openProject() },
+    ...(atComputer
+      ? [{ id: 'open', label: 'Open a project', shortcut: `${k}O`, group: 'Do', onSelect: () => void openProject() }]
+      : []),
     {
       id: 'next',
       label: 'Go to the next agent that needs input',
@@ -146,22 +151,26 @@ function Search({ s }: { s: AppState }) {
       : []),
     { id: 'settings', label: 'Settings', shortcut: SETTINGS_KEY, group: 'Do', onSelect: () => settingsAt.set('look') },
     { id: 'usage', label: 'Token usage settings', group: 'Do', onSelect: () => settingsAt.set('usage') },
-    {
-      id: 'editor',
-      label: 'Open in the code editor',
-      shortcut: `${k}E`,
-      group: 'Do',
-      onSelect: () => {
-        const id = editorTarget();
-        if (id) openInEditor(id);
-      },
-    },
-    {
-      id: 'leftovers',
-      label: 'Find copies that are left over',
-      group: 'Do',
-      onSelect: () => leftoversAsked.set(Date.now()),
-    },
+    ...(atComputer
+      ? [
+          {
+            id: 'editor',
+            label: 'Open in the code editor',
+            shortcut: `${k}E`,
+            group: 'Do',
+            onSelect: () => {
+              const id = editorTarget();
+              if (id) openInEditor(id);
+            },
+          },
+          {
+            id: 'leftovers',
+            label: 'Find copies that are left over',
+            group: 'Do',
+            onSelect: () => leftoversAsked.set(Date.now()),
+          },
+        ]
+      : [{ id: 'computers', label: 'Your computers', group: 'Do', onSelect: () => remote?.leave() }]),
     { id: 'light', label: 'Light theme', group: 'Do', onSelect: () => setPrefs({ theme: 'light' }) },
     { id: 'dark', label: 'Dark theme', group: 'Do', onSelect: () => setPrefs({ theme: 'dark' }) },
   ];
@@ -260,13 +269,17 @@ export function App() {
                   title={s.workspaces.length > 0 ? 'Pick a workspace' : 'Open a project'}
                   description={
                     s.workspaces.length > 0
-                      ? 'Your workspaces are at the left. You can also open another project.'
-                      : 'A project is a folder on this computer. It can have as many agents as you like.'
+                      ? `Your workspaces are at the left.${atComputer ? ' You can also open another project.' : ''}`
+                      : atComputer
+                        ? 'A project is a folder on this computer. It can have as many agents as you like.'
+                        : 'This computer has no projects yet. Open one in AgenticPane on the computer.'
                   }
                   actions={
-                    <Button color="primary" onClick={() => void openProject()}>
-                      Open a project
-                    </Button>
+                    atComputer && (
+                      <Button color="primary" onClick={() => void openProject()}>
+                        Open a project
+                      </Button>
+                    )
                   }
                 />
               </div>
@@ -280,10 +293,14 @@ export function App() {
       <Search s={s} />
       <Quit />
       <Settings />
-      {ap.windowId === 'main' && <PairQuestion />}
-      <LandDialog s={s} />
-      <RemoveCopy />
-      <Leftovers atStart={win.id === 'main'} />
+      {ap.windowId === 'main' && atComputer && <PairQuestion />}
+      {atComputer && (
+        <>
+          <LandDialog s={s} />
+          <RemoveCopy />
+          <Leftovers atStart={win.id === 'main'} />
+        </>
+      )}
       <Problems />
     </div>
   );

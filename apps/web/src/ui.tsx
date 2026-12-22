@@ -1,62 +1,8 @@
 /** Small parts that many screens use. */
-// Only the model: the checks of the protocol need zod, and zod tries code from strings, which the page forbids.
-import { type Agent, STATUS_WORDS, type Status } from '@agenticpane/protocol/model';
-import { Badge, Button } from '@wizeworks/silicaui-react';
-import {
-  ArrowLeft,
-  Check,
-  CircleAlert,
-  LoaderCircle,
-  type LucideIcon,
-  Minus,
-  Square,
-  TriangleAlert,
-} from 'lucide-react';
+import { Button } from '@wizeworks/silicaui-react';
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { go, signOut, user } from './api.ts';
-
-const LOOKS: Record<Status, { badge: string; icon: LucideIcon }> = {
-  starting: { badge: 'idle', icon: LoaderCircle },
-  working: { badge: 'running', icon: LoaderCircle },
-  needs: { badge: 'attention', icon: TriangleAlert },
-  done: { badge: 'completed', icon: Check },
-  idle: { badge: 'idle', icon: Minus },
-  stopped: { badge: 'idle', icon: Square },
-  failed: { badge: 'failed', icon: CircleAlert },
-};
-
-export function StateBadge({ status }: { status: Status }) {
-  const l = LOOKS[status];
-  const Icon = l.icon;
-  const spins = status === 'working' || status === 'starting';
-  return (
-    <Badge color={l.badge} size="sm" className="shrink-0 gap-1.5 whitespace-nowrap">
-      <Icon className={`size-3.5 ${spins ? 'motion-safe:animate-spin' : ''}`} strokeWidth={2.5} aria-hidden />
-      {STATUS_WORDS[status]}
-    </Badge>
-  );
-}
-
-export const TOOL_NAMES: Record<string, string> = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  copilot: 'Copilot',
-  shell: 'Terminal',
-};
-
-export function ToolBadge({ cli }: { cli: string }) {
-  return (
-    <Badge variant="soft" color="neutral" size="sm" className="shrink-0 gap-1.5 whitespace-nowrap">
-      <svg viewBox="0 0 8 8" className="!size-2" style={{ color: `var(--tool-${cli}, currentColor)` }} aria-hidden>
-        <circle cx="4" cy="4" r="4" fill="currentColor" />
-      </svg>
-      {TOOL_NAMES[cli] ?? cli}
-    </Badge>
-  );
-}
-
-/** The name of a session. Until the agent has its own name, it is a new session. */
-export const titleOf = (a: Agent) => (a.title && a.title !== TOOL_NAMES[a.cli] ? a.title : 'New session');
 
 export function Logo() {
   return (

@@ -3,10 +3,22 @@
 @import "@agenticpane/brand/theme.css";
 @import "@xterm/xterm/css/xterm.css";
 @source "../node_modules/@wizeworks/silicaui-react/dist";
+/* The desk runs the screens of the desktop app, so their classes must be in this page too. */
+@source "../../desktop/src/renderer/src";
 
+/* The terminals have their own colors. They do not change with the theme of the app. */
 :root {
   --terminal-background: #101214;
   --terminal-foreground: #f5f5f5;
+  --terminal-selection: #3b82f666;
+}
+:root[data-terminals="light"] {
+  --terminal-background: #ffffff;
+  --terminal-foreground: #111315;
+}
+
+/* One color for each tool. They pass a check for color-blind people, and no state of an agent uses them. */
+:root {
   --tool-claude: #0ea5a5;
   --tool-codex: #6d4fe0;
   --tool-copilot: #b3206f;
@@ -16,6 +28,7 @@
   --tool-codex: #8b6cf6;
   --tool-copilot: #c22a86;
 }
+
 html,
 body,
 #root {
@@ -27,4 +40,45 @@ body {
 }
 .term {
   color-scheme: dark;
+}
+:root[data-terminals="light"] .term {
+  color-scheme: light;
+}
+/* The terminal draws its own scroll bar. This is an old one that it does not use. */
+.term .xterm-viewport {
+  scrollbar-width: none;
+}
+
+/* The desk fills the window, like the desktop app. Nothing outside it scrolls. */
+html.desk,
+html.desk body,
+html.desk #root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+html.desk #root {
+  height: 100dvh;
+}
+html.desk body {
+  padding-bottom: env(safe-area-inset-bottom);
+  user-select: none;
+}
+
+/* A number in the status bar that just changed lights up for a moment. */
+@keyframes live-flash {
+  from {
+    background: color-mix(in oklab, var(--color-primary) 45%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+.live-flash {
+  animation: live-flash 1.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-flash {
+    animation: none;
+  }
 }

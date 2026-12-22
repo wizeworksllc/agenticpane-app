@@ -1,7 +1,6 @@
 import './theme.css';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AgentScreen } from './AgentView.tsx';
 import { AuthScreen, ResetScreen } from './Auth.tsx';
 import { loadUser, user, where } from './api.ts';
 import { ComputerScreen } from './Computer.tsx';
@@ -9,11 +8,19 @@ import { ComputersScreen } from './Computers.tsx';
 import { close } from './connect.ts';
 import { DeviceScreen } from './Device.tsx';
 
-// The theme follows the system.
+// The theme is the one that the user picked in the settings of the desk, else the one of the system.
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
-const theme = () => document.documentElement.setAttribute('data-theme', dark.matches ? 'dark' : 'light');
+const theme = () => {
+  let picked = 'system';
+  try {
+    picked = JSON.parse(localStorage.getItem('prefs') ?? '{}').theme ?? 'system';
+  } catch {}
+  const on = picked === 'dark' || (picked === 'system' && dark.matches);
+  document.documentElement.setAttribute('data-theme', on ? 'dark' : 'light');
+};
 theme();
 dark.addEventListener('change', theme);
+window.addEventListener('storage', theme);
 
 function App() {
   const u = user.use();
@@ -29,8 +36,12 @@ function App() {
   if (u === undefined) return null;
   if (!u) return <AuthScreen why={path === '/device' ? 'Sign in to let your computer use your account.' : undefined} />;
   if (path === '/device') return <DeviceScreen />;
-  if (agent) return <AgentScreen computerId={decodeURIComponent(agent[1]!)} agentId={decodeURIComponent(agent[2]!)} />;
-  if (computer) return <ComputerScreen id={decodeURIComponent(computer[1]!)} />;
+  // The same screen for both. An address with an agent shows that agent in its pane.
+  const place = agent ?? computer;
+  if (place) {
+    const id = decodeURIComponent(place[1]!);
+    return <ComputerScreen key={id} id={id} agentId={agent ? decodeURIComponent(agent[2]!) : undefined} />;
+  }
   return <ComputersScreen />;
 }
 
