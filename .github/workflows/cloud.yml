@@ -29,7 +29,7 @@ jobs:
       # The root (vitest, typescript), the cloud and the web app. Not the desktop app: it needs Electron.
       - run: pnpm install --frozen-lockfile --filter agenticpane --filter @agenticpane/cloud... --filter @agenticpane/web...
       # link.test.ts needs the daemon and its terminal library. It runs on the computer with `pnpm test`.
-      - run: pnpm exec vitest run apps/cloud/test packages/remote
+      - run: pnpm exec vitest run apps/cloud/test/cloud.test.ts apps/cloud/test/downloads.test.ts packages/remote
       # The cloud's types are checked on the computer (`pnpm typecheck`): its tests reach into the daemon.
       - run: pnpm exec tsc -p apps/web/tsconfig.json
 
