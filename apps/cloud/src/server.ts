@@ -16,6 +16,7 @@ import {
   viewOf,
 } from './computers.ts';
 import { type Db, openDb, SCHEMA } from './db.ts';
+import { type DownloadsOptions, downloads } from './downloads.ts';
 import { logMailer, type Mailer } from './mail.ts';
 import { Relay } from './relay.ts';
 
@@ -33,6 +34,8 @@ export interface CloudOptions {
   rateLimit?: boolean;
   /** The header with the visitor's address, when a proxy we run sets it. */
   ipHeader?: string;
+  /** The installers. Without it, the download button says the download is not ready. */
+  downloads?: DownloadsOptions | null;
   log?: (line: string) => void;
 }
 
@@ -111,13 +114,14 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
   await db.exec(SCHEMA);
   const relay = new Relay({ db, auth, publicUrl, log });
   const authHandler = toNodeHandler(auth);
+  const dl = o.downloads?.account && o.downloads.key ? downloads(o.downloads) : null;
   const webDir = o.webDir && fs.existsSync(path.join(o.webDir, 'index.html')) ? path.resolve(o.webDir) : null;
 
   const securityHeaders = (res: ServerResponse) => {
     const ws = origin.replace(/^http/, 'ws');
     res.setHeader(
       'content-security-policy',
-      `default-src 'self'; connect-src 'self' ${ws}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; connect-src 'self' ${ws}${dl ? ` ${dl.origin}` : ''}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     );
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -177,6 +181,27 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
       await removeComputer(db, row);
       relay.drop(row.id);
       return send(res, 200, { ok: true });
+    }
+    // ---- the installers: a short signed link, never the file itself
+    if (route === 'GET /api/download') {
+      const s = await browserSession(auth, h);
+      if (!s) throw new HttpError(401, 'Sign in first.');
+      if (!dl) return send(res, 200, { ready: false });
+      return send(res, 200, { ready: true, latest: dl.latestLink() });
+    }
+    if (route === 'GET /api/download/windows') {
+      const s = await browserSession(auth, h);
+      // A click on a link: send a person who is not signed in to the sign-in page, not to a JSON error.
+      if (!s) {
+        res.writeHead(303, { location: '/', 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (!dl) throw new HttpError(503, 'The download is not ready yet.');
+      const to = dl.installerLink(url.searchParams.get('file') ?? '');
+      if (!to) throw new HttpError(400, 'This is not an AgenticPane installer.');
+      log(`download: ${s.userId} ${url.searchParams.get('file')}`);
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+      return res.end();
     }
     if (route === 'GET /api/health') return send(res, 200, { ok: true });
     throw new HttpError(404, 'Not found.');

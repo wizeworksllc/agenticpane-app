@@ -19,6 +19,11 @@ key=$(need BETTER-AUTH-SECRET)
 mail=$(need RESEND-API-KEY)
 printf 'DATABASE_URL=%s\nAUTH_SECRET=%s\nRESEND_API_KEY=%s\n' "$db" "$key" "$mail" > "$OUT/cloud.env"
 
+# Optional. Without the key the download button stays hidden.
+dl_key=$(read_secret DOWNLOADS-ACCOUNT-KEY || true)
+[ -n "$dl_key" ] || echo "::warning::DOWNLOADS-ACCOUNT-KEY is missing in $VAULT: the download button stays hidden."
+printf 'DOWNLOADS_KEY=%s\n' "$dl_key" >> "$OUT/cloud.env"
+
 # For the db-role Job only, never the app. printf '%s' keeps out the newline, which psql would reject.
 admin=$(need DATABASE-ADMIN-URL); printf '%s' "$admin" > "$OUT/admin-url"
 app=$(need AGENTICPANE-APP-PASSWORD); printf '%s' "$app" > "$OUT/app-password"

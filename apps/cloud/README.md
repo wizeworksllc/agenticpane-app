@@ -46,3 +46,11 @@ The shared parts are in `wize-infrastructure`: `terraform/envs/azure/agenticpane
 4. Waits for `https://app.agenticpane.com/api/health`.
 
 The cloud runs as ONE pod on purpose: the relay keeps the open lines in memory. A deploy drops every line for a few seconds, and the desktop app and the browser connect again by themselves.
+
+## Downloads
+
+The **Download** button on the computers page gives the desktop installer to every signed-in person (email confirmed), at their own risk while the builds are early.
+
+- The release workflow (`release`, job `publish`) uploads `windows/<version>-<run>/AgenticPane-Setup-<version>.exe`, then `windows/latest.json`, to the private container `downloads` of `stagenticpaneprodcus` (wize-infrastructure, `terraform/envs/azure/agenticpane.tf`, "Downloads").
+- The cloud never reads the files. It signs a read-only link of 15 minutes with `DOWNLOADS-ACCOUNT-KEY`, and the browser gets the file from storage. The page reads `latest.json` the same way, for the version and size.
+- Without `DOWNLOADS-ACCOUNT-KEY` in the vault, or before the first release, the button stays hidden.

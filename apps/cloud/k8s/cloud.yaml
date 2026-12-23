@@ -39,6 +39,8 @@ spec:
             - { name: MAIL_FROM, value: "AgenticPane <noreply@agenticpane.com>" }
             # Caddy sets X-Client-IP from its trusted proxies, so a visitor cannot choose it.
             - { name: IP_HEADER, value: x-client-ip }
+            # The installers (wize-infrastructure, terraform/envs/azure/agenticpane.tf, "Downloads").
+            - { name: DOWNLOADS_ACCOUNT, value: stagenticpaneprodcus }
             - { name: NODE_OPTIONS, value: "--max-old-space-size=256" }
           # DATABASE_URL, AUTH_SECRET and RESEND_API_KEY, from the vault (scripts/vault-env.sh).
           envFrom: [{ secretRef: { name: cloud-env } }]

@@ -3,6 +3,7 @@ import { Button } from '@wizeworks/silicaui-react';
 import { Monitor, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type Computer, computers, go, removeComputer } from './api.ts';
+import { DownloadCard } from './Download.tsx';
 import { ago, Notice, Shell } from './ui.tsx';
 
 export const list = { now: [] as Computer[] };
@@ -32,12 +33,13 @@ export function ComputersScreen() {
     <Shell>
       <h1 className="mt-4 mb-1 text-2xl font-bold">Your computers</h1>
       <p className="mb-5 text-sm ink-idle">The agents run on your computers. Here you see them and answer them.</p>
+      <DownloadCard />
       {error && <Notice tone="error">{error}</Notice>}
       {rows && rows.length === 0 && (
         <div className="rounded-box border border-base-300 p-5">
           <p className="font-semibold">No computer yet.</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-            <li>Open AgenticPane on your computer.</li>
+            <li>Install AgenticPane on your computer, and open it.</li>
             <li>Go to Settings, Remote access, and click Sign in.</li>
             <li>Type the code here, on the page that opens.</li>
           </ol>

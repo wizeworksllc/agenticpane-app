@@ -8,6 +8,8 @@
  *   WEB_DIR        the built web app (default: ../web/dist)
  *   RESEND_API_KEY and MAIL_FROM   send mail through Resend. Required when PUBLIC_URL is not on this computer.
  *   IP_HEADER      the header in which our own proxy puts the visitor's address (x-client-ip behind Caddy)
+ *   DOWNLOADS_ACCOUNT and DOWNLOADS_KEY   the storage account of the installers, and its key.
+ *                  Without them the download button says "not ready".
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -39,6 +41,10 @@ const cloud = await startCloud({
   webDir: process.env.WEB_DIR ?? path.join(here, '..', '..', 'web', 'dist'),
   mailer: apiKey && from ? resendMailer({ apiKey, from }) : undefined,
   ipHeader: process.env.IP_HEADER || undefined,
+  downloads: {
+    account: process.env.DOWNLOADS_ACCOUNT ?? '',
+    key: process.env.DOWNLOADS_KEY ?? '',
+  },
 });
 console.log(`AgenticPane cloud on ${cloud.url} (open ${publicUrl})`);
 for (const sig of ['SIGINT', 'SIGTERM'] as const)

@@ -44,6 +44,8 @@ In `wizeworksllc/agenticpane-app`: **Actions**, then **release**, then **Run wor
 
 Before `SIGN_READY` is `true`, the same workflow makes the artifact `installer-not-signed`.
 
+With **publish** on (the default), the job `publish` then puts the installer behind the **Download** button on app.agenticpane.com. See "Downloads" in `apps/cloud/README.md`.
+
 ## Mac and Linux
 
 The Azure signature works only on Windows. A Mac needs an Apple Developer account (99 USD a year) and Apple's check of each build. Linux needs nothing.
