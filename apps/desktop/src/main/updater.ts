@@ -2,16 +2,19 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import type { UpdateOp, UpdateStatus } from '../shared/bridge.ts';
 import {
   checkSignature,
   cleanDownloads,
   download,
   fetchLatest,
+  installDir,
+  installerArgs,
   type Latest,
   newer,
   ours,
+  repairLinks,
   signerOf,
 } from './updates.ts';
 import { send, wins } from './windows.ts';
@@ -90,7 +93,9 @@ export function startUpdates() {
       checkSignature(exe, want.signed || ours(signerOf(process.execPath)));
       // Silent. The installer closes this app, puts the new one in place and starts it. The terminals live in
       // their own program outside the app folder, so the agents go on.
-      spawn(exe, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      // An app in the old folder moves to the new one (installDir).
+      const args = installerArgs(app.isPackaged ? installDir(process.execPath) : null);
+      spawn(`"${exe}"`, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
       setTimeout(() => app.quit(), 300);
     } catch (e) {
       installing = false;
@@ -111,6 +116,28 @@ export function startUpdates() {
     }
     return status;
   });
+
+  // After a move, a taskbar pin points to the old folder. The installer fixed the Start menu and the desktop.
+  if (process.platform === 'win32' && app.isPackaged) {
+    const roaming = app.getPath('appData');
+    repairLinks(
+      process.execPath,
+      [
+        path.join(roaming, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'),
+        path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+        app.getPath('desktop'),
+      ],
+      (lnk) => {
+        try {
+          return shell.readShortcutLink(lnk).target;
+        } catch {
+          return null;
+        }
+      },
+      (lnk, target) =>
+        shell.writeShortcutLink(lnk, 'update', { target, cwd: path.dirname(target), icon: target, iconIndex: 0 }),
+    );
+  }
 
   if (status.can) {
     setTimeout(() => status.auto && void check(), FIRST);

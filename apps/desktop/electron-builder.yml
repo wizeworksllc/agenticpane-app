@@ -20,6 +20,10 @@ extraResources:
 # The terminal engine is built for Node and works in Electron as it is.
 npmRebuild: false
 asar: true
+# The folder of a per-user install is named after `name`. "@agenticpane/desktop" gave "@agenticpanedesktop".
+# An update from an older folder moves the app (src/main/updater.ts, installDir).
+extraMetadata:
+  name: AgenticPane
 electronLanguages: [en-US]
 # The app updates itself with its own code (src/main/updates.ts), not with electron-updater.
 publish: null
@@ -30,6 +34,8 @@ nsis:
   oneClick: true
   perMachine: false
   artifactName: AgenticPane-Setup-${version}.${ext}
+  # Points the shortcuts at the app after an update that moved it. See the file.
+  include: build/installer.nsh
 mac:
   icon: ../../images/AgenticPane-Logo-Pack/platform/macos/app-dark.icns
   category: public.app-category.developer-tools

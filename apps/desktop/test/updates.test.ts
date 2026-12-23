@@ -134,3 +134,46 @@ describe('the signature', () => {
     60_000,
   );
 });
+
+describe('moving an old install', () => {
+  it('moves only the old folder name, and puts /D= last', async () => {
+    const { installDir, installerArgs } = await import('../src/main/updates.ts');
+    expect(installDir('C:\\Users\\a b\\AppData\\Local\\Programs\\@agenticpanedesktop\\AgenticPane.exe')).toBe(
+      'C:\\Users\\a b\\AppData\\Local\\Programs\\AgenticPane',
+    );
+    expect(installDir('C:\\Users\\a\\AppData\\Local\\Programs\\AgenticPane\\AgenticPane.exe')).toBeNull();
+    expect(installDir('G:\\code\\release\\eleven\\win-unpacked\\AgenticPane.exe')).toBeNull();
+    expect(installerArgs('C:\\x y\\AgenticPane')).toEqual([
+      '/S',
+      '--updated',
+      '--force-run',
+      '/D=C:\\x y\\AgenticPane',
+    ]);
+    expect(installerArgs(null)).toEqual(['/S', '--updated', '--force-run']);
+  });
+
+  it('points our shortcuts to a program that is gone at this app, and leaves the rest', async () => {
+    const { repairLinks } = await import('../src/main/updates.ts');
+    const dir = tmp();
+    const alive = path.join(dir, 'AgenticPane.exe');
+    fs.writeFileSync(alive, 'x');
+    const links: Record<string, string> = {
+      [path.join(dir, 'AgenticPane.lnk')]: path.join(dir, 'gone', 'AgenticPane.exe'),
+      [path.join(dir, 'AgenticPane (2).lnk')]: alive,
+      [path.join(dir, 'Other.lnk')]: path.join(dir, 'gone', 'AgenticPane.exe'),
+      [path.join(dir, 'AgenticPane notes.lnk')]: path.join(dir, 'gone', 'notes.txt'),
+    };
+    for (const l of Object.keys(links)) fs.writeFileSync(l, '');
+    const fixed = repairLinks(
+      'C:\\new\\AgenticPane.exe',
+      [dir, path.join(dir, 'missing')],
+      (l) => links[l] ?? null,
+      (l, t) => {
+        links[l] = t;
+      },
+    );
+    expect(fixed).toEqual([path.join(dir, 'AgenticPane.lnk')]);
+    expect(links[path.join(dir, 'AgenticPane.lnk')]).toBe('C:\\new\\AgenticPane.exe');
+    expect(links[path.join(dir, 'Other.lnk')]).toBe(path.join(dir, 'gone', 'AgenticPane.exe'));
+  });
+});

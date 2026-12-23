@@ -148,3 +148,50 @@ export function cleanDownloads(dir: string, keep?: string) {
     if (full !== keep) fs.rmSync(full, { force: true });
   }
 }
+
+/**
+ * Up to 0.2.1 the installer put the app in a folder named after the code's package: "@agenticpanedesktop".
+ * An update from there moves it to "AgenticPane", next to it. Null when the app is where it should be.
+ */
+export function installDir(execPath: string): string | null {
+  const dir = path.win32.dirname(execPath);
+  return path.win32.basename(dir).toLowerCase() === '@agenticpanedesktop'
+    ? path.win32.join(path.win32.dirname(dir), 'AgenticPane')
+    : null;
+}
+
+/**
+ * The command line of the installer for an update: silent, then start the app. `/D=` must be last and has no
+ * quotes, even with spaces, so the line is written by hand (spawn's windowsVerbatimArguments).
+ */
+export const installerArgs = (dir: string | null) => ['/S', '--updated', '--force-run', ...(dir ? [`/D=${dir}`] : [])];
+
+/**
+ * Shortcuts of ours that point to a program that is gone (the app moved), pointed at this app again.
+ * The installer fixes the Start menu and the desktop. A taskbar pin only the app can fix.
+ */
+export function repairLinks(
+  execPath: string,
+  folders: string[],
+  read: (lnk: string) => string | null,
+  write: (lnk: string, target: string) => void,
+): string[] {
+  const fixed: string[] = [];
+  for (const folder of folders) {
+    let names: string[];
+    try {
+      names = fs.readdirSync(folder);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/^AgenticPane.*\.lnk$/i.test(name)) continue;
+      const lnk = path.join(folder, name);
+      const target = read(lnk);
+      if (!target || path.win32.basename(target).toLowerCase() !== 'agenticpane.exe' || fs.existsSync(target)) continue;
+      write(lnk, execPath);
+      fixed.push(lnk);
+    }
+  }
+  return fixed;
+}

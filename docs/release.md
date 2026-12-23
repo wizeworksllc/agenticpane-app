@@ -35,6 +35,12 @@ So a new daemon must always understand an older terminal host. When you change t
 
 Version 0.1.0 before this change ran from the app folder. It must be closed with **Stop all agents and quit** one last time before you replace it.
 
+## Shortcuts on a computer with test copies
+
+Electron points the Start menu shortcut `AgenticPane` at its own program each time it shows a Windows notification (the shortcut carries the ToastActivatorCLSID that notifications need). So a test copy from `release\<n>\win-unpacked` takes the shortcut over, and an update then starts that copy. A person with only the installed app never sees this. On this computer: run the installed app.
+
+An update from the old folder `@agenticpanedesktop` moves the app to `AgenticPane` (`installDir` in `src/main/updates.ts`). `build/installer.nsh` points the Start menu and desktop shortcuts at the new folder, and the app fixes a taskbar pin.
+
 ## What is missing
 
 1. **A signature.** Being set up: Azure Artifact Signing, as Wize Works LLC. See `code-signing.md`.
