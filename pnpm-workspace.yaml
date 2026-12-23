@@ -6,3 +6,11 @@ onlyBuiltDependencies:
   - electron-winstaller
   - esbuild
   - node-pty
+# Fixes for Dependabot alerts in the build tools (electron-builder 26.18.0 is
+# the newest and still asks for the old ones). They only read our own files.
+# plist stays at 3.1.0: version 5 has no `default` export, which the Mac
+# signing step needs. Only Mac builds use it. Check again before the Mac release.
+overrides:
+  tar@<8.0.2: ^8.1.12
+  semver@>=7.0.0 <7.8.6: ^7.8.6
+  minimatch@>=7.0.0 <11.0.8: ^11.0.22

@@ -10,7 +10,7 @@
   "dependencies": {
     "@agenticpane/remote": "workspace:*",
     "@electric-sql/pglite": "0.5.10",
-    "better-auth": "1.7.10",
+    "better-auth": "1.7.31",
     "kysely": "0.29.6",
     "kysely-pglite-dialect": "1.4.0",
     "pg": "8.23.1",
