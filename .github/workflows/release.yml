@@ -1,0 +1,85 @@
+# Builds the Windows installer and signs it with Azure Artifact Signing, as
+# Wize Works LLC. Started by hand: Actions, then "release", then "Run workflow".
+# docs/code-signing.md has the setup.
+#
+# Until the variable SIGN_READY is "true" (Microsoft has checked the company
+# and the certificate profile exists), it builds the installer WITHOUT a
+# signature, so the rest of the release path can be tested first.
+name: release
+on:
+  workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    # Only this environment can get the signing identity, and it accepts only
+    # main. So a pull request from a fork can never sign anything.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Electron does not download itself during the install.
+      - run: node node_modules/electron/install.js
+        working-directory: apps/desktop
+      - run: pnpm test
+      - run: pnpm build
+
+      # The signing identity has no role on the subscription, only the signer
+      # role on the certificate profile.
+      - if: vars.SIGN_READY == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.SIGN_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Make the installer, signed
+        if: vars.SIGN_READY == 'true'
+        working-directory: apps/desktop
+        env:
+          SIGN_PUBLISHER: ${{ vars.SIGN_PUBLISHER }}
+          SIGN_ENDPOINT: ${{ vars.SIGN_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.SIGN_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.SIGN_PROFILE }}
+        run: pnpm exec electron-builder --win --config electron-builder.release.cjs
+
+      - name: Make the installer, not signed
+        if: vars.SIGN_READY != 'true'
+        working-directory: apps/desktop
+        run: pnpm exec electron-builder --win --config electron-builder.yml
+
+      # A signed release must carry a valid signature from the expected
+      # publisher, on the installer and on the app inside it.
+      - name: Check the signatures
+        if: vars.SIGN_READY == 'true'
+        shell: pwsh
+        env:
+          SIGN_PUBLISHER: ${{ vars.SIGN_PUBLISHER }}
+        run: |
+          $files = @(Get-ChildItem apps/desktop/release/*.exe) + @(Get-Item apps/desktop/release/win-unpacked/AgenticPane.exe)
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            "$($f.Name): $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$($f.Name) has no valid signature" }
+            if ($s.SignerCertificate.Subject -notmatch [regex]::Escape("CN=$env:SIGN_PUBLISHER")) { throw "$($f.Name) is signed by someone else" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ vars.SIGN_READY == 'true' && 'installer-signed' || 'installer-not-signed' }}
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 30

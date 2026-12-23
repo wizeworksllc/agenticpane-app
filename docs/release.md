@@ -37,7 +37,7 @@ Version 0.1.0 before this change ran from the app folder. It must be closed with
 
 ## What is missing
 
-1. **A certificate.** Without it, Windows shows a warning when people install the app.
+1. **A signature.** Being set up: Azure Artifact Signing, as Wize Works LLC. See `code-signing.md`.
 2. **A place for the files.** Updates need an address to look at. Then we add automatic updates. Never update without asking.
 3. **A list of the licenses** of the libraries inside the app. The installer must carry it.
 
