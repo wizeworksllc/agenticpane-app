@@ -21,7 +21,7 @@ extraResources:
 npmRebuild: false
 asar: true
 electronLanguages: [en-US]
-# No upload address yet, so no automatic updates yet. See docs/release.md.
+# The app updates itself with its own code (src/main/updates.ts), not with electron-updater.
 publish: null
 win:
   icon: ../../images/AgenticPane-Logo-Pack/platform/windows/app-dark.ico

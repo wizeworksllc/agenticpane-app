@@ -19,7 +19,46 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Before 20 minutes of build: the version must be higher than the one published, or no installed app sees
+  # the new build as an update. Raise it with `pnpm bump`.
+  version:
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.SIGN_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: The version is new
+        run: |
+          set -euo pipefail
+          if ! az storage blob download --auth-mode login --account-name stagenticpaneprodcus -c downloads \
+              -n windows/latest.json -f latest.json --only-show-errors >/dev/null 2>&1; then
+            echo "Nothing published yet."; exit 0
+          fi
+          node -e '
+            const now = require("./latest.json").version, next = require("./apps/desktop/package.json").version;
+            const n = (v) => v.split("-")[0].split(".").map(Number);
+            const [a, b] = [n(next), n(now)];
+            const higher = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            if (higher <= 0) {
+              console.log(`::error::The version ${next} is not higher than the published ${now}. Run pnpm bump, then pnpm backup.`);
+              process.exit(1);
+            }
+            console.log(`${now} -> ${next}`);
+          '
+
   windows:
+    needs: version
+    # Runs also when `version` is skipped (publish off), never when it failed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 40
     # Only this environment can get the signing identity, and it accepts only

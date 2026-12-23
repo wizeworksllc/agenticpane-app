@@ -19,6 +19,7 @@
     "site": "pnpm --filter @agenticpane/site dev",
     "cloud": "pnpm --filter @agenticpane/web build && node apps/cloud/src/main.ts",
     "web": "pnpm --filter @agenticpane/web dev",
+    "bump": "node scripts/bump.mjs",
     "backup": "node scripts/backup.mjs"
   },
   "devDependencies": {

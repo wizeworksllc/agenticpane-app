@@ -24,6 +24,7 @@ import {
   Palette,
   PanelBottom,
   Plus,
+  RefreshCw,
   SquareTerminal,
   X,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ import {
   settingsAt,
   state,
 } from './store.ts';
+import { UpdatesPage } from './Update.tsx';
 import { UsageBarChoice, UsageSettings } from './Usage.tsx';
 
 export const SETTINGS_KEY = isMac ? '⌘,' : 'Ctrl+,';
@@ -72,6 +74,7 @@ const ALL_PAGES: { id: SettingsPage; name: string; icon: LucideIcon; about: stri
     icon: Globe,
     about: 'See and answer your agents from a browser, on any computer or phone.',
   },
+  { id: 'updates', name: 'Updates', icon: RefreshCw, about: 'New versions of AgenticPane, and when to look for them.' },
   { id: 'keys', name: 'Keys', icon: Keyboard, about: 'The keys for the app. All other keys go to the terminal.' },
 ];
 /** A browser has no code editor and no tools of its own. Its own page is about itself and the account. */
@@ -378,6 +381,7 @@ const BODY: Record<SettingsPage, () => ReactNode> = {
   usage: UsageSettings,
   agents: Agents,
   remote: remote ? remote.Page : RemotePage,
+  updates: UpdatesPage,
   keys: Keys,
 };
 

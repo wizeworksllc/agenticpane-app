@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,6 +134,27 @@ env.PATH = [
   ...(process.platform === 'win32' ? [`${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
 ].join(path.delimiter);
 delete env.ELECTRON_RUN_AS_NODE;
+
+// The cloud, for the update box: a newer version is out. Only "Check now" asks, so the box never covers other steps.
+const updates = http.createServer((req, res) => {
+  const base = `http://127.0.0.1:${updates.address().port}`;
+  if (req.url === '/api/update') return res.end(JSON.stringify({ ready: true, latest: `${base}/latest.json` }));
+  if (req.url === '/latest.json')
+    return res.end(
+      JSON.stringify({
+        version: '9.9.9',
+        file: 'windows/9.9.9-1/AgenticPane-Setup-9.9.9.exe',
+        size: 140_000_000,
+        sha256: 'a'.repeat(64),
+        signed: false,
+      }),
+    );
+  res.statusCode = 404;
+  res.end();
+});
+await new Promise((r) => updates.listen(0, '127.0.0.1', r));
+env.AGENTICPANE_UPDATE_SERVER = `http://127.0.0.1:${updates.address().port}`;
+env.AGENTICPANE_UPDATE_FIRST_CHECK_MS = String(24 * 60 * 60_000);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
@@ -1079,6 +1101,36 @@ try {
     assert.equal(after[ids.slow], before[ids.slow]);
   });
 
+  await step('a new version: Check now, the box in the corner that never takes the keyboard, and Skip', async () => {
+    await main.keyboard.press('Control+,');
+    const set = main.locator('[data-settings]');
+    await set.getByRole('button', { name: 'Updates', exact: true }).click();
+    await set.getByRole('button', { name: 'Check now' }).click();
+    await set.locator('[data-update-state]').getByText('Version 9.9.9 is ready.').waitFor();
+    await set.getByRole('button', { name: 'Update to 9.9.9' }).waitFor();
+    await main.keyboard.press('Escape');
+    const box = main.locator('[data-update-box]');
+    await box.getByText('AgenticPane 9.9.9 is ready').waitFor();
+    await box.getByText('An early test build, not signed yet.').waitFor();
+    assert.equal(
+      await main.evaluate(() => !!document.activeElement?.closest('[data-update-box]')),
+      false,
+      'the box took the keyboard',
+    );
+    await sleep(300);
+    await shot(main, '30-update-box');
+    await box.getByRole('button', { name: 'Skip this version' }).click();
+    await box.waitFor({ state: 'detached' });
+    const saved = JSON.parse(fs.readFileSync(path.join(data, 'app', 'updates.json'), 'utf8'));
+    assert.equal(saved.skipped, '9.9.9');
+    await main.keyboard.press('Control+,');
+    await set.getByRole('button', { name: 'Updates', exact: true }).click();
+    await set.locator('[data-update-state]').getByText('(you skipped it)').waitFor();
+    await sleep(300);
+    await shot(main, '30-update-settings');
+    await main.keyboard.press('Escape');
+  });
+
   await step('dark theme', async () => {
     await main.keyboard.press('Control+Shift+K');
     await main.getByPlaceholder(/Find a session/).fill('dark');
@@ -1107,6 +1159,7 @@ try {
     await shot(main, '29-land-dark');
   });
 
+  updates.close();
   assert.deepEqual(problems, [], 'the windows reported problems');
 } catch (e) {
   failed = e;

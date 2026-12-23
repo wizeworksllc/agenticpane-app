@@ -47,6 +47,7 @@ import {
   workspacesHere,
   zoomed,
 } from './store.ts';
+import { UpdateBox, useUpdates } from './Update.tsx';
 import { KeepAgentTokens } from './Usage.tsx';
 import { WorkspaceView } from './WorkspaceView.tsx';
 
@@ -220,6 +221,7 @@ export function App() {
   const shown = win ? shownIn(win) : [];
   const visible = s ? shown.flatMap((id) => agentsIn(s, id).map((a) => a.id)) : [];
   const key = visible.join(' ');
+  useUpdates();
 
   useEffect(() => {
     window.addEventListener('keydown', onKey, true);
@@ -294,6 +296,7 @@ export function App() {
       <Quit />
       <Settings />
       {ap.windowId === 'main' && atComputer && <PairQuestion />}
+      {ap.windowId === 'main' && atComputer && <UpdateBox />}
       {atComputer && (
         <>
           <LandDialog s={s} />

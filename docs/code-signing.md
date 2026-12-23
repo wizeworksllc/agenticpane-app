@@ -40,6 +40,8 @@ These variables are set when the infrastructure is released: `SIGN_CLIENT_ID`, `
 
 ## Make a release
 
+First raise the version: `pnpm bump` (or `pnpm bump minor`), then `pnpm backup`. The workflow refuses a version that is not higher than the published one, because no installed app would see it as new.
+
 In `wizeworksllc/agenticpane-app`: **Actions**, then **release**, then **Run workflow**. The signed installer is the artifact `installer-signed`, kept 30 days. The workflow fails if the installer or the app inside it has no valid signature from `SIGN_PUBLISHER`.
 
 Before `SIGN_READY` is `true`, the same workflow makes the artifact `installer-not-signed`.

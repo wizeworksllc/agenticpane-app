@@ -14,6 +14,30 @@ export interface EditorChoice {
   chosen: string | null;
 }
 
+/** New versions of the app. Only in the desktop app on Windows. */
+export interface UpdateStatus {
+  /** False in a build that cannot update itself (development, or not Windows). */
+  can: boolean;
+  current: string;
+  phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error';
+  /** The newer version, when there is one. Also when the person skipped it. */
+  latest: { version: string; size: number; signed: boolean } | null;
+  /** The version that the person chose to skip. */
+  skipped: string | null;
+  /** The person clicked Later: no box until the next check. */
+  later: boolean;
+  /** The person clicked Update: the box shows the download, and an error if it fails. */
+  asked: boolean;
+  /** 0 to 1 while the installer downloads. */
+  progress: number | null;
+  error: string | null;
+  checkedAt: number | null;
+  /** Look for a new version when the app starts, and every few hours. */
+  auto: boolean;
+}
+
+export type UpdateOp = 'get' | 'check' | 'install' | 'skip' | 'later' | 'auto-on' | 'auto-off';
+
 export interface AppEvents {
   daemon: DaemonEvent;
   /** False while the daemon is away. The terminals attach again when it is back. */
@@ -25,6 +49,7 @@ export interface AppEvents {
   ghost: { name: string };
   /** Only in the web app: the person changed what this browser may do. */
   rights: null;
+  update: UpdateStatus;
 }
 
 /**
@@ -71,4 +96,6 @@ export interface Bridge {
   /** Which agents this window shows. No alert is needed for an agent that the user looks at. */
   looking(agentIds: string[]): void;
   quit(stopAgents: boolean): void;
+  /** Only in the desktop app. Every op answers with the status after it. */
+  updates?(op: UpdateOp): Promise<UpdateStatus>;
 }

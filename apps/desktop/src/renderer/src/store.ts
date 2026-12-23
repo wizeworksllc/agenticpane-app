@@ -89,7 +89,7 @@ export const problem = cell<{ text: string; at: number } | null>(null);
 const tell = (e: unknown) => problem.set({ text: e instanceof Error ? e.message : String(e), at: Date.now() });
 export const openFolder = (workspaceOrAgentId: string) => ap.openFolder(workspaceOrAgentId).catch(tell);
 export const copyText = (text: string) => navigator.clipboard.writeText(text).catch(tell);
-export type SettingsPage = 'look' | 'terminals' | 'editor' | 'bar' | 'usage' | 'agents' | 'remote' | 'keys';
+export type SettingsPage = 'look' | 'terminals' | 'editor' | 'bar' | 'usage' | 'agents' | 'remote' | 'updates' | 'keys';
 /** The settings window, open at one page, or closed. */
 export const settingsAt = cell<SettingsPage | null>(null);
 

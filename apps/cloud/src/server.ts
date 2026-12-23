@@ -203,6 +203,18 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
       res.writeHead(302, { location: to, 'cache-control': 'no-store' });
       return res.end();
     }
+    // ---- updates for the installed desktop app: no account needed, the app is already on the computer
+    if (route === 'GET /api/update') {
+      if (!dl) return send(res, 200, { ready: false });
+      return send(res, 200, { ready: true, latest: dl.latestLink() });
+    }
+    if (route === 'GET /api/update/windows') {
+      if (!dl) throw new HttpError(503, 'The download is not ready yet.');
+      const to = dl.installerLink(url.searchParams.get('file') ?? '');
+      if (!to) throw new HttpError(400, 'This is not an AgenticPane installer.');
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+      return res.end();
+    }
     if (route === 'GET /api/health') return send(res, 200, { ok: true });
     throw new HttpError(404, 'Not found.');
   }

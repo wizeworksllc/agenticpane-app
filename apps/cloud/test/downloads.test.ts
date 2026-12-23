@@ -101,6 +101,16 @@ describe('the download routes', () => {
     expect((await get('/api/download/windows?file=windows%2Flatest.json', tester)).status).toBe(400);
   });
 
+  it('tells an installed app about a new version without an account', async () => {
+    const info = (await (await get('/api/update')).json()) as { ready: boolean; latest: string };
+    expect(info.ready).toBe(true);
+    expect(new URL(info.latest).pathname).toBe('/downloads/windows/latest.json');
+    const go = await get(`/api/update/windows?file=${encodeURIComponent(FILE)}`);
+    expect(go.status).toBe(302);
+    expect(new URL(go.headers.get('location')!).pathname).toBe(`/downloads/${FILE}`);
+    expect((await get('/api/update/windows?file=windows%2Flatest.json')).status).toBe(400);
+  });
+
   it('lets the page read latest.json from storage', async () => {
     const csp = (await get('/api/health')).headers.get('content-security-policy')!;
     expect(csp).toContain(`connect-src 'self' ws://localhost:1 https://${ACCOUNT}.blob.core.windows.net;`);

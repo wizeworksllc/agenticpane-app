@@ -19,6 +19,8 @@ async function start() {
   const { control, match, rescueWindows, showWindow, wins, winOf } = windows;
   const { tabDrag, closeGhost } = await import('./drag.ts');
   const { front, watchForAlerts } = await import('./alerts.ts');
+  const { startUpdates } = await import('./updater.ts');
+  startUpdates();
 
   // On Windows and Linux there is no menu bar. Its shortcuts would take keys away from the terminals.
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
