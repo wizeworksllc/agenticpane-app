@@ -112,23 +112,28 @@ function pictures(el: HTMLElement, t: Terminal, id: string) {
  * After a fast flick it goes on for a moment, and slows down.
  */
 function fingerScroll(el: HTMLElement, t: Terminal): () => void {
-  let last: { y: number; t: number } | null = null;
+  let last: { x: number; y: number; t: number } | null = null;
   let speed = 0;
   let flick = 0;
   let rest = 0;
-  const move = (px: number) => {
+  const move = (px: number, x: number, y: number) => {
     const screen = el.querySelector<HTMLElement>('.xterm-screen');
     const cell = screen && t.rows ? screen.offsetHeight / t.rows : 16;
     rest += px;
     const lines = Math.trunc(rest / cell);
     if (!lines) return;
     rest -= lines * cell;
-    if (t.buffer.active.type === 'normal') t.scrollLines(lines);
-    else
-      t.element?.dispatchEvent(
+    if (t.buffer.active.type === 'normal') return t.scrollLines(lines);
+    // A full-screen program, such as Claude Code: one wheel turn for each line, at the place of the finger. The
+    // terminal tells the program (or presses the arrow keys for one that does not read the mouse).
+    const target = screen ?? t.element;
+    for (let i = 0; i < Math.abs(lines); i++)
+      target?.dispatchEvent(
         new WheelEvent('wheel', {
-          deltaY: lines,
+          deltaY: Math.sign(lines),
           deltaMode: WheelEvent.DOM_DELTA_LINE,
+          clientX: x,
+          clientY: y,
           bubbles: true,
           cancelable: true,
         }),
@@ -139,7 +144,7 @@ function fingerScroll(el: HTMLElement, t: Terminal): () => void {
     (e) => {
       cancelAnimationFrame(flick);
       const p = e.touches[0];
-      last = p && e.touches.length === 1 ? { y: p.clientY, t: e.timeStamp } : null;
+      last = p && e.touches.length === 1 ? { x: p.clientX, y: p.clientY, t: e.timeStamp } : null;
       speed = 0;
       rest = 0;
     },
@@ -152,17 +157,19 @@ function fingerScroll(el: HTMLElement, t: Terminal): () => void {
       if (!last || !p) return;
       const dy = last.y - p.clientY;
       speed = dy / Math.max(1, e.timeStamp - last.t);
-      last = { y: p.clientY, t: e.timeStamp };
-      move(dy);
+      last = { x: p.clientX, y: p.clientY, t: e.timeStamp };
+      move(dy, p.clientX, p.clientY);
     },
     { passive: true },
   );
   el.addEventListener('touchend', () => {
+    const at = last;
     last = null;
+    if (!at) return;
     let v = speed * 16;
     const go = () => {
       if (Math.abs(v) < 0.5) return;
-      move(v);
+      move(v, at.x, at.y);
       v *= 0.94;
       flick = requestAnimationFrame(go);
     };
@@ -234,7 +241,8 @@ export function Term({ agent }: { agent: Agent }) {
      * True while this screen is the one in use, so its size counts. A pane can change its size without the person,
      * such as when a question bar goes away on both screens at once. Then only the screen in use takes the size.
      */
-    let mine = true;
+    // A browser starts as a guest: opening the page must not change the terminals on the computer.
+    let mine = !remote;
     /** The sizes that this screen asked for last. Their echo from the computer can come after a newer one. */
     const sent: string[] = [];
     let gone = false;
@@ -295,17 +303,35 @@ export function Term({ agent }: { agent: Agent }) {
     const watcher = new ResizeObserver(later);
     watcher.observe(el);
 
-    // The person is back on this screen: it takes the size again. Any press or key in the window counts.
+    // The person is back on this screen: it takes the size again.
     const use = () => {
       if (document.visibilityState !== 'visible') return;
       mine = true;
       fit();
     };
-    window.addEventListener('focus', use);
-    document.addEventListener('visibilitychange', use);
-    window.addEventListener('pointerdown', use, true);
-    window.addEventListener('keydown', use, true);
-    el.addEventListener('pointerdown', use);
+    // On the computer any press or key in the window counts. In a browser only this terminal counts: a tap on it
+    // (not a scroll), a key in it, or a line from the typing box (ap-use). Panes that you do not see never count.
+    const global = !remote;
+    let down: { x: number; y: number } | null = null;
+    const press = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const release = (e: PointerEvent) => {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) use();
+      down = null;
+    };
+    if (global) {
+      window.addEventListener('focus', use);
+      document.addEventListener('visibilitychange', use);
+      window.addEventListener('pointerdown', use, true);
+      window.addEventListener('keydown', use, true);
+      el.addEventListener('pointerdown', use);
+    } else {
+      el.addEventListener('pointerdown', press);
+      el.addEventListener('pointerup', release);
+      el.addEventListener('keydown', use, true);
+    }
+    el.addEventListener('ap-use', use);
 
     const off = ap.on('daemon', (m) => {
       if (m.ev === 'term.size' && m.id === id) {
@@ -369,10 +395,12 @@ export function Term({ agent }: { agent: Agent }) {
       gone = true;
       stopScroll();
       clearTimeout(timer);
-      window.removeEventListener('focus', use);
-      document.removeEventListener('visibilitychange', use);
-      window.removeEventListener('pointerdown', use, true);
-      window.removeEventListener('keydown', use, true);
+      if (global) {
+        window.removeEventListener('focus', use);
+        document.removeEventListener('visibilitychange', use);
+        window.removeEventListener('pointerdown', use, true);
+        window.removeEventListener('keydown', use, true);
+      }
       watcher.disconnect();
       off();
       offPrefs();

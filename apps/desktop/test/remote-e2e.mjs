@@ -229,14 +229,19 @@ try {
   });
 
   await step(
-    'the screen in use sets the size: the browser wraps for itself, and the computer takes it back',
+    'the screen in use sets the size: opening the page changes nothing, a tap makes the browser wrap for itself, and the computer takes it back',
     async () => {
       const view = (w) =>
         w
           .locator(`[data-term="${agent.id}"]`)
           .evaluate((el) => ({ cols: el.terminal.cols, rows: el.terminal.rows, font: el.terminal.options.fontSize }));
-      // The browser opened the terminal last, so the agent wraps its text for the phone, at the normal letter size.
       const desk = await view(main);
+      // Opening the page changes nothing on the computer: the browser shows the computer's size, with smaller letters.
+      await sleep(800);
+      assert.equal((await view(main)).cols, desk.cols, 'the computer kept its size when the page opened');
+      await until(async () => (await view(page)).cols === desk.cols, 'the phone shows the size of the computer');
+      // A tap on the terminal: the agent wraps its text for the phone, at the normal letter size.
+      await page.locator(`[data-term="${agent.id}"]`).click();
       await until(async () => {
         const [p, m] = [await view(page), await view(main)];
         return p.cols === m.cols && p.cols < 60 && p.font === desk.font;
@@ -431,6 +436,40 @@ try {
       el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: at(500), bubbles: true }));
     });
     await until(async () => (await top()) < before - 5, 'the terminal scrolls back');
+  });
+
+  await step('on a phone: a finger scrolls a full-screen program, such as Claude Code, with wheel turns', async () => {
+    const box = page.locator(`[data-pane="${second.id}"] [data-term]`);
+    // Only this screen switches: the alternate screen, and the program reads the mouse (SGR).
+    await box.evaluate(
+      (el) =>
+        new Promise((ok) => {
+          window.__sent = '';
+          window.__listen = el.terminal.onData((d) => {
+            window.__sent += d;
+          });
+          el.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h', ok);
+        }),
+    );
+    await box.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const at = (y) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: y })];
+      const y0 = r.top + 40;
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: at(y0), changedTouches: at(y0), bubbles: true }));
+      for (let y = y0 + 10; y <= y0 + 200; y += 10)
+        el.dispatchEvent(new TouchEvent('touchmove', { touches: at(y), changedTouches: at(y), bubbles: true }));
+      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: at(y0 + 200), bubbles: true }));
+    });
+    // A finger down is a wheel turn up: button 64.
+    await until(() => page.evaluate(() => (window.__sent.match(/\x1b\[<64;/g) ?? []).length > 3), 'wheel turns up');
+    await box.evaluate(
+      (el) =>
+        new Promise((ok) => {
+          window.__listen.dispose();
+          el.terminal.write('\x1b[?1006l\x1b[?1000l\x1b[?1049l', ok);
+        }),
+    );
   });
 
   await step('on a phone: two workspaces side by side on a wide screen, and the sheet picks either one', async () => {

@@ -31,6 +31,7 @@ async function sendPicture(id: string, f: File) {
   if (!path) return;
   const text = `${/\s/.test(path) ? `"${path}"` : path} `;
   const el = document.querySelector<HTMLElement & { terminal?: { paste(t: string): void } }>(`[data-term="${id}"]`);
+  el?.dispatchEvent(new Event('ap-use'));
   if (el?.terminal) el.terminal.paste(text);
   else void ask('term.write', { id, data: text });
 }
@@ -42,7 +43,11 @@ export function TypeArea({ agent, onTyping }: { agent: Agent; onTyping?: (on: bo
   const file = useRef<HTMLInputElement>(null);
   const canType = useCan('term.write');
   const shell = agent.cli === 'shell';
-  const send = (data: string) => void ask('term.write', { id: agent.id, data });
+  const send = (data: string) => {
+    // This screen is in use for this terminal now, so the agent wraps its text for this screen.
+    document.querySelector(`[data-term="${agent.id}"]`)?.dispatchEvent(new Event('ap-use'));
+    void ask('term.write', { id: agent.id, data });
+  };
   const typing = (on: boolean) => {
     setOpen(on);
     onTyping?.(on);
