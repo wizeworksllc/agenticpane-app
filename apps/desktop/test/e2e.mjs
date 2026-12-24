@@ -11,6 +11,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright-core';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
+import { keepLinks } from './keep-links.mjs';
+
+keepLinks();
 
 const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packaged = process.argv[2];

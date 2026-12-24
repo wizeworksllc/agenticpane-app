@@ -167,6 +167,31 @@ export function installDir(execPath: string): string | null {
 export const installerArgs = (dir: string | null) => ['/S', '--updated', '--force-run', ...(dir ? [`/D=${dir}`] : [])];
 
 /**
+ * Starts the installer and waits until Windows has started it. Only then may the app close.
+ * The program name gets its quotes through argv0: with windowsVerbatimArguments Node adds none. A quoted `file`
+ * fails (ENOENT), which is the bug that stopped every update from 0.2.2.
+ */
+export function runInstaller(
+  exe: string,
+  args: string[],
+  run: typeof import('node:child_process').spawn,
+): Promise<void> {
+  return new Promise((ok, fail) => {
+    const c = run(exe, args, {
+      argv0: `"${exe}"`,
+      detached: true,
+      stdio: 'ignore',
+      windowsVerbatimArguments: true,
+    });
+    c.once('error', (e) => fail(new Error(`The installer did not start: ${e.message}`)));
+    c.once('spawn', () => {
+      c.unref();
+      ok();
+    });
+  });
+}
+
+/**
  * Shortcuts of ours that point to a program that is gone (the app moved), pointed at this app again.
  * The installer fixes the Start menu and the desktop. A taskbar pin only the app can fix.
  */

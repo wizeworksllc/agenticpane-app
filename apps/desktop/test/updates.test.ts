@@ -177,3 +177,50 @@ describe('moving an old install', () => {
     expect(links[path.join(dir, 'Other.lnk')]).toBe(path.join(dir, 'gone', 'AgenticPane.exe'));
   });
 });
+
+describe('starting the installer', () => {
+  it.skipIf(process.platform !== 'win32')(
+    'starts a program in a folder with a space, with its name in quotes and /D= last without quotes',
+    async () => {
+      const { spawn } = await import('node:child_process');
+      const { runInstaller } = await import('../src/main/updates.ts');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap installer '));
+      const exe = path.join(dir, 'Setup Test.exe');
+      fs.copyFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), exe);
+      const out = path.join(dir, 'line.txt');
+      await runInstaller(exe, ['/c', `echo %CMDCMDLINE%>"${out}"`, '/D=C:\\Some Folder\\AgenticPane'], spawn);
+      for (let i = 0; i < 50 && !fs.existsSync(out); i++) await new Promise((r) => setTimeout(r, 100));
+      const line = fs.readFileSync(out, 'utf8').trim();
+      expect(line.startsWith(`"${exe}" /c`)).toBe(true);
+      expect(line.endsWith('/D=C:\\Some Folder\\AgenticPane')).toBe(true);
+    },
+  );
+
+  it('says so when the installer does not start, and does not crash', async () => {
+    const { spawn } = await import('node:child_process');
+    const { runInstaller } = await import('../src/main/updates.ts');
+    const gone = path.join(os.tmpdir(), 'no such folder', 'AgenticPane-Setup-9.9.9.exe');
+    await expect(runInstaller(gone, ['/S'], spawn)).rejects.toThrow(/did not start/);
+  });
+});
+
+describe('the copy of the background programs', () => {
+  it('is made again when half of it is gone', async () => {
+    const { installRuntime } = await import('../src/main/runtime.ts');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-runtime-'));
+    const from = path.join(root, 'app');
+    fs.mkdirSync(path.join(from, 'node_modules', 'node-pty'), { recursive: true });
+    const node = process.platform === 'win32' ? 'node.exe' : 'node';
+    for (const f of [node, 'daemon.mjs', 'pty-host.mjs']) fs.writeFileSync(path.join(from, f), f);
+    fs.writeFileSync(path.join(from, 'id'), 'abc123\n');
+    const data = path.join(root, 'data');
+    const first = await installRuntime(from, data);
+    expect(fs.existsSync(first.node)).toBe(true);
+    // As after a cleanup by another version that stopped halfway.
+    for (const f of [node, 'daemon.mjs', 'pty-host.mjs', 'id']) fs.rmSync(path.join(first.dir, f));
+    const again = await installRuntime(from, data);
+    expect(again.dir).toBe(first.dir);
+    expect(fs.readFileSync(again.node, 'utf8')).toBe(node);
+    expect(fs.existsSync(path.join(again.dir, 'daemon.mjs'))).toBe(true);
+  });
+});

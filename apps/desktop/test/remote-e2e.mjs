@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url';
 import { _electron, chromium } from 'playwright-core';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
 import { startCloud } from '../../cloud/src/server.ts';
+import { keepLinks } from './keep-links.mjs';
+
+keepLinks();
 
 const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webDir = path.join(desktop, '..', 'web', 'dist');

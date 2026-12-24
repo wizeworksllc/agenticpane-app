@@ -15,6 +15,7 @@ import {
   newer,
   ours,
   repairLinks,
+  runInstaller,
   signerOf,
 } from './updates.ts';
 import { send, wins } from './windows.ts';
@@ -95,7 +96,8 @@ export function startUpdates() {
       // their own program outside the app folder, so the agents go on.
       // An app in the old folder moves to the new one (installDir).
       const args = installerArgs(app.isPackaged ? installDir(process.execPath) : null);
-      spawn(`"${exe}"`, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
+      // If the installer does not start, the app stays open and the box says why.
+      await runInstaller(exe, args, spawn);
       setTimeout(() => app.quit(), 300);
     } catch (e) {
       installing = false;

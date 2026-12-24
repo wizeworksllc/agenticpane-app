@@ -8,6 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { _electron } from 'playwright-core';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
+import { keepLinks } from './keep-links.mjs';
+
+keepLinks();
 
 const [, , oldApp, newApp] = process.argv;
 const exe = process.platform === 'win32' ? 'AgenticPane.exe' : 'agenticpane';

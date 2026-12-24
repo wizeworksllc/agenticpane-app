@@ -52,3 +52,9 @@ An update from the old folder `@agenticpanedesktop` moves the app to `AgenticPan
 `apps/site` is agenticpane.com: plain files, no database, no secrets. To see it on your computer: `pnpm site`.
 
 `.github/workflows/site.yml` builds it and puts it on the shared cluster after each change on `main`. The route, the DNS and the Azure identity are in `wizeworksllc/wize-infrastructure`. That must be released first.
+
+## Versions 0.2.2 and 0.2.3 cannot update themselves
+
+Their updater started the installer with quotes around the program name, and Windows did not find it. The app then crashed, and nothing was installed. 0.2.4 fixes this (`runInstaller` in `apps/desktop/src/main/updates.ts`). A person on 0.2.2 or 0.2.3 installs 0.2.4 once by hand, with the Download button on app.agenticpane.com. After that, updates work again.
+
+The app tests (`test/e2e.mjs`, `test/remote-e2e.mjs`, `test/update.mjs`) save the AgenticPane shortcuts before they start and put them back at the end (`test/keep-links.mjs`), so a test copy no longer takes the Start menu shortcut.
