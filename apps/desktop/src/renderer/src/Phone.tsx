@@ -41,6 +41,7 @@ import { AgentBadge, nameOf, StateBadge, StateMark, WorkTime } from './status.ts
 import {
   agentsIn,
   ask,
+  cell,
   focused,
   goTo,
   linkUp,
@@ -57,6 +58,12 @@ import { TypeArea } from './Typing.tsx';
 const labelOf = (s: AppState, a: Agent) => s.clis.find((c) => c.id === a.cli)?.label ?? a.cli;
 const toolColor = (a: Agent) => `var(--tool-${a.cli}, var(--color-base-content))`;
 const waits = (a: Agent) => a.status === 'needs';
+
+/**
+ * The workspace on the phone. A phone shows one workspace, but the browser may remember two side by side from a
+ * wide screen. Then the layout alone does not say which one the phone shows, so the phone keeps its own choice.
+ */
+const phoneAt = cell<string | null>(null);
 
 /**
  * The size of the part of the page that you see. On a phone the keyboard covers the bottom of the page, and the page
@@ -88,19 +95,21 @@ function lineOf(a: Agent) {
 
 function Top({
   s,
+  workspaceId,
   agent,
   all,
   typing,
   openSheet,
 }: {
   s: AppState;
+  workspaceId: string | null;
   agent: Agent | undefined;
   all: boolean;
   typing: boolean;
   openSheet: () => void;
 }) {
   const up = linkUp.use();
-  const w = agent ? workspaceOf(s, agent.workspaceId) : undefined;
+  const w = workspaceOf(s, workspaceId);
   const canRestart = useCan('agent.restart');
   const canStop = useCan('agent.stop');
   const canType = useCan('term.write');
@@ -314,10 +323,10 @@ function DockButton({
       disabled={disabled}
       onClick={onClick}
       {...data}
-      className={`relative flex h-14 min-w-14 max-w-24 flex-1 flex-col items-center justify-center gap-1 rounded-box px-1 text-[11px] font-semibold disabled:opacity-40 ${
+      className={`relative flex h-[60px] min-w-[60px] max-w-24 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] font-semibold transition-colors disabled:opacity-40 ${
         on
-          ? 'bg-base-300 text-base-content before:absolute before:-top-1.5 before:inset-x-[30%] before:h-[3px] before:rounded-b before:bg-primary'
-          : 'ink-idle'
+          ? 'bg-base-100 text-base-content shadow-sm ring-1 ring-base-300 after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-primary'
+          : 'ink-idle active:bg-base-300'
       }`}
     >
       {children}
@@ -345,45 +354,49 @@ function Dock({
   const canStart = useCan('agent.start');
   const waiting = s.agents.filter(waits).length;
   return (
-    <nav
-      aria-label="Panes"
-      data-dock
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-t border-base-300 bg-base-200 px-2 pt-2 pb-[max(0.375rem,env(safe-area-inset-bottom))]"
-    >
-      <DockButton label="All panes" on={all} onClick={showAll} data={{ 'data-all': '' }}>
-        <span className="relative grid size-8 place-items-center rounded-field bg-base-300">
-          <LayoutGrid className="size-4.5" aria-hidden />
-          {waiting > 0 && <StateMark status="needs" count={waiting} />}
-        </span>
-        All
-      </DockButton>
-      {agents.map((a) => {
-        const name = nameOf(a, labelOf(s, a)) ?? labelOf(s, a);
-        return (
-          <DockButton
-            key={a.id}
-            label={`${name} (${labelOf(s, a)}, ${STATUS_WORDS[a.status]})`}
-            on={!all && a.id === current?.id}
-            onClick={() => pick(a)}
-            data={{ 'data-dock-pane': a.id }}
-          >
-            <Avatar a={a} s={s} />
-            <span className="w-full truncate px-0.5 text-center">{name}</span>
-          </DockButton>
-        );
-      })}
-      <DockButton
-        label="New pane"
-        disabled={!canStart || !workspaceId}
-        title={canStart ? undefined : NOT_ALLOWED}
-        onClick={() => workspaceId && newAgentFor.set(workspaceId)}
+    <div className="shrink-0 bg-base-100 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav
+        aria-label="Panes"
+        data-dock
+        className="flex items-center gap-1 overflow-x-auto rounded-[22px] border border-base-300 bg-base-200/95 p-1.5 shadow-[0_10px_30px_rgb(0_0_0/0.35)] backdrop-blur-md"
       >
-        <span className="grid size-8 place-items-center rounded-field bg-primary/20 ink-brand">
-          <Plus className="size-4.5" aria-hidden />
-        </span>
-        New
-      </DockButton>
-    </nav>
+        <DockButton label="All panes" on={all} onClick={showAll} data={{ 'data-all': '' }}>
+          <span className="relative grid size-8 place-items-center rounded-field bg-base-300">
+            <LayoutGrid className="size-4.5" aria-hidden />
+            {waiting > 0 && <StateMark status="needs" count={waiting} />}
+          </span>
+          All
+        </DockButton>
+        <span className="h-9 w-px shrink-0 bg-base-300" aria-hidden />
+        {agents.map((a) => {
+          const name = nameOf(a, labelOf(s, a)) ?? labelOf(s, a);
+          return (
+            <DockButton
+              key={a.id}
+              label={`${name} (${labelOf(s, a)}, ${STATUS_WORDS[a.status]})`}
+              on={!all && a.id === current?.id}
+              onClick={() => pick(a)}
+              data={{ 'data-dock-pane': a.id }}
+            >
+              <Avatar a={a} s={s} />
+              <span className="w-full truncate px-0.5 text-center">{name}</span>
+            </DockButton>
+          );
+        })}
+        {agents.length > 0 && <span className="h-9 w-px shrink-0 bg-base-300" aria-hidden />}
+        <DockButton
+          label="New pane"
+          disabled={!canStart || !workspaceId}
+          title={canStart ? undefined : NOT_ALLOWED}
+          onClick={() => workspaceId && newAgentFor.set(workspaceId)}
+        >
+          <span className="grid size-8 place-items-center rounded-field bg-primary/20 ink-brand">
+            <Plus className="size-4.5" aria-hidden />
+          </span>
+          New
+        </DockButton>
+      </nav>
+    </div>
   );
 }
 
@@ -584,24 +597,35 @@ function Sheet({
 // ---------- the whole desk
 
 export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
-  const workspaceId = win.active;
-  const agents = workspaceId ? agentsIn(s, workspaceId) : [];
   const now = focused.use();
+  const at = phoneAt.use();
+  // The pane that has the keyboard brings its workspace, such as after a search.
+  const front = s.agents.find((a) => a.id === now)?.workspaceId;
+  useEffect(() => {
+    if (front) phoneAt.set(front);
+  }, [now]);
+  const workspaceId = at && s.workspaces.some((w) => w.id === at) ? at : win.active;
+  const agents = workspaceId ? agentsIn(s, workspaceId) : [];
   const current = agents.find((a) => a.id === now) ?? agents[0];
   const [all, setAll] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [typing, setTyping] = useState(false);
   const seen = useSeen();
+  const canStart = useCan('agent.start');
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   const pick = (a: Agent) => {
     setAll(false);
     setSheet(false);
+    phoneAt.set(a.workspaceId);
     void goTo(a);
   };
   const show = (id: string) => {
     setAll(false);
     setSheet(false);
+    phoneAt.set(id);
+    const first = agentsIn(s, id)[0];
+    if (first) focused.set(first.id);
     showWorkspace(id);
   };
   const step = (by: number) => {
@@ -630,7 +654,7 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
       style={seen ? { top: seen.top, height: seen.height } : { top: 0, bottom: 0 }}
       data-phone
     >
-      <Top s={s} agent={current} all={all} typing={typing} openSheet={() => setSheet(true)} />
+      <Top s={s} workspaceId={workspaceId} agent={current} all={all} typing={typing} openSheet={() => setSheet(true)} />
       <div className="relative min-h-0 flex-1" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <Review s={s} />
         {agents.map((a) => (
@@ -662,6 +686,8 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
               actions={
                 workspaceId && (
                   <Button
+                    disabled={!canStart}
+                    title={canStart ? undefined : NOT_ALLOWED}
                     color="primary"
                     iconStart={<Plus className="size-4" />}
                     onClick={() => newAgentFor.set(workspaceId)}

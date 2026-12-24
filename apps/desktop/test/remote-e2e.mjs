@@ -37,6 +37,10 @@ const git = (cwd, ...args) => {
 fs.mkdirSync(project, { recursive: true });
 git(project, 'init', '-q', '-b', 'main');
 git(project, 'commit', '-q', '--allow-empty', '-m', 'first');
+const project2 = path.join(root, 'WizeWorks', 'NounIQ');
+fs.mkdirSync(project2, { recursive: true });
+git(project2, 'init', '-q', '-b', 'main');
+git(project2, 'commit', '-q', '--allow-empty', '-m', 'first');
 fs.mkdirSync(bin);
 fs.copyFileSync(path.join(desktop, 'test', 'fake-claude.mjs'), path.join(bin, 'claude.mjs'));
 fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}"  "%~dp0\\claude.mjs" %*\r\n`);
@@ -405,6 +409,61 @@ try {
     await page.getByRole('button', { name: 'Esc' }).click();
     await page.getByRole('textbox', { name: 'Type to the agent' }).blur();
     await page.locator('[data-dock]').waitFor();
+  });
+
+  await step('on a phone: a finger scrolls the terminal back', async () => {
+    const box = page.locator(`[data-pane="${second.id}"] [data-term]`);
+    // Lines that only this screen shows, so that there is something to scroll back to.
+    await box.evaluate(
+      (el) =>
+        new Promise((ok) => el.terminal.write(Array.from({ length: 120 }, (_, i) => `line ${i}`).join('\r\n'), ok)),
+    );
+    const top = () => box.evaluate((el) => el.terminal.buffer.active.viewportY);
+    const before = await top();
+    await box.evaluate((el) => {
+      const at = (y) => [new Touch({ identifier: 1, target: el, clientX: 150, clientY: y })];
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: at(200), changedTouches: at(200), bubbles: true }));
+      for (let y = 210; y <= 500; y += 10)
+        el.dispatchEvent(new TouchEvent('touchmove', { touches: at(y), changedTouches: at(y), bubbles: true }));
+      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: at(500), bubbles: true }));
+    });
+    await until(async () => (await top()) < before - 5, 'the terminal scrolls back');
+  });
+
+  await step('on a phone: two workspaces side by side on a wide screen, and the sheet picks either one', async () => {
+    const w2 = await call('workspace.add', { path: project2 });
+    // As if the wide screen of this browser showed both, side by side. The phone must know the workspace first.
+    await until(
+      () =>
+        page
+          .evaluate(
+            (id) =>
+              window.ap.call('layout.apply', {
+                change: { kind: 'split', workspaceId: id, windowId: 'main', side: 'right' },
+              }),
+            w2.id,
+          )
+          .then(() => true),
+      'the two workspaces side by side',
+    );
+    const name = page.locator('[data-workspaces-button]');
+    for (const [id, words] of [
+      [w2.id, 'NounIQ'],
+      [w.id, 'AgenticPane'],
+      [w2.id, 'NounIQ'],
+    ]) {
+      await name.click();
+      await page.locator(`[data-sheet-workspace="${id}"]`).click();
+      await page.locator(`[data-sheet-workspace="${id}"]`).waitFor({ state: 'detached' });
+      await until(async () => (await name.textContent())?.includes(words), `the top says ${words}`);
+    }
+    await page.screenshot({ path: path.join(shots, '17b-phone-other-workspace.png') });
+    // A pane of the first workspace, from the cards, brings its workspace back.
+    await page.locator('[data-all]').click();
+    await page.getByRole('tab', { name: 'AgenticPane' }).click();
+    await page.locator(`[data-card="${agent.id}"]`).click();
+    await until(async () => (await name.textContent())?.includes('AgenticPane'), 'the top follows the card');
+    await until(() => page.locator(`[data-pane="${agent.id}"]`).isVisible(), 'and shows its pane');
   });
 
   await step('a tablet held tall shows the small sidebar and the panes', async () => {

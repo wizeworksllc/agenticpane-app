@@ -106,6 +106,71 @@ function pictures(el: HTMLElement, t: Terminal, id: string) {
   });
 }
 
+/**
+ * A finger scrolls the terminal. A drag up or down moves the text line by line. In a full-screen program, which has no
+ * lines to scroll back to, it turns into wheel turns, and the terminal tells the program to scroll.
+ * After a fast flick it goes on for a moment, and slows down.
+ */
+function fingerScroll(el: HTMLElement, t: Terminal): () => void {
+  let last: { y: number; t: number } | null = null;
+  let speed = 0;
+  let flick = 0;
+  let rest = 0;
+  const move = (px: number) => {
+    const screen = el.querySelector<HTMLElement>('.xterm-screen');
+    const cell = screen && t.rows ? screen.offsetHeight / t.rows : 16;
+    rest += px;
+    const lines = Math.trunc(rest / cell);
+    if (!lines) return;
+    rest -= lines * cell;
+    if (t.buffer.active.type === 'normal') t.scrollLines(lines);
+    else
+      t.element?.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: lines,
+          deltaMode: WheelEvent.DOM_DELTA_LINE,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+  };
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      cancelAnimationFrame(flick);
+      const p = e.touches[0];
+      last = p && e.touches.length === 1 ? { y: p.clientY, t: e.timeStamp } : null;
+      speed = 0;
+      rest = 0;
+    },
+    { passive: true },
+  );
+  el.addEventListener(
+    'touchmove',
+    (e) => {
+      const p = e.touches[0];
+      if (!last || !p) return;
+      const dy = last.y - p.clientY;
+      speed = dy / Math.max(1, e.timeStamp - last.t);
+      last = { y: p.clientY, t: e.timeStamp };
+      move(dy);
+    },
+    { passive: true },
+  );
+  el.addEventListener('touchend', () => {
+    last = null;
+    let v = speed * 16;
+    const go = () => {
+      if (Math.abs(v) < 0.5) return;
+      move(v);
+      v *= 0.94;
+      flick = requestAnimationFrame(go);
+    };
+    if (Math.abs(v) > 4) flick = requestAnimationFrame(go);
+  });
+  return () => cancelAnimationFrame(flick);
+}
+
 const colors = () => ({
   theme: {
     background: css('--terminal-background'),
@@ -152,6 +217,7 @@ export function Term({ agent }: { agent: Agent }) {
     // On a touch screen a tap scrolls or picks the pane. It does not open the keyboard: typing goes in the box below.
     if (touch) t.textarea?.setAttribute('inputmode', 'none');
     pictures(el, t, id);
+    const stopScroll = fingerScroll(el, t);
     // A browser draws the normal way: graphics on phones and in some browsers lose their context too often.
     if (!remote)
       try {
@@ -301,6 +367,7 @@ export function Term({ agent }: { agent: Agent }) {
     });
     return () => {
       gone = true;
+      stopScroll();
       clearTimeout(timer);
       window.removeEventListener('focus', use);
       document.removeEventListener('visibilitychange', use);
