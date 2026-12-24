@@ -105,6 +105,8 @@ export const OPS = {
     data: z.string().min(1).max(14_000_000),
   }),
   'term.resize': z.object({ id, cols: cells, rows: cells }),
+  /** A browser is done with the size that it set: the terminal gets the size of the computer's own window back. */
+  'term.release': z.object({ id }),
   /**
    * Mouse wheel turns for a full-screen program, such as Claude Code, which scrolls its own view. Only wheel reports
    * get through (SGR and the old form), so a browser that may only read can scroll but cannot type.

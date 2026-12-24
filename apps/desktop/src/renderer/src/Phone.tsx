@@ -25,6 +25,8 @@ import {
   GitBranch,
   LayoutGrid,
   Lock,
+  Maximize2,
+  Minimize2,
   Monitor,
   Plus,
   Search,
@@ -100,6 +102,7 @@ function Top({
   all,
   typing,
   openSheet,
+  maximize,
 }: {
   s: AppState;
   workspaceId: string | null;
@@ -107,6 +110,7 @@ function Top({
   all: boolean;
   typing: boolean;
   openSheet: () => void;
+  maximize: (() => void) | null;
 }) {
   const up = linkUp.use();
   const w = workspaceOf(s, workspaceId);
@@ -131,6 +135,19 @@ function Top({
           <ChevronDown className="size-4 shrink-0" aria-hidden />
         </button>
         <span className="flex-1" />
+        {maximize && (
+          <Button
+            variant="ghost"
+            color="neutral"
+            shape="square"
+            aria-label="Terminal full screen"
+            title="Terminal full screen"
+            onClick={maximize}
+            data-maximize
+          >
+            <Maximize2 className="size-5" />
+          </Button>
+        )}
         <Button variant="ghost" color="neutral" shape="square" aria-label="Search" onClick={() => searchOpen.set(true)}>
           <Search className="size-5" />
         </Button>
@@ -610,8 +627,20 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
   const [all, setAll] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [typing, setTyping] = useState(false);
+  /** Only the terminal on the screen, to read and scroll. A question still shows. */
+  const [big, setBig] = useState(false);
   const seen = useSeen();
   const canStart = useCan('agent.start');
+  // The pane that you leave gives the size back to the computer, if this phone had set it by typing.
+  const inFront = !all && current ? current.id : null;
+  const before = useRef<string | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    before.current = inFront;
+    if (was && was !== inFront) document.querySelector(`[data-term="${was}"]`)?.dispatchEvent(new Event('ap-release'));
+  }, [inFront]);
+  // Full screen ends when the pane changes.
+  useEffect(() => setBig(false), [inFront]);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   const pick = (a: Agent) => {
@@ -654,7 +683,17 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
       style={seen ? { top: seen.top, height: seen.height } : { top: 0, bottom: 0 }}
       data-phone
     >
-      <Top s={s} workspaceId={workspaceId} agent={current} all={all} typing={typing} openSheet={() => setSheet(true)} />
+      {!big && (
+        <Top
+          s={s}
+          workspaceId={workspaceId}
+          agent={current}
+          all={all}
+          typing={typing}
+          openSheet={() => setSheet(true)}
+          maximize={!all && current ? () => setBig(true) : null}
+        />
+      )}
       <div className="relative min-h-0 flex-1" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <Review s={s} />
         {agents.map((a) => (
@@ -672,6 +711,20 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
             <Term agent={a} />
           </section>
         ))}
+        {big && current && !all && (
+          <Button
+            variant="soft"
+            color="neutral"
+            shape="square"
+            aria-label="Leave full screen"
+            title="Leave full screen"
+            onClick={() => setBig(false)}
+            className="absolute top-2 right-2 z-10 shadow-md"
+            data-minimize
+          >
+            <Minimize2 className="size-5" />
+          </Button>
+        )}
         {all && <AllPanes s={s} workspaceId={workspaceId} pick={pick} />}
         {!all && agents.length === 0 && (
           <div className="grid h-full place-items-center p-4">
@@ -706,11 +759,11 @@ export function PhoneDesk({ s, win }: { s: AppState; win: WindowLayout }) {
             agent={current}
             onType={() => document.querySelector<HTMLInputElement>('[data-type-bar] input:not([type=file])')?.focus()}
           />
-          <Ended agent={current} />
-          <TypeArea key={current.id} agent={current} onTyping={setTyping} />
+          {!big && <Ended agent={current} />}
+          {!big && <TypeArea key={current.id} agent={current} onTyping={setTyping} />}
         </>
       )}
-      {!typing && (
+      {!typing && !big && (
         <Dock
           s={s}
           agents={agents}

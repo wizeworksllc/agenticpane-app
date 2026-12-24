@@ -192,9 +192,10 @@ describe('rights', () => {
     expect(allowed(DEFAULT_RIGHTS, 'agent.stop')).toBe(false);
   });
 
-  it('lets a browser that sees set the size, and only one that types send a picture', () => {
+  it('lets a browser that sees scroll, and only one that types set the size or send a picture', () => {
     const look = cleanRights({ see: true });
-    expect(allowed(look, 'term.resize')).toBe(true);
+    expect(allowed(look, 'term.scroll')).toBe(true);
+    expect(allowed(look, 'term.resize')).toBe(false);
     expect(allowed(look, 'term.image')).toBe(false);
     expect(allowed(cleanRights({ see: true, type: true }), 'term.image')).toBe(true);
   });

@@ -311,16 +311,20 @@ export function Term({ agent }: { agent: Agent }) {
       mine = true;
       fit();
     };
-    // On the computer any press or key in the window counts. In a browser only this terminal counts: a tap on it
-    // (not a scroll), a key in it, or a line from the typing box (ap-use). Panes that you do not see never count.
+    // On the computer any press or key in the window counts. In a browser only typing into this terminal counts: a
+    // key in it, or a line from the typing box (ap-use). A tap or a scroll never changes the size: a size change
+    // reaches the agent, and a full-screen program such as Claude Code draws again and may stop what it shows.
     const global = !remote;
-    let down: { x: number; y: number } | null = null;
-    const press = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
+    /** A browser is done with this terminal: the computer gets its own size back. */
+    const giveBack = () => {
+      if (!remote || !mine) return;
+      mine = false;
+      size = '';
+      ap.call('term.release', { id }).catch(() => {});
+      fitLetters();
     };
-    const release = (e: PointerEvent) => {
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) use();
-      down = null;
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') giveBack();
     };
     if (global) {
       window.addEventListener('focus', use);
@@ -329,17 +333,20 @@ export function Term({ agent }: { agent: Agent }) {
       window.addEventListener('keydown', use, true);
       el.addEventListener('pointerdown', use);
     } else {
-      el.addEventListener('pointerdown', press);
-      el.addEventListener('pointerup', release);
       el.addEventListener('keydown', use, true);
+      el.addEventListener('ap-release', giveBack);
+      document.addEventListener('visibilitychange', hidden);
+      window.addEventListener('pagehide', giveBack);
     }
     el.addEventListener('ap-use', use);
 
     const off = ap.on('daemon', (m) => {
       if (m.ev === 'term.size' && m.id === id) {
         const theirs = `${m.cols}x${m.rows}`;
-        // Another screen took the size. It keeps it until the person uses this screen again.
-        if (theirs !== size && !sent.includes(theirs)) mine = false;
+        // Another screen took the size. It keeps it until the person uses this screen again. When a browser gives
+        // the size back, it is the one that this screen asked for last: then it is this screen's again.
+        if (!remote && theirs === sent.at(-1)) mine = true;
+        else if (theirs !== size && !sent.includes(theirs)) mine = false;
         size = theirs;
         // Text that came before was for the old size, so draw it first.
         t.write('', () => {
@@ -402,6 +409,10 @@ export function Term({ agent }: { agent: Agent }) {
         document.removeEventListener('visibilitychange', use);
         window.removeEventListener('pointerdown', use, true);
         window.removeEventListener('keydown', use, true);
+      } else {
+        giveBack();
+        document.removeEventListener('visibilitychange', hidden);
+        window.removeEventListener('pagehide', giveBack);
       }
       watcher.disconnect();
       off();

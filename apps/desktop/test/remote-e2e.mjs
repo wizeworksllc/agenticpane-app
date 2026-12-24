@@ -52,7 +52,14 @@ fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}
 });
 const home = path.join(root, 'home');
 fs.mkdirSync(home);
-const env = { ...process.env, AGENTICPANE_DATA: data, AGENTICPANE_USAGE_HOME: home, TEST_HOME: home };
+const stdinLog = path.join(root, 'stdin.log');
+const env = {
+  ...process.env,
+  AGENTICPANE_DATA: data,
+  AGENTICPANE_USAGE_HOME: home,
+  TEST_HOME: home,
+  FAKE_STDIN_LOG: stdinLog,
+};
 for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) delete env[k];
 const gitAt = git(root, '--exec-path');
 if (process.platform === 'win32') env.TEST_SHELL = path.resolve(gitAt, '..', '..', '..', 'bin', 'bash.exe');
@@ -143,7 +150,13 @@ try {
   const call = (op, args = {}) => main.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
 
   browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chrome', headless: true });
-  const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2 });
+  // Like a real phone: a finger, not a mouse.
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 780 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: true,
+  });
   const page = await phone.newPage();
   watch(page, 'browser');
   page.setDefaultTimeout(10_000);
@@ -229,35 +242,20 @@ try {
   });
 
   await step(
-    'the screen in use sets the size: opening the page changes nothing, a tap makes the browser wrap for itself, and the computer takes it back',
+    'opening the page and a tap change nothing on the computer: a browser that may only read never sets the size',
     async () => {
       const view = (w) =>
         w
           .locator(`[data-term="${agent.id}"]`)
           .evaluate((el) => ({ cols: el.terminal.cols, rows: el.terminal.rows, font: el.terminal.options.fontSize }));
       const desk = await view(main);
-      // Opening the page changes nothing on the computer: the browser shows the computer's size, with smaller letters.
       await sleep(800);
       assert.equal((await view(main)).cols, desk.cols, 'the computer kept its size when the page opened');
+      // The browser shows the computer's size, with smaller letters.
       await until(async () => (await view(page)).cols === desk.cols, 'the phone shows the size of the computer');
-      // A tap on the terminal: the agent wraps its text for the phone, at the normal letter size.
-      await page.locator(`[data-term="${agent.id}"]`).click();
-      await until(async () => {
-        const [p, m] = [await view(page), await view(main)];
-        return p.cols === m.cols && p.cols < 60 && p.font === desk.font;
-      }, 'the computer follows the size of the phone');
-      const phone = await view(page);
-      assert.ok(await page.locator(`[data-term="${agent.id}"]`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-      // The person is back at the computer and clicks the pane: it takes the size back, and the phone follows.
-      // The settings window is open on the computer, so the press goes to the pane itself.
-      await main.locator(`[data-term="${agent.id}"]`).dispatchEvent('pointerdown');
-      await until(async () => {
-        const [p, m] = [await view(page), await view(main)];
-        return m.cols > phone.cols && p.cols === m.cols;
-      }, 'the computer takes the size back');
-      // A tap on the phone makes it the screen in use again.
-      await page.locator(`[data-term="${agent.id}"]`).click();
-      await until(async () => (await view(main)).cols === phone.cols, 'the phone takes it again');
+      await page.locator(`[data-term="${agent.id}"]`).tap();
+      await sleep(800);
+      assert.equal((await view(main)).cols, desk.cols, 'a tap did not change the size');
     },
   );
 
@@ -302,6 +300,44 @@ try {
   });
 
   let second;
+  await step(
+    'typing sets the size: the agent wraps for the phone, the computer takes it back, and gets it back by itself when the phone leaves',
+    async () => {
+      const term = `[data-term="${agent.id}"]`;
+      const view = (w) =>
+        w.locator(term).evaluate((el) => ({ cols: el.terminal.cols, font: el.terminal.options.fontSize }));
+      // The computer uses its own size first.
+      await main.locator(term).dispatchEvent('pointerdown');
+      await until(async () => (await view(main)).cols > 60, 'the computer has its own size');
+      await sleep(300);
+      const desk = await view(main);
+      const send = async (text) => {
+        await page.getByRole('textbox', { name: 'Type to the agent' }).fill(text);
+        await page.getByRole('button', { name: 'Send' }).click();
+      };
+      const phoneSize = async () => {
+        const [p, m] = [await view(page), await view(main)];
+        return p.cols === m.cols && p.cols < 60 && p.font === desk.font;
+      };
+      await send('one');
+      await until(phoneSize, 'the computer follows the size of the phone that types');
+      // Back at the computer: a click takes the size back.
+      await main.locator(term).dispatchEvent('pointerdown');
+      await until(async () => (await view(main)).cols === desk.cols, 'the computer takes the size back');
+      await send('two');
+      await until(phoneSize, 'the phone takes it again by typing');
+      // The phone leaves (the page goes away): the computer gets its own size back, with no click.
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await until(async () => (await view(main)).cols === desk.cols, 'the computer gets its size back by itself');
+      await page.evaluate(() => {
+        delete document.visibilityState;
+      });
+    },
+  );
+
   await step('on a wide screen the browser shows the same desk as the computer', async () => {
     second = await call('agent.start', {
       workspaceId: w.id,
@@ -509,6 +545,53 @@ try {
           el.terminal.write('\x1b[?1006l\x1b[?1000l\x1b[?1049l', ok);
         }),
     );
+  });
+
+  await step('on a phone that may only read, a tap on a full-screen agent sends it nothing', async () => {
+    const busy = await call('agent.start', {
+      workspaceId: w.id,
+      cli: 'claude',
+      task: 'fullscreen work',
+      title: 'Busy',
+    });
+    const { browsers } = await call('remote.status');
+    const b = browsers[0];
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: false } });
+    await until(() => page.evaluate(() => !window.ap.remote.can('term.write')), 'the browser may only read');
+    await page.locator(`[data-dock-pane="${busy.id}"]`).click();
+    const box = page.locator(`[data-pane="${busy.id}"] [data-term]`);
+    await until(() => box.isVisible(), 'the busy pane is in front');
+    await until(
+      () => box.evaluate((el) => el.terminal.buffer.active.type === 'alternate'),
+      'the agent is in its full screen',
+    );
+    await sleep(500);
+    fs.writeFileSync(stdinLog, '');
+    await box.tap();
+    await sleep(300);
+    await box.tap({ position: { x: 100, y: 120 } });
+    await sleep(1500);
+    const got = fs
+      .readFileSync(stdinLog, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    console.log('    what the agent got:', JSON.stringify(got));
+    assert.deepEqual(got, [], 'a tap from a browser that may only read reaches the agent');
+    // Full screen: only the terminal, to read and scroll.
+    const before = await box.evaluate((el) => el.getBoundingClientRect().height);
+    await page.locator('[data-maximize]').click();
+    await page.locator('[data-minimize]').waitFor();
+    assert.equal(await page.locator('[data-phone] [data-dock]').count(), 0, 'no dock in full screen');
+    await until(
+      async () => (await box.evaluate((el) => el.getBoundingClientRect().height)) > before + 100,
+      'the terminal gets taller',
+    );
+    await page.screenshot({ path: path.join(shots, '18b-phone-full-screen.png') });
+    await page.locator('[data-minimize]').click();
+    await page.locator('[data-phone] [data-dock]').waitFor();
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: true } });
+    await call('agent.stop', { id: busy.id });
   });
 
   await step('on a phone: two workspaces side by side on a wide screen, and the sheet picks either one', async () => {

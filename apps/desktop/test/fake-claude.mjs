@@ -52,7 +52,14 @@ async function count(tokens) {
 }
 
 process.stdin.setRawMode(true);
+// A test can see every byte that reaches the agent, and every size change.
+const log = process.env.FAKE_STDIN_LOG;
+if (log)
+  process.stdout.on('resize', () =>
+    fs.appendFileSync(log, `${JSON.stringify(`resize ${process.stdout.columns}x${process.stdout.rows}`)}\n`),
+  );
 process.stdin.on('data', (d) => {
+  if (log) fs.appendFileSync(log, `${JSON.stringify(d.toString('latin1'))}\n`);
   if (d.includes(3)) process.exit(0);
   process.stdout.write(d.toString().replace('\r', '\r\n'));
 });
@@ -60,6 +67,11 @@ process.stdin.on('data', (d) => {
 const task = args.includes('--') ? args.at(-1) : '';
 console.log(`\x1b[1mClaude Code\x1b[0m \x1b[90mv9.9.9${args.includes('--resume') ? ' (resumed)' : ''}\x1b[0m\r\n`);
 title('✳ Claude Code');
+if (/fullscreen/.test(task)) {
+  // Like Claude Code in its full-screen mode: the alternate screen, and it reads the mouse (SGR).
+  process.stdout.write('\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h');
+  for (let i = 0; i < 10; i++) process.stdout.write(`agent ${i} works\r\n`);
+}
 if (task) {
   await sleep(300);
   console.log(`\x1b[90m❯\x1b[0m ${task}\r\n`);

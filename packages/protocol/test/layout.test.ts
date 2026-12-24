@@ -126,3 +126,13 @@ describe('wheel turns only', () => {
     expect(allowed(look, 'term.write')).toBe(false);
   });
 });
+
+describe('the size of a terminal', () => {
+  it('only a browser that may type changes it, or gives it back', async () => {
+    const { allowed } = await import('../../remote/src/messages.ts');
+    const look = { see: true, answer: true, type: false, start: false, stop: false };
+    expect(allowed(look, 'term.resize')).toBe(false);
+    expect(allowed(look, 'term.release')).toBe(false);
+    expect(allowed({ ...look, type: true }, 'term.resize')).toBe(true);
+  });
+});

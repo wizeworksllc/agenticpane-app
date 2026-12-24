@@ -38,8 +38,13 @@ export const REMOTE_OPS: Record<string, Right> = {
   'usage.agents': 'see',
   'term.attach': 'see',
   'term.detach': 'see',
-  /** The screen that the person uses sets the size of the terminal, so the agent wraps its text for that screen. */
-  'term.resize': 'see',
+  /**
+   * The screen that the person types on sets the size of the terminal, so the agent wraps its text for that screen.
+   * A size change reaches the agent (a full-screen program draws again, and may stop what it shows), so a browser
+   * that may only read never changes it.
+   */
+  'term.resize': 'type',
+  'term.release': 'type',
   /** Scrolling only reads. The computer lets through wheel turns only (WHEEL_ONLY). */
   'term.scroll': 'see',
   'agent.answer': 'answer',

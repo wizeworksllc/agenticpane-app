@@ -931,6 +931,9 @@ export class Daemon {
     return file;
   }
 
+  /** Per terminal: the size that the computer's own window asked for last. */
+  private ownSize = new Map<string, { cols: number; rows: number }>();
+
   private lineFor(peer: View): Promise<Client> {
     const old = this.views.get(peer);
     if (old) return old;
@@ -1090,9 +1093,18 @@ export class Daemon {
       case 'term.image':
         return { path: this.keepImage(a.type, a.data) };
       case 'term.resize':
+        // The size of the computer's own window, to give back when a browser is done (term.release).
+        if (!(peer instanceof RemoteView)) this.ownSize.set(a.id, { cols: a.cols, rows: a.rows });
         await this.host.call('resize', a);
         if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
         return null;
+      case 'term.release': {
+        const own = this.ownSize.get(a.id);
+        if (!own) return null;
+        await this.host.call('resize', { id: a.id, ...own });
+        if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
+        return null;
+      }
       case 'shutdown':
         await this.quit(a.stopAgents);
         return null;
