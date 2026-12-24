@@ -14,6 +14,7 @@ import {
   type Review,
   type TokenCount,
   type UsageReport,
+  WHEEL_ONLY,
   type Workspace,
 } from './model.ts';
 
@@ -104,6 +105,11 @@ export const OPS = {
     data: z.string().min(1).max(14_000_000),
   }),
   'term.resize': z.object({ id, cols: cells, rows: cells }),
+  /**
+   * Mouse wheel turns for a full-screen program, such as Claude Code, which scrolls its own view. Only wheel reports
+   * get through (SGR and the old form), so a browser that may only read can scroll but cannot type.
+   */
+  'term.scroll': z.object({ id, data: z.string().max(4000).regex(WHEEL_ONLY) }),
   'usage.read': z.object({
     from: z.number().int().nullable(),
     to: z.number().int().nullable(),

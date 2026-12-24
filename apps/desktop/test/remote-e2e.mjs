@@ -463,6 +463,45 @@ try {
     });
     // A finger down is a wheel turn up: button 64.
     await until(() => page.evaluate(() => (window.__sent.match(/\x1b\[<64;/g) ?? []).length > 3), 'wheel turns up');
+    // A browser that may only read can still scroll: the wheel turns go as term.scroll, and the computer takes them.
+    const { browsers } = await call('remote.status');
+    const b = browsers[0];
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: false } });
+    await until(() => page.evaluate(() => !window.ap.remote.can('term.write')), 'the browser may only read');
+    const ops = await page.evaluate(async () => {
+      const real = window.ap.call;
+      const seen = [];
+      window.ap.call = (op, args) =>
+        real(op, args).then(
+          (r) => {
+            seen.push(`${op}:ok`);
+            return r;
+          },
+          (e) => {
+            seen.push(`${op}:refused`);
+            throw e;
+          },
+        );
+      window.__seen = seen;
+      return true;
+    });
+    assert.ok(ops);
+    await box.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const at = (y) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: y })];
+      const y0 = r.top + 240;
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: at(y0), changedTouches: at(y0), bubbles: true }));
+      for (let y = y0 - 10; y >= y0 - 200; y -= 10)
+        el.dispatchEvent(new TouchEvent('touchmove', { touches: at(y), changedTouches: at(y), bubbles: true }));
+      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: at(y0 - 200), bubbles: true }));
+    });
+    await until(
+      () => page.evaluate(() => window.__seen.filter((x) => x === 'term.scroll:ok').length > 3),
+      'the computer takes the scroll from a browser that may only read',
+    );
+    assert.ok(!(await page.evaluate(() => window.__seen.some((x) => x.endsWith(':refused')))), 'nothing was refused');
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: true } });
     await box.evaluate(
       (el) =>
         new Promise((ok) => {

@@ -1,6 +1,6 @@
 /** One terminal on the screen. It is only a view: the real terminal lives in the terminal host. */
 import type { Agent } from '@agenticpane/protocol';
-import { isRunning } from '@agenticpane/protocol';
+import { isRunning, WHEEL_ONLY } from '@agenticpane/protocol';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -218,7 +218,9 @@ export function Term({ agent }: { agent: Agent }) {
     t.loadAddon(fitter);
     t.loadAddon(new WebLinksAddon((_e, url) => ap.openLink(url)));
     stayQuiet(t);
-    const write = (data: string) => void ap.call('term.write', { id, data }).catch(() => {});
+    // A wheel turn for a full-screen program goes as a scroll, which also a browser that may only read can send.
+    const write = (data: string) =>
+      void ap.call(WHEEL_ONLY.test(data) ? 'term.scroll' : 'term.write', { id, data }).catch(() => {});
     keys(t, () => cli.current, write);
     t.open(el);
     // On a touch screen a tap scrolls or picks the pane. It does not open the keyboard: typing goes in the box below.

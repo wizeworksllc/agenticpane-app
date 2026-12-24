@@ -1084,6 +1084,7 @@ export class Daemon {
         await (await this.lineFor(peer)).call('detach', { id: a.id });
         return null;
       case 'term.write':
+      case 'term.scroll':
         await this.host.call('write', { id: a.id, data: a.data });
         return null;
       case 'term.image':

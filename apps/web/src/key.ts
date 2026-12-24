@@ -56,12 +56,18 @@ let mine: Promise<StaticKey> | null = null;
 export function browserKey(): Promise<StaticKey> {
   mine ??= (async () => {
     const s = await read<Stored>().catch(() => undefined);
-    if (s?.kind === 'webcrypto') return fromWebCrypto(s.privateKey, s.publicKey);
+    if (s?.kind === 'webcrypto' && s.privateKey instanceof CryptoKey) return fromWebCrypto(s.privateKey, s.publicKey);
     if (s?.kind === 'bytes') return keyFromPrivate(s.privateKey);
+    // Ask the browser to keep this site's storage. Without it, a phone may clear it, and the browser must pair again.
+    await navigator.storage?.persist?.().catch(() => false);
     try {
       const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])) as CryptoKeyPair;
       const publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
       await write({ kind: 'webcrypto', privateKey: pair.privateKey, publicKey } satisfies Stored);
+      // Some browsers save a key that they cannot give back. Then the next visit would be a new browser.
+      const back = await read<Stored>();
+      if (back?.kind !== 'webcrypto' || !(back.privateKey instanceof CryptoKey)) throw new Error('not kept');
+      await fromWebCrypto(back.privateKey, back.publicKey).dh(publicKey);
       return fromWebCrypto(pair.privateKey, publicKey);
     } catch {
       const k = newKey();

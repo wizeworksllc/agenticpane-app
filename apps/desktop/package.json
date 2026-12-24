@@ -1,7 +1,7 @@
 {
   "name": "@agenticpane/desktop",
   "productName": "AgenticPane",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "Run many coding agents side by side, with the tools and logins you already have.",
   "author": "WizeWorks",

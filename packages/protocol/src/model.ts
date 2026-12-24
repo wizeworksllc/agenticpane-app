@@ -243,3 +243,6 @@ export interface RemoteStatus {
   browsers: RemoteBrowser[];
   requests: PairRequest[];
 }
+
+/** One or more mouse wheel reports, and nothing else: SGR (ESC [ < 64|65 ; col ; row M) or the old form (ESC [ M). */
+export const WHEEL_ONLY = /^(?:\x1b\[<6[45];\d{1,4};\d{1,4}M|\x1b\[M[`a][\x21-\xff][\x21-\xff])+$/;

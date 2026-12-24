@@ -105,3 +105,24 @@ describe('layout', () => {
     expect(onScreen({ x: 100, y: -400, width: 800, height: 600 }, s)).toBeNull();
   });
 });
+
+describe('wheel turns only', () => {
+  it('lets through mouse wheel reports, and nothing else', async () => {
+    const { WHEEL_ONLY } = await import('../src/model.ts');
+    expect(WHEEL_ONLY.test('\x1b[<64;10;5M')).toBe(true);
+    expect(WHEEL_ONLY.test('\x1b[<65;1;1M\x1b[<65;1;1M')).toBe(true);
+    expect(WHEEL_ONLY.test('\x1b[M`!!')).toBe(true);
+    // A click, a key, or text after a wheel turn is typing, not scrolling.
+    expect(WHEEL_ONLY.test('\x1b[<0;10;5M')).toBe(false);
+    expect(WHEEL_ONLY.test('\x1b[A')).toBe(false);
+    expect(WHEEL_ONLY.test('\x1b[<64;10;5Mrm -rf /\r')).toBe(false);
+    expect(WHEEL_ONLY.test('')).toBe(false);
+  });
+
+  it('a browser that may only read may scroll, but not type', async () => {
+    const { allowed } = await import('../../remote/src/messages.ts');
+    const look = { see: true, answer: false, type: false, start: false, stop: false };
+    expect(allowed(look, 'term.scroll')).toBe(true);
+    expect(allowed(look, 'term.write')).toBe(false);
+  });
+});
