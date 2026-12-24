@@ -47,6 +47,7 @@ import {
   zoomed,
 } from './store.ts';
 import { Term } from './Term.tsx';
+import { TypeArea } from './Typing.tsx';
 import { PaneTokens } from './Usage.tsx';
 
 /** React also sends us the presses in the open menu, although the menu is not inside the bar on the screen. */
@@ -88,73 +89,6 @@ function Question({ agent }: { agent: Agent }) {
       ) : (
         <span className="shrink-0">Answer in the terminal</span>
       )}
-    </div>
-  );
-}
-
-/** The keys that a phone keyboard does not have. */
-const KEYS: [string, string][] = [
-  ['Esc', '\x1b'],
-  ['Tab', '\t'],
-  ['↑', '\x1b[A'],
-  ['↓', '\x1b[B'],
-  ['←', '\x1b[D'],
-  ['→', '\x1b[C'],
-  ['Ctrl+C', '\x03'],
-  ['Enter', '\r'],
-];
-
-/** Only in a browser on a phone: a box to type in, and the keys. Typing in the terminal itself is hard there. */
-function TypeBar({ agent }: { agent: Agent }) {
-  const [text, setText] = useState('');
-  const canType = useCan('term.write');
-  const send = (data: string) => void ask('term.write', { id: agent.id, data });
-  if (!canType)
-    return (
-      <p className="flex shrink-0 items-center gap-2 border-t border-base-300 bg-base-200 px-3 py-2 text-xs ink-idle">
-        <Lock className="size-3.5 shrink-0" aria-hidden />
-        This browser can only read. You can allow typing on the computer.
-      </p>
-    );
-  return (
-    <div className="shrink-0 border-t border-base-300 bg-base-200 p-2" data-type-bar>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(`${text}\r`);
-          setText('');
-        }}
-      >
-        <Input
-          size="sm"
-          className="min-w-0 flex-1 font-mono"
-          placeholder="Type to the agent…"
-          aria-label="Type to the agent"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        <Button type="submit" size="sm" color="primary">
-          Send
-        </Button>
-      </form>
-      <div className="mt-2 flex gap-1 overflow-x-auto">
-        {KEYS.map(([name, data]) => (
-          <Button
-            key={name}
-            size="xs"
-            variant="soft"
-            color="neutral"
-            className="shrink-0 font-mono"
-            onClick={() => send(data)}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -354,7 +288,7 @@ export function Pane({ agent, onGrab }: { agent: Agent; onGrab?: (e: PointerEven
         <Term agent={agent} />
       </div>
       <Question agent={agent} />
-      {remote && (phone || touch) && isRunning(agent.status) && <TypeBar agent={agent} />}
+      {remote && touch && <TypeArea agent={agent} />}
       <Ended agent={agent} />
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent>

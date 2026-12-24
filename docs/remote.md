@@ -107,7 +107,7 @@ Steps 1 to 5 run only on this computer and cost nothing.
 
 - A list of signed-in browsers on the website, to sign one out from there. Today you remove a browser on the computer, or change your password (that signs out all browsers).
 - Start AgenticPane when the computer starts. Today the link works while the daemon runs: after you opened AgenticPane once, also with the window closed.
-- Push messages to a phone ("An agent needs you").
+- Push messages to a phone ("An agent needs you"). On iPhone and iPad they work only after Add to Home Screen. The phone screens are built: `apps/desktop/src/renderer/src/Phone.tsx`, mockups in `docs/mockups/mobile.html`.
 - A real mail sender. Until then the cloud runs only on this computer.
 - Removing an account on the website.
 

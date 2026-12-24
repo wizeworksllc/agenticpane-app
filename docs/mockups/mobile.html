@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>AgenticPane mockup: phones and tablets</title>
+<style>
+@font-face { font-family: Manrope; src: url(../../packages/brand/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: JB; src: url(../../packages/brand/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2); }
+/* The same colors as one-row.html and worktrees.html. */
+:root { --b1:#101214; --b2:#191b1e; --b3:#25282c; --line:#33373d; --ink:#f5f5f5; --ink2:#a1a1aa; --claude:#12b3b0; --codex:#8b6cf6; --copilot:#c22a86; --shell:#71717a; --amber:#ffb000; --desk:#2b2e33; --ok:#22c55e; --run:#3b82f6; --bad:#ef4444; --term:#101214; color-scheme:dark; }
+[data-theme=light] { --b1:#fff; --b2:#f3f4f5; --b3:#e5e7ea; --line:#d3d6da; --ink:#111315; --ink2:#52525b; --claude:#0ea5a5; --codex:#6d4fe0; --copilot:#b3206f; --desk:#c9cdd2; --ok:#15803d; --run:#2563eb; --bad:#b91c1c; color-scheme:light; }
+* { box-sizing:border-box } html,body { margin:0 }
+body { background:var(--desk); color:var(--ink); font:500 14px/1.4 Manrope,"Segoe UI",system-ui,sans-serif; padding:18px 22px 40px }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer }
+svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.mono { font-family:JB,Consolas,monospace } .dim { color:var(--ink2) }
+
+/* The page around the mockups */
+.head { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:6px }
+.head h1 { font-size:22px; margin:0 } .head p { margin:0; color:var(--ink2); max-width:820px }
+.seg { display:flex; border:1px solid var(--line); border-radius:6px; background:var(--b2); overflow:hidden; margin-left:auto } .seg button { height:32px; padding:0 12px } .seg button[aria-pressed=true] { background:var(--ink); color:var(--b1); font-weight:700 }
+.set { margin-top:26px } .set > h2 { font-size:17px; margin:0 0 4px } .set > p { margin:0 0 14px; color:var(--ink2); max-width:980px }
+.row { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start }
+figure { margin:0; display:flex; flex-direction:column; gap:10px } figcaption { max-width:390px; font-size:13px; color:var(--ink2) } figcaption b { color:var(--ink); display:block; font-size:14px }
+
+/* A device */
+.dev { position:relative; background:var(--b1); border-radius:44px; box-shadow:0 0 0 10px #050607, 0 22px 60px #0008; overflow:hidden; display:flex; flex-direction:column }
+.phone { width:390px; height:844px } .tab-l { width:1180px; height:820px; border-radius:26px } .tab-p { width:820px; height:1180px; border-radius:26px }
+.sys { height:47px; flex:none; display:flex; align-items:flex-end; justify-content:space-between; padding:0 30px 8px 34px; font-weight:700; font-size:15px } .tab-l .sys, .tab-p .sys { height:26px; padding:0 22px 4px; font-size:12px; align-items:center }
+.sys .r { display:flex; gap:6px; align-items:center } .sys .r i { width:24px; height:11px; border:1.5px solid var(--ink); border-radius:3px; position:relative } .sys .r i::after { content:""; position:absolute; inset:1.5px 6px 1.5px 1.5px; background:var(--ink); border-radius:1px }
+.home { height:22px; flex:none; display:grid; place-items:center } .home::after { content:""; width:134px; height:5px; border-radius:3px; background:var(--ink); opacity:.85 }
+
+/* Parts that the phone and the tablet share */
+.tool { display:inline-flex; align-items:center; gap:5px; border-radius:5px; background:var(--b3); padding:0 7px; font-size:12px; line-height:20px; white-space:nowrap; font-weight:600 } .tool::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--c) }
+.st { display:inline-flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap; font-weight:600 } .st i { width:8px; height:8px; border-radius:50%; background:var(--c) } .st.wait i { border-radius:1px; rotate:45deg }
+.term { flex:1; min-height:0; background:var(--term); overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; padding:8px 12px 6px }
+pre { margin:0; color:#f5f5f5; font:12px/17px JB,Consolas,monospace; white-space:pre-wrap; word-break:break-word } pre i { font-style:normal; color:#7aa7ff } pre u { text-decoration:none; color:#22c55e } pre s { text-decoration:none; color:#8a8f98 } pre b { color:#ffb000; font-weight:400 }
+[data-theme=light] .term { --term:#101214 }
+
+/* Phone: the bar at the top of a pane */
+.ptop { flex:none; background:var(--b2); border-bottom:1px solid var(--b3); padding:6px 10px 8px }
+.ptop .l1 { display:flex; align-items:center; gap:6px; height:34px }
+.wsb { display:flex; align-items:center; gap:6px; height:32px; padding:0 8px; border-radius:8px; font-weight:700; font-size:14px; min-width:0 } .wsb svg { width:16px; height:16px } .wsb .pc { width:7px; height:7px; border-radius:50%; background:var(--ok) }
+.ib { width:36px; height:36px; display:grid; place-items:center; border-radius:8px } .ib svg { width:19px; height:19px }
+.sp { flex:1 }
+.ptop .l2 { display:flex; align-items:center; gap:8px; padding:2px 8px 0 } .ptop .l2 strong { flex:1; min-width:0; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ptop .meta { display:flex; gap:8px; align-items:center; padding:5px 8px 0; font-size:12px; color:var(--ink2) } .ptop .meta svg { width:13px; height:13px }
+
+/* Phone: the dock */
+.dock { flex:none; background:var(--b2); border-top:1px solid var(--b3); padding:8px 10px 2px; display:flex; align-items:center; gap:6px }
+.dk { position:relative; flex:1; min-width:0; height:54px; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:11px; font-weight:600; color:var(--ink2) }
+.dk .av { position:relative; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:color-mix(in srgb,var(--c) 22%,var(--b3)); color:var(--c); font:700 12px Manrope } .dk .av svg { width:17px; height:17px }
+.dk .av::after { content:""; position:absolute; right:-3px; bottom:-3px; width:11px; height:11px; border-radius:50%; background:var(--s,transparent); border:2px solid var(--b2) }
+.dk .av.wait::after { border-radius:2px; rotate:45deg; width:9px; height:9px }
+.dk span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px }
+.dk.on { background:var(--b3); color:var(--ink) } .dk.on::before { content:""; position:absolute; top:-9px; left:30%; right:30%; height:3px; border-radius:0 0 3px 3px; background:var(--amber) }
+.dk.fixed { flex:none; width:52px }
+.num { position:absolute; top:3px; right:6px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:var(--amber); color:#111315; font:800 10.5px/17px Manrope; text-align:center }
+.dots { display:flex; gap:5px; justify-content:center; padding:5px 0 0 } .dots i { width:5px; height:5px; border-radius:50%; background:var(--line) } .dots i.on { background:var(--ink2); width:14px; border-radius:3px }
+
+/* Phone: the question card above the dock */
+.ask { flex:none; margin:0; background:var(--b2); border-top:2px solid var(--amber); padding:12px 14px 12px }
+.ask .q { display:flex; gap:8px; align-items:flex-start; font-weight:700 } .ask .q svg { color:var(--amber); width:18px; height:18px; margin-top:1px }
+.ask code { display:block; margin:8px 0 10px; background:var(--b1); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font:12.5px JB,Consolas,monospace }
+.ask .btns { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:40px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:var(--b1); white-space:nowrap; font-weight:700 } .btn svg { width:16px; height:16px }
+.btn.pri { background:var(--amber); border-color:var(--amber); color:#111315 } .btn.sm { height:32px; font-size:13px; padding:0 10px; border-radius:7px }
+.ask .or { margin-top:8px; display:flex; align-items:center; gap:8px; height:38px; border:1px solid var(--line); border-radius:9px; padding:0 12px; color:var(--ink2); background:var(--b1) }
+
+/* Phone: typing */
+.keys { flex:none; display:flex; gap:5px; padding:6px 6px; background:var(--b2); border-top:1px solid var(--b3); overflow:hidden }
+.key { height:36px; min-width:40px; padding:0 9px; border-radius:7px; background:var(--b3); display:grid; place-items:center; font:600 12.5px JB,Consolas,monospace; white-space:nowrap } .key svg { width:16px; height:16px } .key.on { background:var(--amber); color:#111315 }
+.input { flex:none; display:flex; gap:8px; align-items:center; padding:8px 10px; background:var(--b2) }
+.input .f { flex:1; height:40px; border-radius:20px; background:var(--b1); border:1px solid var(--line); display:flex; align-items:center; padding:0 14px; font-size:15px }
+.input .f .cur { width:2px; height:19px; background:var(--amber); margin-left:1px }
+.send { width:40px; height:40px; border-radius:50%; background:var(--amber); color:#111315; display:grid; place-items:center } .send svg { width:18px; height:18px }
+.kb { flex:none; height:291px; background:#2a2d31; padding:8px 3px 0; display:flex; flex-direction:column; gap:11px } [data-theme=light] .kb { background:#d1d4d9 }
+.kb .r { display:flex; gap:6px; justify-content:center } .kb .r i { width:32px; height:43px; border-radius:6px; background:#4a4e54; font:400 21px/43px system-ui; text-align:center; font-style:normal; color:#fff } [data-theme=light] .kb .r i { background:#fff; color:#111 }
+.kb .r i.w { width:44px; background:#393c41 } .kb .r i.sp { width:186px; font-size:15px } .kb .r i.ret { width:88px; font-size:15px; background:#393c41 } [data-theme=light] .kb .r i.w, [data-theme=light] .kb .r i.ret { background:#adb3bb }
+
+/* Phone: all panes */
+.over { flex:1; min-height:0; overflow:hidden; padding:10px 10px 0; display:flex; flex-direction:column; gap:10px }
+.chips { display:flex; gap:6px; overflow:hidden; flex:none } .chip { height:32px; padding:0 12px; border-radius:16px; border:1px solid var(--line); display:flex; align-items:center; gap:6px; white-space:nowrap; font-weight:600; font-size:13px } .chip.on { background:var(--ink); color:var(--b1); border-color:var(--ink) } .chip b { color:var(--amber) } .chip.on b { color:#8a5200 }
+.cards { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.cd { border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--b2); display:flex; flex-direction:column; height:196px } .cd.need { border-color:var(--amber); box-shadow:inset 0 0 0 1px var(--amber) } .cd.on { outline:2px solid var(--ink2); outline-offset:1px }
+.cd header { padding:8px 9px 6px; display:flex; flex-direction:column; gap:4px } .cd header strong { font-size:13px; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.cd .tl { display:flex; gap:6px; align-items:center } .cd .tool { font-size:11px; line-height:18px }
+.cd .term { padding:5px 7px } .cd pre { font-size:8.5px; line-height:12px }
+.cd .new { flex:1; display:grid; place-items:center; color:var(--ink2); border-style:dashed }
+.label { font-size:12px; font-weight:700; color:var(--ink2); text-transform:uppercase; letter-spacing:.04em; margin:2px 2px -2px }
+
+/* Phone: the workspace sheet */
+.dim-bg { position:absolute; inset:0; background:#000a; z-index:2 }
+.sheet { position:absolute; left:0; right:0; bottom:0; z-index:3; background:var(--b2); border-radius:18px 18px 0 0; padding:8px 0 0; display:flex; flex-direction:column; max-height:78% }
+.grab { width:38px; height:5px; border-radius:3px; background:var(--line); margin:0 auto 8px }
+.sheet .pc { display:flex; align-items:center; gap:10px; margin:0 14px 10px; padding:10px 12px; border-radius:10px; background:var(--b1); border:1px solid var(--line) } .sheet .pc svg { width:18px; height:18px }
+.sheet h3 { margin:6px 22px 6px; font-size:12px; color:var(--ink2); text-transform:uppercase; letter-spacing:.04em }
+.ws { display:flex; align-items:center; gap:12px; padding:11px 22px; font-size:15px; font-weight:600 } .ws.on { background:color-mix(in srgb,var(--amber) 18%,transparent) } .ws svg { width:19px; height:19px }
+.ws .pips { margin-left:auto; display:flex; gap:4px; align-items:center } .ws .pips i { width:8px; height:8px; border-radius:50%; background:var(--c) } .ws .pips i.wait { border-radius:1px; rotate:45deg }
+.ws small { font-size:12px; color:var(--ink2); font-weight:500 }
+.need-row { display:flex; gap:12px; align-items:center; margin:0 14px 6px; padding:10px 12px; border-radius:10px; border:1px solid var(--amber); background:color-mix(in srgb,var(--amber) 10%,var(--b1)) } .need-row div { flex:1; min-width:0 } .need-row strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .need-row span { font-size:12px; color:var(--ink2) }
+
+/* Tablet */
+.tbody { flex:1; min-height:0; display:flex }
+.rail { width:232px; flex:none; background:var(--b2); border-right:1px solid var(--b3); display:flex; flex-direction:column; padding:10px 10px; font-size:14px; gap:2px }
+.rail .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:16px; padding:4px 8px 12px } .rail .brand i { color:var(--amber); font:800 15px JB,monospace; font-style:normal }
+.rail h4 { margin:8px 8px 4px; font-size:12px; color:var(--ink2); text-transform:uppercase; letter-spacing:.04em }
+.rail p { margin:0; padding:9px 8px; border-radius:8px; display:flex; gap:10px; align-items:center; font-weight:600 } .rail p.on { background:color-mix(in srgb,var(--amber) 25%,transparent); font-weight:800 } .rail p b { margin-left:auto; font-size:12px; color:var(--ink2); font-weight:600 } .rail p svg { width:18px; height:18px }
+.rail .ses { padding:7px 8px; border-radius:8px } .rail .ses.on { background:var(--b3) } .rail .ses .a { display:flex; gap:8px; align-items:center; font-weight:700; font-size:13.5px } .rail .ses .a em { font-style:normal; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .rail .ses .tool { margin:4px 0 0 0; font-size:11px; line-height:18px }
+.tmain { flex:1; min-width:0; display:flex; flex-direction:column }
+.ttop { height:52px; flex:none; display:flex; align-items:center; gap:8px; padding:0 12px; background:var(--b2); border-bottom:1px solid var(--b3) } .ttop strong { font-size:16px }
+.newp { display:flex; align-items:center; gap:6px; background:var(--amber); color:#111315; border-radius:8px; font-weight:800; height:38px; padding:0 14px } .newp svg { width:17px; height:17px }
+.tpanes { flex:1; min-height:0; padding:10px; display:grid; gap:8px }
+.tp { border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; min-width:0; min-height:0 } .tp.on { outline:2px solid var(--amber); outline-offset:-2px }
+.tp header { height:48px; flex:none; background:var(--b2); display:flex; align-items:center; gap:9px; padding:0 8px 0 12px; white-space:nowrap } .tp header .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:800 }
+.tp .ask { border-top-width:2px; padding:10px 12px } .tp .ask .btns { grid-template-columns:auto auto auto 1fr; } .tp .ask .btns .or { margin:0 }
+.sbar { height:32px; flex:none; background:var(--b2); border-top:1px solid var(--b3); display:flex; align-items:center; gap:2px; padding:0 8px; font-size:12px; white-space:nowrap; overflow:hidden } .sbar > span { display:flex; align-items:center; gap:6px; padding:0 8px } .sbar svg { width:14px; height:14px }
+.tdock { flex:none; display:flex; gap:6px; padding:8px 12px; background:var(--b2); border-top:1px solid var(--b3); justify-content:center }
+.tdock .dk { flex:none; width:auto; flex-direction:row; height:44px; padding:0 12px 0 8px; gap:8px; font-size:13px } .tdock .dk .av { width:28px; height:28px } .tdock .dk.on::before { top:-8px; left:20%; right:20% }
+
+/* Notes */
+.notes { max-width:1180px; display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:14px; margin-top:14px }
+.note { background:var(--b2); border:1px solid var(--line); border-radius:10px; padding:14px 16px } .note h3 { margin:0 0 6px; font-size:15px } .note p, .note li { color:var(--ink2); font-size:13.5px } .note ul { margin:6px 0 0; padding-left:18px } .note p { margin:0 } .note b { color:var(--ink) }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="kbd" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="img" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10a6 6 0 0 1-6 6H8"/></symbol>
+  <symbol id="pc" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="side" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="split" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="dn" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+
+<div class="head">
+  <h1>AgenticPane on phones and tablets</h1>
+  <div class="seg" role="group" aria-label="Theme">
+    <button aria-pressed="true" data-t="dark">Dark</button><button aria-pressed="false" data-t="light">Light</button>
+  </div>
+  <p>The same web app at app.agenticpane.com. No app store app at first: people add it to the home screen, and it opens full screen like an app. One pane fills the screen. The dock at the bottom holds the panes of the workspace.</p>
+</div>
+
+<!-- ============================== PHONE ============================== -->
+<section class="set">
+  <h2>Phone</h2>
+  <p>One pane at a time. Swipe left or right to go to the next pane, or tap it in the dock. The top bar names the workspace and the pane. A question from an agent comes up above the dock, with big buttons.</p>
+  <div class="row">
+
+    <!-- 1. One pane fills the screen -->
+    <figure>
+      <div class="dev phone">
+        <div class="sys"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="ptop">
+          <div class="l1">
+            <button class="wsb"><span class="pc"></span>AgenticPane<svg><use href="#down"/></svg></button>
+            <span class="sp"></span>
+            <button class="ib" aria-label="Search"><svg><use href="#search"/></svg></button>
+            <button class="ib" aria-label="More"><svg><use href="#more"/></svg></button>
+          </div>
+          <div class="l2"><strong>Implement pane persistence</strong></div>
+          <div class="meta"><span class="tool" style="--c:var(--claude)">Claude Code</span><span class="st" style="--c:var(--run)"><i></i>Running</span><span class="sp"></span><svg><use href="#branch"/></svg>main</div>
+        </div>
+        <div class="term"><pre><s>› Implement pane persistence, so a
+  restart keeps the layout</s>
+
+<i>● Reading</i> src/workspace/store.ts
+<i>● Reading</i> src/workspace/layout.ts
+<u>✓</u> Found 3 places that save the layout
+
+<i>● Editing</i> src/workspace/store.ts
+  <u>+ export function saveLayout(l: Layout) {</u>
+  <u>+   fs.writeFileSync(file, JSON.stringify(l))</u>
+  <u>+ }</u>
+<u>✓</u> Updated src/workspace/store.ts
+
+<i>● Running</i> pnpm test -- store
+  <u>✓</u> 14 passed (1.2s)
+
+<i>● Editing</i> src/main/windows.ts
+  Restoring the size and the place of each
+  window when the app starts again…
+<b>▍</b></pre></div>
+        <div class="dock">
+          <button class="dk fixed" aria-label="All panes"><span class="av" style="--c:var(--ink2)"><svg><use href="#grid"/></svg></span><span>All</span></button>
+          <button class="dk on"><span class="av" style="--c:var(--claude);--s:var(--run)">IP</span><span>Persistence</span></button>
+          <button class="dk"><span class="av wait" style="--c:var(--codex);--s:var(--amber)">AK</span><span>Audit keys</span><span class="num">1</span></button>
+          <button class="dk"><span class="av" style="--c:var(--copilot);--s:var(--ok)">RL</span><span>Relay</span></button>
+          <button class="dk"><span class="av" style="--c:var(--shell)"><svg><use href="#term"/></svg></span><span>Terminal</span></button>
+          <button class="dk fixed" aria-label="New pane"><span class="av" style="--c:var(--amber)"><svg><use href="#plus"/></svg></span><span>New</span></button>
+        </div>
+        <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="home"></div>
+      </div>
+      <figcaption><b>1. One pane fills the screen</b>The dock shows each pane of this workspace: its tool color, its short name, and a dot for its state. The amber diamond and the number mean "waits for you". Swipe the terminal sideways for the next pane.</figcaption>
+    </figure>
+
+    <!-- 2. A question -->
+    <figure>
+      <div class="dev phone">
+        <div class="sys"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="ptop">
+          <div class="l1">
+            <button class="wsb"><span class="pc"></span>AgenticPane<svg><use href="#down"/></svg></button>
+            <span class="sp"></span>
+            <button class="ib"><svg><use href="#search"/></svg></button>
+            <button class="ib"><svg><use href="#more"/></svg></button>
+          </div>
+          <div class="l2"><strong>Audit keyboard shortcuts</strong></div>
+          <div class="meta"><span class="tool" style="--c:var(--codex)">Codex</span><span class="st wait" style="--c:var(--amber)"><i></i>Needs you</span><span class="sp"></span><svg><use href="#branch"/></svg>keys-audit</div>
+        </div>
+        <div class="term"><pre><i>● Reading</i> src/renderer/keys.ts
+<i>● Reading</i> docs/keys.md
+<u>✓</u> 23 shortcuts found, 2 clash with
+  the terminal (Ctrl+K, Ctrl+U)
+
+<i>● Editing</i> src/renderer/keys.ts
+  <u>+ ['Control+Shift+K', 'search'],</u>
+  <s>- ['Control+K', 'search'],</s>
+
+I want to run the key tests to check
+that nothing else uses these keys.</pre></div>
+        <div class="ask">
+          <div class="q"><svg><use href="#alert"/></svg>Codex wants to run a command</div>
+          <code>pnpm test -- keys</code>
+          <div class="btns"><button class="btn pri">Yes</button><button class="btn">Always</button><button class="btn">No</button></div>
+          <div class="or"><svg style="width:16px;height:16px"><use href="#kbd"/></svg>Or tell it what to do…</div>
+        </div>
+        <div class="dock">
+          <button class="dk fixed"><span class="av" style="--c:var(--ink2)"><svg><use href="#grid"/></svg></span><span>All</span></button>
+          <button class="dk"><span class="av" style="--c:var(--claude);--s:var(--run)">IP</span><span>Persistence</span></button>
+          <button class="dk on"><span class="av wait" style="--c:var(--codex);--s:var(--amber)">AK</span><span>Audit keys</span></button>
+          <button class="dk"><span class="av" style="--c:var(--copilot);--s:var(--ok)">RL</span><span>Relay</span></button>
+          <button class="dk"><span class="av" style="--c:var(--shell)"><svg><use href="#term"/></svg></span><span>Terminal</span></button>
+          <button class="dk fixed"><span class="av" style="--c:var(--amber)"><svg><use href="#plus"/></svg></span><span>New</span></button>
+        </div>
+        <div class="dots"><i></i><i class="on"></i><i></i><i></i></div>
+        <div class="home"></div>
+      </div>
+      <figcaption><b>2. An agent asks</b>The question and its buttons sit above the dock, big enough for a thumb. The buttons are the ones the tool offers. "Or tell it what to do" opens the keyboard. A phone that may only look sees no buttons.</figcaption>
+    </figure>
+
+    <!-- 3. Typing -->
+    <figure>
+      <div class="dev phone">
+        <div class="sys"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="ptop" style="padding-bottom:6px">
+          <div class="l1">
+            <button class="ib"><svg><use href="#left"/></svg></button>
+            <strong style="flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Implement pane persistence</strong>
+            <span class="tool" style="--c:var(--claude)">Claude</span>
+          </div>
+        </div>
+        <div class="term"><pre><u>✓</u> Updated src/workspace/store.ts
+<i>● Running</i> pnpm test -- store
+  <u>✓</u> 14 passed (1.2s)
+
+Done. The layout is saved when it
+changes, and loaded when the app starts.
+<s>›</s> <b>▍</b></pre></div>
+        <div class="keys">
+          <span class="key">Esc</span><span class="key">Tab</span><span class="key on">Ctrl</span><span class="key"><svg><use href="#up"/></svg></span><span class="key"><svg><use href="#dn"/></svg></span><span class="key">^C</span><span class="key">/</span><span class="key"><svg><use href="#img"/></svg></span>
+        </div>
+        <div class="input">
+          <div class="f">also keep the sizes of the panes<span class="cur"></span></div>
+          <button class="send" aria-label="Send"><svg><use href="#send"/></svg></button>
+        </div>
+        <div class="kb">
+          <div class="r"><i>q</i><i>w</i><i>e</i><i>r</i><i>t</i><i>y</i><i>u</i><i>i</i><i>o</i><i>p</i></div>
+          <div class="r"><i>a</i><i>s</i><i>d</i><i>f</i><i>g</i><i>h</i><i>j</i><i>k</i><i>l</i></div>
+          <div class="r"><i class="w">⇧</i><i>z</i><i>x</i><i>c</i><i>v</i><i>b</i><i>n</i><i>m</i><i class="w">⌫</i></div>
+          <div class="r"><i class="w">123</i><i class="w">☺</i><i class="sp">space</i><i class="ret">return</i></div>
+        </div>
+      </div>
+      <figcaption><b>3. Typing</b>The phone's own keyboard, so voice typing and autocorrect work. You write the whole line, then send it. The row above has the keys a phone lacks: Esc, Tab, Ctrl, arrows, Ctrl+C, and a picture from the phone (it arrives as a file, as on the computer). The dock hides while you type.</figcaption>
+    </figure>
+
+    <!-- 4. All panes -->
+    <figure>
+      <div class="dev phone">
+        <div class="sys"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="ptop" style="padding-bottom:8px">
+          <div class="l1">
+            <button class="wsb"><span class="pc"></span>daNZXT<svg><use href="#down"/></svg></button>
+            <span class="sp"></span>
+            <button class="ib"><svg><use href="#search"/></svg></button>
+            <button class="ib"><svg><use href="#more"/></svg></button>
+          </div>
+        </div>
+        <div class="over">
+          <div class="chips"><span class="chip on">AgenticPane <b>1</b></span><span class="chip">WizeLens <b>1</b></span><span class="chip">SilicaUI</span><span class="chip">sparx</span></div>
+          <div class="label">Waits for you</div>
+          <div class="cards">
+            <div class="cd need"><header><strong>Audit keyboard shortcuts</strong><div class="tl"><span class="tool" style="--c:var(--codex)">Codex</span></div></header><div class="term"><pre>I want to run the key tests to check
+that nothing else uses these keys.
+<b>? pnpm test -- keys  [y/n]</b></pre></div></div>
+            <div class="cd on"><header><strong>Implement pane persistence</strong><div class="tl"><span class="tool" style="--c:var(--claude)">Claude</span><span class="st" style="--c:var(--run)"><i></i></span></div></header><div class="term"><pre><i>● Editing</i> src/main/windows.ts
+Restoring the size and the place
+of each window when the app…</pre></div></div>
+          </div>
+          <div class="label">This workspace</div>
+          <div class="cards">
+            <div class="cd"><header><strong>Relay reconnect after sleep</strong><div class="tl"><span class="tool" style="--c:var(--copilot)">Copilot</span><span class="st" style="--c:var(--ok)"><i></i></span></div></header><div class="term"><pre><u>✓</u> Done. 3 files changed.
+Ready to review.</pre></div></div>
+            <div class="cd"><header><strong>Terminal</strong><div class="tl"><span class="tool" style="--c:var(--shell)">Terminal</span></div></header><div class="term"><pre>G:\code\axon&gt; pnpm test
+ Test Files  19 passed
+      Tests  130 passed</pre></div></div>
+          </div>
+        </div>
+        <div class="dock">
+          <button class="dk fixed on"><span class="av" style="--c:var(--ink)"><svg><use href="#grid"/></svg></span><span>All</span></button>
+          <button class="dk"><span class="av" style="--c:var(--claude);--s:var(--run)">IP</span><span>Persistence</span></button>
+          <button class="dk"><span class="av wait" style="--c:var(--codex);--s:var(--amber)">AK</span><span>Audit keys</span><span class="num">1</span></button>
+          <button class="dk"><span class="av" style="--c:var(--copilot);--s:var(--ok)">RL</span><span>Relay</span></button>
+          <button class="dk"><span class="av" style="--c:var(--shell)"><svg><use href="#term"/></svg></span><span>Terminal</span></button>
+          <button class="dk fixed"><span class="av" style="--c:var(--amber)"><svg><use href="#plus"/></svg></span><span>New</span></button>
+        </div>
+        <div class="dots"></div>
+        <div class="home"></div>
+      </div>
+      <figcaption><b>4. All panes</b>"All" in the dock shows every pane as a small live card. What waits for you comes first, in amber, from every workspace. The chips at the top switch the workspace. Tap a card to fill the screen with it. Hold a card for its menu: stop, restart, close.</figcaption>
+    </figure>
+
+    <!-- 5. Workspaces and computers -->
+    <figure>
+      <div class="dev phone">
+        <div class="sys"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="ptop">
+          <div class="l1"><button class="wsb"><span class="pc"></span>AgenticPane<svg><use href="#down"/></svg></button><span class="sp"></span><button class="ib"><svg><use href="#search"/></svg></button><button class="ib"><svg><use href="#more"/></svg></button></div>
+          <div class="l2"><strong>Implement pane persistence</strong></div>
+          <div class="meta"><span class="tool" style="--c:var(--claude)">Claude Code</span><span class="st" style="--c:var(--run)"><i></i>Running</span></div>
+        </div>
+        <div class="term"><pre><i>● Editing</i> src/main/windows.ts</pre></div>
+        <div class="dock" style="visibility:hidden"><span class="dk"></span></div><div class="home"></div>
+        <div class="dim-bg"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="pc"><svg><use href="#pc"/></svg><div style="flex:1"><strong>daNZXT</strong><div class="dim" style="font-size:12px">Online · this phone may answer and type</div></div><svg style="width:16px;height:16px"><use href="#down"/></svg></div>
+          <h3>Waits for you</h3>
+          <div class="need-row"><span class="tool" style="--c:var(--codex)">Codex</span><div><strong>Audit keyboard shortcuts</strong><span>AgenticPane · wants to run pnpm test -- keys</span></div></div>
+          <div class="need-row"><span class="tool" style="--c:var(--claude)">Claude</span><div><strong>Trace sampling for the Go client</strong><span>WizeLens · asks which option</span></div></div>
+          <h3>Workspaces</h3>
+          <div class="ws on"><svg><use href="#folder"/></svg><div>AgenticPane<br><small>4 panes · main</small></div><span class="pips"><i style="--c:var(--run)"></i><i class="wait" style="--c:var(--amber)"></i><i style="--c:var(--ok)"></i><i style="--c:var(--shell)"></i></span></div>
+          <div class="ws"><svg><use href="#folder"/></svg><div>WizeLens<br><small>2 panes · traces</small></div><span class="pips"><i class="wait" style="--c:var(--amber)"></i><i style="--c:var(--run)"></i></span></div>
+          <div class="ws"><svg><use href="#folder"/></svg><div>SilicaUI<br><small>1 pane · main</small></div><span class="pips"><i style="--c:var(--ok)"></i></span></div>
+          <div class="ws"><svg><use href="#folder"/></svg><div>sparx<br><small>No panes</small></div></div>
+          <div style="height:26px"></div>
+        </div>
+      </div>
+      <figcaption><b>5. Workspaces</b>Tap the workspace name at the top. A sheet comes up from the bottom: the computer, what waits for you everywhere, and every workspace with a dot for each agent. Tap one to show it. With two computers, tap the computer to switch.</figcaption>
+    </figure>
+
+  </div>
+</section>
+
+<!-- ============================== TABLET ============================== -->
+<section class="set">
+  <h2>Tablet</h2>
+  <p>Wide: the sidebar and two panes side by side, like the desktop app. The dock holds the other panes. Tall: one big pane with a second one under it.</p>
+  <div class="row">
+    <figure>
+      <div class="dev tab-l">
+        <div class="sys"><span>9:41  Tue 23 Dec</span><span class="r">100% <i></i></span></div>
+        <div class="tbody">
+          <aside class="rail">
+            <div class="brand"><i>&gt;_</i>agenticpane</div>
+            <h4>Workspaces</h4>
+            <p class="on"><svg><use href="#folder"/></svg>AgenticPane<b>4</b></p>
+            <p><svg><use href="#folder"/></svg>WizeLens<b>2</b></p>
+            <p><svg><use href="#folder"/></svg>SilicaUI<b>1</b></p>
+            <p><svg><use href="#folder"/></svg>sparx</p>
+            <h4 style="margin-top:14px">Sessions</h4>
+            <div class="ses on"><div class="a"><svg style="width:16px;height:16px"><use href="#term"/></svg><em>Implement pane persistence</em><span class="st" style="--c:var(--run)"><i></i></span></div><span class="tool" style="--c:var(--claude)">Claude Code</span></div>
+            <div class="ses"><div class="a"><svg style="width:16px;height:16px"><use href="#term"/></svg><em>Audit keyboard shortcuts</em><span class="st wait" style="--c:var(--amber)"><i></i></span></div><span class="tool" style="--c:var(--codex)">Codex</span></div>
+            <div class="ses"><div class="a"><svg style="width:16px;height:16px"><use href="#term"/></svg><em>Relay reconnect after sleep</em><span class="st" style="--c:var(--ok)"><i></i></span></div><span class="tool" style="--c:var(--copilot)">Copilot</span></div>
+            <div class="ses"><div class="a"><svg style="width:16px;height:16px"><use href="#term"/></svg><em>Terminal</em></div><span class="tool" style="--c:var(--shell)">Terminal</span></div>
+          </aside>
+          <div class="tmain">
+            <div class="ttop"><button class="ib"><svg><use href="#side"/></svg></button><strong>AgenticPane</strong><span class="sp"></span><button class="ib"><svg><use href="#search"/></svg></button><button class="ib"><svg><use href="#split"/></svg></button><button class="newp"><svg><use href="#plus"/></svg>New pane</button></div>
+            <div class="tpanes" style="grid-template-columns:1fr 1fr">
+              <div class="tp on">
+                <header><svg style="width:18px;height:18px"><use href="#term"/></svg><span class="t">Implement pane persistence</span><span class="tool" style="--c:var(--claude)">Claude Code</span><span class="st" style="--c:var(--run)"><i></i>Running</span><button class="ib"><svg><use href="#max"/></svg></button></header>
+                <div class="term"><pre><i>● Reading</i> src/workspace/store.ts
+<i>● Reading</i> src/workspace/layout.ts
+<u>✓</u> Found 3 places that save the layout
+
+<i>● Editing</i> src/workspace/store.ts
+  <u>+ export function saveLayout(l: Layout) {</u>
+  <u>+   fs.writeFileSync(file, JSON.stringify(l))</u>
+  <u>+ }</u>
+<u>✓</u> Updated src/workspace/store.ts
+
+<i>● Running</i> pnpm test -- store
+  <u>✓</u> 14 passed (1.2s)
+
+<i>● Editing</i> src/main/windows.ts
+  Restoring the size and the place of each window
+  when the app starts again…
+<b>▍</b></pre></div>
+              </div>
+              <div class="tp">
+                <header><svg style="width:18px;height:18px"><use href="#term"/></svg><span class="t">Audit keyboard shortcuts</span><span class="tool" style="--c:var(--codex)">Codex</span><span class="st wait" style="--c:var(--amber)"><i></i>Needs you</span><button class="ib"><svg><use href="#max"/></svg></button></header>
+                <div class="term"><pre><i>● Reading</i> src/renderer/keys.ts
+<u>✓</u> 23 shortcuts found, 2 clash with the
+  terminal (Ctrl+K, Ctrl+U)
+
+<i>● Editing</i> src/renderer/keys.ts
+  <u>+ ['Control+Shift+K', 'search'],</u>
+  <s>- ['Control+K', 'search'],</s>
+
+I want to run the key tests to check that
+nothing else uses these keys.</pre></div>
+                <div class="ask">
+                  <div class="q"><svg><use href="#alert"/></svg>Codex wants to run <span class="mono" style="font-weight:500">pnpm test -- keys</span></div>
+                  <div class="btns" style="margin-top:10px"><button class="btn pri sm">Yes</button><button class="btn sm">Always</button><button class="btn sm">No</button><div class="or" style="height:32px">Or tell it what to do…</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="tdock">
+              <button class="dk on"><span class="av" style="--c:var(--claude);--s:var(--run)">IP</span>Persistence</button>
+              <button class="dk on"><span class="av wait" style="--c:var(--codex);--s:var(--amber)">AK</span>Audit keys</button>
+              <button class="dk"><span class="av" style="--c:var(--copilot);--s:var(--ok)">RL</span>Relay</button>
+              <button class="dk"><span class="av" style="--c:var(--shell)"><svg><use href="#term"/></svg></span>Terminal</button>
+            </div>
+            <div class="sbar"><span><i style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></i>daNZXT</span><span><svg><use href="#folder"/></svg>AgenticPane</span><span><svg><use href="#branch"/></svg>main</span><span class="sp"></span><span class="dim">Claude Code 5.2M</span><span class="dim">1 running · 1 waits · 4 panes</span></div>
+          </div>
+        </div>
+        <div class="home" style="height:16px"></div>
+      </div>
+      <figcaption style="max-width:1180px"><b>6. Tablet, wide</b>Almost the desktop app. The sidebar can fold away. Two panes side by side, and the dock shows which ones are on screen. Drag a dock item onto a pane to swap them. With a hardware keyboard, every key goes to the terminal, as on the computer. Without one, the key row from the phone shows above the screen keyboard.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="dev tab-p">
+        <div class="sys"><span>9:41  Tue 23 Dec</span><span class="r">100% <i></i></span></div>
+        <div class="tmain">
+          <div class="ttop"><button class="ib"><svg><use href="#side"/></svg></button><button class="wsb"><span class="pc"></span>AgenticPane<svg><use href="#down"/></svg></button><span class="sp"></span><button class="ib"><svg><use href="#search"/></svg></button><button class="ib"><svg><use href="#split"/></svg></button><button class="newp"><svg><use href="#plus"/></svg>New pane</button></div>
+          <div class="tpanes" style="grid-template-rows:1.35fr 1fr">
+            <div class="tp on">
+              <header><svg style="width:18px;height:18px"><use href="#term"/></svg><span class="t">Implement pane persistence</span><span class="tool" style="--c:var(--claude)">Claude Code</span><span class="st" style="--c:var(--run)"><i></i>Running</span><button class="ib"><svg><use href="#max"/></svg></button></header>
+              <div class="term"><pre><i>● Reading</i> src/workspace/store.ts
+<i>● Reading</i> src/workspace/layout.ts
+<u>✓</u> Found 3 places that save the layout
+
+<i>● Editing</i> src/workspace/store.ts
+  <u>+ export function saveLayout(l: Layout) {</u>
+  <u>+   fs.writeFileSync(file, JSON.stringify(l))</u>
+  <u>+ }</u>
+<u>✓</u> Updated src/workspace/store.ts
+
+<i>● Running</i> pnpm test -- store
+  <u>✓</u> 14 passed (1.2s)
+
+<i>● Editing</i> src/main/windows.ts
+  Restoring the size and the place of each window when the app starts again…
+<b>▍</b></pre></div>
+            </div>
+            <div class="tp">
+              <header><svg style="width:18px;height:18px"><use href="#term"/></svg><span class="t">Relay reconnect after sleep</span><span class="tool" style="--c:var(--copilot)">Copilot</span><span class="st" style="--c:var(--ok)"><i></i>Done</span><button class="ib"><svg><use href="#max"/></svg></button></header>
+              <div class="term"><pre><i>● Editing</i> packages/remote/src/link.ts
+  <u>+ if (Date.now() - last &gt; SLEEP) reconnect()</u>
+<u>✓</u> Updated packages/remote/src/link.ts
+<i>● Running</i> pnpm test -- remote
+  <u>✓</u> 22 passed (3.4s)
+
+Done. 3 files changed. Ready to review.</pre></div>
+            </div>
+          </div>
+          <div class="tdock">
+            <button class="dk on"><span class="av" style="--c:var(--claude);--s:var(--run)">IP</span>Persistence</button>
+            <button class="dk"><span class="av wait" style="--c:var(--codex);--s:var(--amber)">AK</span>Audit keys<span class="num" style="position:static;margin-left:2px">1</span></button>
+            <button class="dk on"><span class="av" style="--c:var(--copilot);--s:var(--ok)">RL</span>Relay</button>
+            <button class="dk"><span class="av" style="--c:var(--shell)"><svg><use href="#term"/></svg></span>Terminal</button>
+          </div>
+          <div class="sbar"><span><i style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></i>daNZXT</span><span><svg><use href="#branch"/></svg>main</span><span class="sp"></span><span class="dim">1 running · 1 waits · 4 panes</span></div>
+        </div>
+        <div class="home" style="height:16px"></div>
+      </div>
+      <figcaption style="max-width:820px"><b>7. Tablet, tall</b>The sidebar folds into the workspace button, as on the phone. One big pane, a second one under it. The split button turns this into one pane, or two side by side.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================== NOTES ============================== -->
+<section class="set">
+  <h2>How we build it</h2>
+  <div class="notes">
+    <div class="note"><h3>No app store app at first</h3><p>The web app becomes an <b>installable web app</b> (a "PWA"): a manifest, icons, and a small offline page. On a phone you tap Share, then "Add to Home Screen". It opens full screen, with its own icon, like an app. One code base for the browser, the phone and the tablet. A store app can come later, from the same screens, if we need things a web app cannot do.</p></div>
+    <div class="note"><h3>Alerts on the phone</h3><p>"An agent needs you" as a phone notification. Web push works in Chrome on Android, and on iPhone and iPad (iOS 16.4 and later) <b>only after "Add to Home Screen"</b>. The alert names no code and no text from the chat: the server only knows that something waits.</p></div>
+    <div class="note"><h3>The same screens, three sizes</h3><ul><li><b>Phone</b> (narrow): one pane, the dock, sheets from the bottom.</li><li><b>Tablet tall</b>: one or two panes, workspace button.</li><li><b>Tablet wide and computer</b>: the desk you have now.</li></ul><p style="margin-top:6px">The size of the screen picks the layout, not the device.</p></div>
+    <div class="note"><h3>The terminal on a phone</h3><ul><li>The pane wraps to the phone's width (as the browser does today), so no sideways scroll.</li><li>You type a whole line in a normal text box, then send it. Voice typing and autocorrect work.</li><li>A key row for Esc, Tab, Ctrl, arrows, Ctrl+C and a picture.</li><li>Pinch to make the text bigger or smaller.</li></ul></div>
+    <div class="note"><h3>Touch</h3><ul><li>Swipe sideways on the terminal: next pane. Swipe from the top: workspaces.</li><li>Hold a dock item or a card: stop, restart, close, rename.</li><li>Every button is at least 44 points high.</li></ul></div>
+    <div class="note"><h3>Order of the work</h3><ul><li>1. Phone layout: one pane, dock, question card, key row.</li><li>2. Sheets: workspaces, all panes, new pane.</li><li>3. Tablet layouts.</li><li>4. Installable web app, then phone alerts.</li></ul></div>
+  </div>
+</section>
+
+<script>
+for (const b of document.querySelectorAll('[data-t]'))
+  b.onclick = () => {
+    document.documentElement.dataset.theme = b.dataset.t;
+    for (const x of document.querySelectorAll('[data-t]')) x.setAttribute('aria-pressed', String(x === b));
+  };
+</script>
+</body>
+</html>

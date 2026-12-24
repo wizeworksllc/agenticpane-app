@@ -44,6 +44,7 @@ import {
   ask,
   atComputer,
   cell,
+  compact,
   focused,
   goTo,
   homeOf,
@@ -570,7 +571,8 @@ function Small({ s, win, land, side, sessions }: BarProps) {
 
 export function SideBar({ s, win, land, side }: Omit<BarProps, 'sessions'>) {
   const phone = narrow.use();
-  const small = prefs.use().smallSideBar || phone;
+  const tall = compact.use();
+  const small = prefs.use().smallSideBar || phone || tall;
   // An agent that waits for the user is always at the top.
   const sessions = [...s.agents].sort((a, b) => Number(b.status === 'needs') - Number(a.status === 'needs'));
   const Bar = small ? Small : Wide;

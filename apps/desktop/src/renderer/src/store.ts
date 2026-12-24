@@ -75,6 +75,13 @@ export const useCan = (op: OpName) => {
 export const narrow = cell(false);
 /** A finger, not a mouse: the browser then shows keys that a phone keyboard does not have. */
 export const touch = !!remote && matchMedia('(pointer: coarse)').matches;
+/** A tablet held tall, or a browser of that size. The sidebar is then the small strip. */
+export const compact = cell(false);
+if (remote) {
+  const c = matchMedia('(max-width: 1023px)');
+  compact.set(c.matches);
+  c.addEventListener('change', () => compact.set(c.matches));
+}
 if (remote) {
   const q = matchMedia('(max-width: 767px)');
   narrow.set(q.matches);

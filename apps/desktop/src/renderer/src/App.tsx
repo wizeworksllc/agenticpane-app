@@ -18,6 +18,7 @@ import { askQuit, quit, searchOpen, TopRow } from './chrome.tsx';
 import { DropShade, useWorkspaceDrops } from './drag.tsx';
 import { LandDialog, Leftovers, leftoversAsked, RemoveCopy } from './Land.tsx';
 import { NewAgent, newAgentFor } from './NewAgent.tsx';
+import { PhoneDesk, TabletDock } from './Phone.tsx';
 import { PairQuestion } from './Remote.tsx';
 import { Review } from './Review.tsx';
 import { SETTINGS_KEY, Settings } from './Settings.tsx';
@@ -33,6 +34,7 @@ import {
   isMac,
   layout,
   myWindow,
+  narrow,
   openInEditor,
   openProject,
   problem,
@@ -42,6 +44,7 @@ import {
   shownIn,
   showWorkspace,
   state,
+  touch,
   wantFocus,
   workspaceOf,
   workspacesHere,
@@ -221,6 +224,7 @@ export function App() {
   const shown = win ? shownIn(win) : [];
   const visible = s ? shown.flatMap((id) => agentsIn(s, id).map((a) => a.id)) : [];
   const key = visible.join(' ');
+  const phone = narrow.use();
   useUpdates();
 
   useEffect(() => {
@@ -245,6 +249,17 @@ export function App() {
   }, [key]);
 
   if (!s || !win) return <div className="app-drag h-full bg-base-100" />;
+  // A phone: one pane fills the screen, and the dock holds the others. See Phone.tsx.
+  if (phone)
+    return (
+      <>
+        <PhoneDesk s={s} win={win} />
+        <NewAgent />
+        <Search s={s} />
+        <Settings />
+        <Problems />
+      </>
+    );
   return (
     <div className="flex h-full flex-col bg-base-100 text-base-content">
       <TopRow s={s} win={win} land={land} strip={strip} />
@@ -287,6 +302,7 @@ export function App() {
               </div>
             )}
           </div>
+          {touch && <TabletDock s={s} shown={shown} />}
         </main>
       </div>
       <StatusBar s={s} win={win} />

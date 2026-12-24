@@ -201,9 +201,9 @@ try {
   });
 
   await step('the browser sees the agent that needs you, and answers Yes', async () => {
-    // The phone shows the desk: the small sidebar, and one pane at a time.
-    await page.locator('aside[data-small]').waitFor();
-    const q = page.locator(`[data-pane="${agent.id}"] [data-question="${agent.id}"]`);
+    // The phone shows one pane at a time, and the dock with the panes of the workspace.
+    await page.locator('[data-phone] [data-dock]').waitFor();
+    const q = page.locator(`[data-question="${agent.id}"]`);
     await q.getByText('pnpm add ws').waitFor();
     await page.screenshot({ path: path.join(shots, '6-browser-needs-you.png') });
     await q.getByRole('button', { name: 'Yes' }).click();
@@ -217,7 +217,7 @@ try {
     const rows = page.locator(`[data-term="${agent.id}"] .xterm-rows`);
     await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the terminal shows the answer');
     await page.getByText('This browser can only read.').waitFor();
-    await page.locator(`[data-pane="${agent.id}"] [data-read-only]`).waitFor();
+    await page.locator('[data-phone] [data-read-only]').waitFor();
     await page.screenshot({ path: path.join(shots, '7-browser-terminal.png') });
   });
 
@@ -366,6 +366,53 @@ try {
     assert.equal(await menu.getByText('Move to a new window').count(), 0, 'no new window on a browser');
     await page.screenshot({ path: path.join(shots, '14-browser-menu.png') });
     await page.keyboard.press('Escape');
+  });
+
+  await step('on a phone: the dock, a swipe, all panes as cards, and the sheet with the workspaces', async () => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.locator('[data-phone]').waitFor();
+    const shown = (id) => page.locator(`[data-pane="${id}"]`).isVisible();
+    await page.locator(`[data-dock-pane="${second.id}"]`).click();
+    await until(() => shown(second.id), 'a tap in the dock shows the other pane');
+    assert.equal(await shown(agent.id), false, 'one pane at a time');
+    await sleep(400);
+    await page.screenshot({ path: path.join(shots, '15-phone-pane.png') });
+    // A swipe to the side on the terminal goes to the next pane.
+    await page.locator(`[data-pane="${second.id}"]`).evaluate((el) => {
+      const at = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 })];
+      el.dispatchEvent(new TouchEvent('touchstart', { touches: at(300), changedTouches: at(300), bubbles: true }));
+      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: at(120), bubbles: true }));
+    });
+    await until(() => shown(agent.id), 'a swipe shows the next pane');
+    await page.locator('[data-all]').click();
+    const all = page.locator('[data-all-panes]');
+    await all.locator(`[data-card="${second.id}"]`).waitFor();
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '16-phone-all.png') });
+    await all.locator(`[data-card="${second.id}"]`).click();
+    await until(() => shown(second.id), 'a card shows its pane');
+    await page.locator('[data-workspaces-button]').click();
+    await page.locator(`[data-sheet-workspace="${w.id}"]`).waitFor();
+    await sleep(500);
+    await page.screenshot({ path: path.join(shots, '17-phone-sheet.png') });
+    await page.locator(`[data-sheet-workspace="${w.id}"]`).click();
+    await page.locator(`[data-sheet-workspace="${w.id}"]`).waitFor({ state: 'detached' });
+    // Typing: the keys that a phone lacks come up, and the dock makes room.
+    await page.getByRole('textbox', { name: 'Type to the agent' }).focus();
+    await page.locator('[data-keys]').waitFor();
+    assert.equal(await page.locator('[data-dock]').count(), 0, 'the dock hides while you type');
+    await page.screenshot({ path: path.join(shots, '18-phone-typing.png') });
+    await page.getByRole('button', { name: 'Esc' }).click();
+    await page.getByRole('textbox', { name: 'Type to the agent' }).blur();
+    await page.locator('[data-dock]').waitFor();
+  });
+
+  await step('a tablet held tall shows the small sidebar and the panes', async () => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.locator('aside[data-small]').waitFor();
+    await page.locator(`[data-pane="${second.id}"]`).waitFor();
+    await sleep(400);
+    await page.screenshot({ path: path.join(shots, '19-tablet-tall.png') });
   });
 
   await step('removing the browser on the computer closes its line', async () => {

@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
-import { ap, focused, isMac, linkUp, prefs, remote, setPrefs, wantFocus } from './store.ts';
+import { ap, focused, isMac, linkUp, prefs, remote, setPrefs, touch, wantFocus } from './store.ts';
 
 /** The smallest letters that a browser uses before it scrolls to the side. */
 const MIN_FONT = 6;
@@ -58,8 +58,8 @@ function keys(t: Terminal, cli: () => Agent['cli'], write: (d: string) => void) 
   });
 }
 
-const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
-const base64 = (f: Blob) =>
+export const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
+export const base64 = (f: Blob) =>
   new Promise<string>((ok, fail) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result).slice(String(r.result).indexOf(',') + 1));
@@ -149,6 +149,8 @@ export function Term({ agent }: { agent: Agent }) {
     const write = (data: string) => void ap.call('term.write', { id, data }).catch(() => {});
     keys(t, () => cli.current, write);
     t.open(el);
+    // On a touch screen a tap scrolls or picks the pane. It does not open the keyboard: typing goes in the box below.
+    if (touch) t.textarea?.setAttribute('inputmode', 'none');
     pictures(el, t, id);
     // A browser draws the normal way: graphics on phones and in some browsers lose their context too often.
     if (!remote)
@@ -162,6 +164,13 @@ export function Term({ agent }: { agent: Agent }) {
 
     /** The size that the terminal has now, as far as we know. Another screen can change it. */
     let size = '';
+    /**
+     * True while this screen is the one in use, so its size counts. A pane can change its size without the person,
+     * such as when a question bar goes away on both screens at once. Then only the screen in use takes the size.
+     */
+    let mine = true;
+    /** The sizes that this screen asked for last. Their echo from the computer can come after a newer one. */
+    const sent: string[] = [];
     let gone = false;
     /**
      * A terminal has one size, and the screen that the person uses last sets it: it opens, clicks, types or changes
@@ -192,7 +201,7 @@ export function Term({ agent }: { agent: Agent }) {
       el.addEventListener('scroll', () => {
         atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
       });
-    const fit = () => {
+    const fit = (take = mine) => {
       if (gone) return;
       // A browser that may only look at the terminal never changes it.
       if (remote && !remote.can('term.resize')) return fitLetters();
@@ -200,9 +209,12 @@ export function Term({ agent }: { agent: Agent }) {
       if (remote) t.options.fontSize = prefs.get().fontSize;
       const d = fitter.proposeDimensions();
       if (!d || !(d.cols > 1) || !(d.rows > 1)) return fitLetters();
+      if (!take) return remote ? fitLetters() : undefined;
       const next = `${d.cols}x${d.rows}`;
       if (next === size) return remote ? fitLetters() : undefined;
       size = next;
+      sent.push(next);
+      if (sent.length > 6) sent.shift();
       // Text that waits was made for the old size, so it must be drawn first.
       t.write('', () => gone || t.resize(d.cols, d.rows));
       ap.call('term.resize', { id, cols: d.cols, rows: d.rows }).catch(() => {
@@ -217,18 +229,24 @@ export function Term({ agent }: { agent: Agent }) {
     const watcher = new ResizeObserver(later);
     watcher.observe(el);
 
-    // The person is back on this screen: it takes the size again.
+    // The person is back on this screen: it takes the size again. Any press or key in the window counts.
     const use = () => {
-      if (document.visibilityState === 'visible') fit();
+      if (document.visibilityState !== 'visible') return;
+      mine = true;
+      fit();
     };
     window.addEventListener('focus', use);
     document.addEventListener('visibilitychange', use);
+    window.addEventListener('pointerdown', use, true);
+    window.addEventListener('keydown', use, true);
     el.addEventListener('pointerdown', use);
-    el.addEventListener('keydown', use, true);
 
     const off = ap.on('daemon', (m) => {
       if (m.ev === 'term.size' && m.id === id) {
-        size = `${m.cols}x${m.rows}`;
+        const theirs = `${m.cols}x${m.rows}`;
+        // Another screen took the size. It keeps it until the person uses this screen again.
+        if (theirs !== size && !sent.includes(theirs)) mine = false;
+        size = theirs;
         // Text that came before was for the old size, so draw it first.
         t.write('', () => {
           if (gone) return;
@@ -286,6 +304,8 @@ export function Term({ agent }: { agent: Agent }) {
       clearTimeout(timer);
       window.removeEventListener('focus', use);
       document.removeEventListener('visibilitychange', use);
+      window.removeEventListener('pointerdown', use, true);
+      window.removeEventListener('keydown', use, true);
       watcher.disconnect();
       off();
       offPrefs();
