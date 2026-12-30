@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./model": "./src/model.ts",
-    "./web": "./src/web.ts"
+    "./web": "./src/web.ts",
+    "./resize": "./src/resize.ts"
   },
   "dependencies": {
     "zod": "^4.0.0"
