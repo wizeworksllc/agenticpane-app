@@ -1121,6 +1121,9 @@ export class Daemon {
       case 'remote.enable':
         this.remote.setEnabled(a.on);
         return null;
+      case 'remote.awake':
+        this.remote.setAwake(a.on);
+        return null;
       case 'remote.allow':
         this.remote.allow(a.id, a.rights);
         return null;

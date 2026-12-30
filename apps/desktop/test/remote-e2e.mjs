@@ -59,6 +59,8 @@ const env = {
   AGENTICPANE_USAGE_HOME: home,
   TEST_HOME: home,
   FAKE_STDIN_LOG: stdinLog,
+  // Never this computer's own list of programs that start at login.
+  AGENTICPANE_LOGIN_DIR: path.join(root, 'LaunchAgents'),
 };
 for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) delete env[k];
 const gitAt = git(root, '--exec-path');
@@ -202,6 +204,34 @@ try {
     await main.locator('[data-link="online"]').waitFor({ timeout: 20_000 });
     await main.getByText('Signed in as').waitFor();
     await main.screenshot({ path: path.join(shots, '3-desktop-online.png') });
+  });
+
+  await step('a computer that nobody sits at: it stays awake, and starts AgenticPane at login', async () => {
+    const awake = main.getByRole('switch', { name: 'Keep this computer awake' });
+    await awake.click();
+    await until(async () => (await call('remote.status')).awake.on, 'it stays awake');
+    if (process.platform === 'darwin') {
+      const held = () => spawnSync('/usr/bin/pmset', ['-g', 'assertions'], { encoding: 'utf8' }).stdout;
+      const pids = () => new Set([...held().matchAll(/pid (\d+)\(caffeinate\)/g)].map((m) => m[1]));
+      const ours = [...pids()].filter((pid) => {
+        const cmd = spawnSync('/bin/ps', ['-o', 'command=', '-p', pid], { encoding: 'utf8' }).stdout;
+        const daemon = / -w (\d+)/.exec(cmd)?.[1];
+        return (
+          daemon && spawnSync('/bin/ps', ['-o', 'command=', '-p', daemon], { encoding: 'utf8' }).stdout.includes(data)
+        );
+      });
+      assert.equal(ours.length, 1, 'macOS holds this computer awake for our daemon');
+      const login = main.getByRole('switch', { name: 'Start when I log in' });
+      const file = path.join(root, 'LaunchAgents', 'com.agenticpane.desktop.login.plist');
+      await login.click();
+      await until(() => fs.existsSync(file), 'it starts at login');
+      await main.screenshot({ path: path.join(shots, '3b-desktop-unattended.png') });
+      await login.click();
+      await until(() => !fs.existsSync(file), 'it does not start at login any more');
+      await awake.click();
+      await until(() => !pids().has(ours[0]), 'it may sleep again');
+    }
+    assert.equal((await call('remote.status')).awake.error, null);
   });
 
   let code;

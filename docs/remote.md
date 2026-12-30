@@ -103,10 +103,22 @@ The daemon checks the rights. The web app only hides buttons. A browser without 
 
 Steps 1 to 5 run only on this computer and cost nothing.
 
+## A computer that nobody sits at
+
+For a Mac mini in a closet. Both switches are in Settings, Remote access, and both are off until you turn them on.
+
+- **Keep this computer awake:** the daemon starts a small program of the system (`caffeinate` on a Mac, PowerShell with `SetThreadExecutionState` on Windows) while the link is on. That program watches the daemon and ends with it, so a crash cannot leave a computer that never sleeps. Code: `packages/daemon/src/awake.ts`.
+- **Start when I log in:** the system starts the app with `--background`. It opens no window, starts the daemon and ends. Code: `apps/desktop/src/main/login-item.ts` and `startup.ts`.
+
+What AgenticPane cannot do for you on a Mac:
+
+- **Start again after a power cut:** System Settings, Energy, "Start up automatically after a power failure".
+- **Log in after a restart:** AgenticPane starts when you log in, not before. With FileVault on, the Mac waits for a password first. Without FileVault you can turn on automatic login, but then a stolen Mac is easy to read.
+- **Update itself:** a new version still needs a click in the app on that computer.
+
 ## Not built yet
 
 - A list of signed-in browsers on the website, to sign one out from there. Today you remove a browser on the computer, or change your password (that signs out all browsers).
-- Start AgenticPane when the computer starts. Today the link works while the daemon runs: after you opened AgenticPane once, also with the window closed.
 - Push messages to a phone ("An agent needs you"). On iPhone and iPad they work only after Add to Home Screen. The phone screens are built: `apps/desktop/src/renderer/src/Phone.tsx`, mockups in `docs/mockups/mobile.html`.
 - A real mail sender. Until then the cloud runs only on this computer.
 - Removing an account on the website.

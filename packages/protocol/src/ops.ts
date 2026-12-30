@@ -127,6 +127,8 @@ export const OPS = {
   'remote.cancelSignIn': z.object({}),
   'remote.signOut': z.object({}),
   'remote.enable': z.object({ on: z.boolean() }),
+  /** Keep the computer awake while the link is on. */
+  'remote.awake': z.object({ on: z.boolean() }),
   'remote.allow': z.object({ id, rights: remoteRights }),
   'remote.deny': z.object({ id }),
   'remote.rights': z.object({ key: z.string().regex(/^[0-9a-f]{64}$/), rights: remoteRights }),

@@ -13,8 +13,9 @@ import {
   Switch,
 } from '@wizeworks/silicaui-react';
 import { Globe, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { ap, ask, cell } from './store.ts';
+import { useEffect, useState } from 'react';
+import type { StartupStatus } from '../../shared/bridge.ts';
+import { ap, ask, cell, isMac } from './store.ts';
 
 export const remote = cell<RemoteStatus | null>(null);
 ap.on('daemon', (m) => {
@@ -172,6 +173,46 @@ function SignIn({ s }: { s: RemoteStatus }) {
   );
 }
 
+function Line(p: { name: string; help: string; error?: string | null; on: boolean; set: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-6 border-t border-base-300 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{p.name}</div>
+        <p className="mt-0.5 text-sm ink-idle">{p.help}</p>
+        {p.error && <p className="mt-1 text-sm ink-error">{p.error}</p>}
+      </div>
+      <Switch color="primary" aria-label={p.name} checked={p.on} onCheckedChange={p.set} />
+    </div>
+  );
+}
+
+/** For a computer that nobody sits at: it must not sleep, and it must come back after a restart. */
+function Unattended({ s }: { s: RemoteStatus }) {
+  const [startup, setStartup] = useState<StartupStatus | null>(null);
+  const start = (op: 'get' | 'on' | 'off') => void ap.startup?.(op).then(setStartup, () => {});
+  useEffect(() => start('get'), []);
+  return (
+    <>
+      <Line
+        name="Keep this computer awake"
+        help={`While control from the web is on. The screen can still turn off.${isMac ? ' On a laptop, only while it is plugged in.' : ''}`}
+        error={s.awake.error}
+        on={s.awake.on}
+        set={(on) => void ask('remote.awake', { on })}
+      />
+      {startup?.can && (
+        <Line
+          name="Start when I log in"
+          help="AgenticPane starts in the background, with no window. After a restart, somebody must still log in to this computer first."
+          error={startup.error}
+          on={startup.on}
+          set={(on) => start(on ? 'on' : 'off')}
+        />
+      )}
+    </>
+  );
+}
+
 export function RemotePage() {
   const s = remote.use();
   if (!s) return <p>Loading…</p>;
@@ -201,6 +242,7 @@ export function RemotePage() {
               onCheckedChange={(on) => void ask('remote.enable', { on })}
             />
           </div>
+          <Unattended s={s} />
           <p className="border-t border-base-300 py-3 text-sm">
             Signed in as <strong>{s.email}</strong>. This computer is <strong>{s.computerName}</strong>.
           </p>

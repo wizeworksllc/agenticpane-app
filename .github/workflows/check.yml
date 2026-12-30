@@ -39,6 +39,9 @@ jobs:
         run: xvfb-run --auto-servernum pnpm e2e
       - if: runner.os != 'Linux'
         run: pnpm e2e
+      # As at login: no window, and the background programs stay when the app ends.
+      - if: runner.os != 'Linux'
+        run: pnpm --filter @agenticpane/desktop e2e:background
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

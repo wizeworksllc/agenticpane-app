@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { DaemonEvent } from '@agenticpane/protocol';
 import { app, BrowserWindow, dialog, ipcMain, Notification, screen, session, shell } from 'electron';
 import { customEditor, findEditors, openIn } from './editors.ts';
+import { BACKGROUND } from './login-item.ts';
 import { setMenu } from './menu.ts';
 
 // The development app keeps its own data, so that we can build AgenticPane inside AgenticPane.
@@ -10,8 +11,38 @@ app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'Agen
 if (process.env.AGENTICPANE_DATA) app.setPath('userData', path.join(process.env.AGENTICPANE_DATA, 'app'));
 app.setAppUserModelId('com.agenticpane.desktop');
 
-if (app.requestSingleInstanceLock()) void start();
+if (app.requestSingleInstanceLock()) void (process.argv.includes(BACKGROUND) ? startInBackground() : start());
 else app.quit();
+
+/**
+ * At login: starts the background programs and ends, with no window. They go on alone while the link to the web is on.
+ * When the person opens the app in the meantime, it becomes the normal app.
+ */
+async function startInBackground() {
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+  let opened = false;
+  const open = (_e: unknown, argv: string[]) => {
+    if (!argv.includes(BACKGROUND)) opened = true;
+  };
+  const activate = () => {
+    opened = true;
+  };
+  app.on('second-instance', open);
+  app.on('activate', activate);
+  await app.whenReady();
+  const { Link } = await import('./link.ts');
+  const link = new Link();
+  await Promise.race([
+    new Promise<void>((done) => link.once('up', () => done())),
+    new Promise((done) => setTimeout(done, 60_000)),
+  ]);
+  link.close();
+  app.off('second-instance', open);
+  app.off('activate', activate);
+  if (!opened) return app.quit();
+  if (process.platform === 'darwin') app.setActivationPolicy('regular');
+  await start();
+}
 
 async function start() {
   await app.whenReady();
@@ -22,6 +53,8 @@ async function start() {
   const { front, watchForAlerts } = await import('./alerts.ts');
   const { startUpdates } = await import('./updater.ts');
   startUpdates();
+  const { startStartup } = await import('./startup.ts');
+  startStartup();
 
   setMenu();
   session.defaultSession.setPermissionRequestHandler((_w, permission, answer) =>
@@ -55,7 +88,8 @@ async function start() {
     c.on('will-navigate', (e) => e.preventDefault());
     c.setWindowOpenHandler(() => ({ action: 'deny' }));
   });
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
+    if (argv.includes(BACKGROUND)) return;
     const w = wins.get('main');
     if (w) showWindow(w);
   });
