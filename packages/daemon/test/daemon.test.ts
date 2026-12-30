@@ -262,7 +262,13 @@ describe('daemon', () => {
     await reach(c, fake.id, 'needs');
     await c.call('term.write', { id: shell.id, data: 'echo still-$(1+1)-here\r'.replace('$(1+1)', '2') });
     await c.call('shutdown', {});
-    await sleep(400);
+    // A new daemon that starts while the old one still answers leaves at once.
+    const answers = () =>
+      Client.connect(pipePath(data, 'daemon'), readOrMakeSecret(data)).then(
+        (x) => (x.close(), true),
+        () => false,
+      );
+    await until(async () => !(await answers()), 'the old daemon is gone');
 
     startDaemon();
     c = await connect();
