@@ -78,13 +78,26 @@ try {
   const found = await w.evaluate(() => window.ap.updates('check'));
   assert.equal(found.latest?.version, version, JSON.stringify(found));
   const t = Date.now();
-  const failed = w.evaluate(() => new Promise((r) => window.ap.on('update', (s) => s.phase === 'error' && r(s.error))));
-  failed.then((e) => e && console.log(`the app says: ${e}`)).catch(() => {});
+  // Each stage with its time. A build server can need a minute for what takes a few seconds on a desk.
+  let stage = '';
+  let error = null;
+  await w.exposeFunction('told', (u) => {
+    if (u.phase !== stage) console.log(`    ${u.phase} after ${Date.now() - t} ms${u.error ? `: ${u.error}` : ''}`);
+    stage = u.phase;
+    error = u.error;
+  });
+  await w.evaluate(() => void window.ap.on('update', (u) => window.told(u)));
   await w.evaluate(() => void window.ap.updates('install'));
-  const now = await until(() => {
-    const l = running();
-    return l.length > 0 && !l.includes(before) && l;
-  }, 'the new app started');
+  const now = await until(
+    () => {
+      if (error) return 'error';
+      const l = running();
+      return l.length > 0 && !l.includes(before) && l;
+    },
+    'the new app started',
+    180_000,
+  );
+  assert.equal(error, null);
   const s = await until(async () => {
     const x = await ask('daemon', 'state');
     return x.version.startsWith(`${version}+`) && x;
@@ -98,6 +111,13 @@ try {
   console.log('ok  the terminal ran on, and nothing is left behind');
 } catch (e) {
   console.log(`FAILED ${e.stack}`);
+  const show = (file, ...args) => {
+    const r = spawnSync(file, args, { encoding: 'utf8' });
+    console.log(`--- ${path.basename(file)} ${args.join(' ')}\n${r.stdout}${r.stderr}`.slice(0, 3000));
+  };
+  show('/bin/ls', '-la', root);
+  show('/usr/bin/plutil', '-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Contents', 'Info.plist'));
+  show('/usr/bin/pgrep', '-fl', 'AgenticPane|codesign|ditto|/usr/bin/open');
   process.exitCode = 1;
 } finally {
   server.close();
