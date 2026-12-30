@@ -32,7 +32,7 @@ Mockup: [mockups/web.html](mockups/web.html).
 ## The three rules
 
 1. **The server cannot read your work.** Your computer and your browser encrypt everything between them. The server only passes the bytes along.
-2. **An account is not enough.** Each new browser must also be approved on your computer, with a code that both screens show.
+2. **An account is not enough.** Each new browser must also be approved, with a code that both screens show: on your computer, or on a browser that manages it.
 3. **Few rights by default.** A new browser can see and answer Yes or No. You turn on typing, starting and stopping for each browser.
 
 ## The parts
@@ -81,8 +81,25 @@ If you lose a phone, remove its browser on your computer, or sign it out on the 
 | Type | off | Type anything into a terminal |
 | Start | off | Start new agents, and restart them |
 | Stop | off | Stop agents, close panes |
+| Manage | off | Allow other browsers, change their rights, remove them. Each time only after Face ID, a fingerprint or a passcode |
 
 The daemon checks the rights. The web app only hides buttons. A browser without the right gets "not allowed", even if it sends the message.
+
+## A browser that manages the computer
+
+For a computer that nobody sits at. You allow one browser on the computer itself and turn on **Manage** for it. From then on, that browser can allow the others.
+
+1. The browser makes a passkey once (WebAuthn). The daemon keeps its public half. This works only in the first 10 minutes after somebody turned Manage on, so that a device that was never set up is no use to a thief. One passkey of a browser works for all your computers.
+2. A new browser asks. The manager sees the same question and the same code as the computer does.
+3. The manager's browser tells the daemon what it wants (allow, change rights, or remove). The daemon keeps that, and answers with a random challenge.
+4. The person confirms on the device. The daemon checks the signature, the challenge, the site, and that the device checked the person. Then it does what was asked in step 3. Each challenge works once, for two minutes.
+
+The daemon checks all of this itself, so the cloud cannot approve anything. To say no needs no confirmation. When Manage is turned off, the daemon forgets the passkey. Code: `packages/daemon/src/passkey.ts`, `manage()` in `remote.ts`, and `apps/web/src/Manage.tsx`.
+
+Limits:
+
+- **Type is as strong as Manage.** Who can type into a terminal can run any command on that computer, and so can the agents. Give Type only to devices that you trust with the whole computer.
+- **One computer at a time.** Each computer must allow a new browser itself. One approval for all computers comes with the Fleet screen.
 
 ## What the web app shows
 

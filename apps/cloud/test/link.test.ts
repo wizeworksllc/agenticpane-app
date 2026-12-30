@@ -1,4 +1,5 @@
 /** The link of the daemon, the cloud and a browser line, all on this computer. */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +26,7 @@ let link: RemoteLink;
 let cookie: string;
 let last: RemoteStatus | null = null;
 let awake = false;
+let setUpMs = 60_000;
 const calls: { op: string; args: unknown }[] = [];
 let lastView: RemoteView | null = null;
 
@@ -69,6 +71,35 @@ function browser(key: StaticKey, computerKey: Uint8Array, computerId: string, ev
   });
 }
 
+/** Like the passkey of a phone. */
+function device() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const id = crypto.randomBytes(16).toString('base64url');
+  const passkey = {
+    id,
+    publicKey: publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'),
+    alg: -7,
+  };
+  const prove = (challenge: string, o: { type?: string; origin?: string; flags?: number; host?: string } = {}) => {
+    const site = new URL(cloud.url);
+    const type = o.type ?? 'webauthn.get';
+    const client = Buffer.from(JSON.stringify({ type, challenge, origin: o.origin ?? site.origin }));
+    const rp = crypto
+      .createHash('sha256')
+      .update(o.host ?? site.hostname)
+      .digest();
+    const auth = Buffer.concat([rp, Buffer.from([o.flags ?? 0x05, 0, 0, 0, 0])]);
+    const signed = Buffer.concat([auth, crypto.createHash('sha256').update(client).digest()]);
+    return {
+      id,
+      clientData: client.toString('base64url'),
+      authData: auth.toString('base64url'),
+      signature: type === 'webauthn.get' ? crypto.sign('sha256', signed, privateKey).toString('base64url') : '',
+    };
+  };
+  return { passkey, prove };
+}
+
 beforeAll(async () => {
   cloud = await startCloud({
     database: 'memory',
@@ -83,6 +114,9 @@ beforeAll(async () => {
     dataDir: dir,
     log: () => {},
     computerName: 'Test PC',
+    get setUpMs() {
+      return setUpMs;
+    },
     awake: {
       error: null,
       set: (on) => {
@@ -204,6 +238,157 @@ describe('control from the web', () => {
 
     const wrong = browser(newKey(), newKey().publicKey, computerId);
     await expect(wrong.connect()).rejects.toThrow();
+  });
+
+  it('lets a manager allow a browser from far away, but only after the person confirmed it there', async () => {
+    const key = newKey();
+    const boss = browser(key, computerKey, computerId);
+    await boss.connect();
+    await boss.pair('iPad');
+    link.allow((await until(() => last?.requests[0])).id, DEFAULT_RIGHTS);
+    await until(() => boss.status === 'ready');
+    const begin = (action: unknown) => boss.call<{ challenge: string; passkey: string }>('manage.begin', { action });
+    const finish = (proof: unknown, passkey?: unknown) => boss.call('manage.finish', { proof, passkey });
+
+    // Seeing and answering is not managing.
+    await expect(begin({ do: 'enroll' })).rejects.toThrow('not allowed');
+    expect(boss.manage).toBeNull();
+    const hex = last!.browsers.find((b) => b.name === 'iPad')!.key;
+    link.setRights(hex, { ...DEFAULT_RIGHTS, manage: true });
+    await until(() => boss.manage);
+    // Before it is set up, it learns nothing about the others.
+    expect(boss.manage).toMatchObject({ ready: false, canSetUp: true, browsers: [], requests: [] });
+    await expect(boss.call('manage.deny', { id: 'x' })).rejects.toThrow('Set this browser up');
+
+    // Too late: somebody else may hold the device now. Turning Manage off and on gives a new chance.
+    setUpMs = 0;
+    link.setRights(hex, DEFAULT_RIGHTS);
+    link.setRights(hex, { ...DEFAULT_RIGHTS, manage: true });
+    await expect(begin({ do: 'enroll' })).rejects.toThrow('time to set this up is over');
+    setUpMs = 60_000;
+    link.setRights(hex, { ...DEFAULT_RIGHTS, manage: true });
+    await expect(begin({ do: 'enroll' })).rejects.toThrow('time to set this up is over');
+    link.setRights(hex, DEFAULT_RIGHTS);
+    link.setRights(hex, { ...DEFAULT_RIGHTS, manage: true });
+
+    const phone = device();
+    const forget = { do: 'forget', key: hex };
+    await expect(begin(forget)).rejects.toThrow('Set this browser up');
+    // The set-up also needs a person that the device checked.
+    let c = (await begin({ do: 'enroll' })).challenge;
+    await expect(finish(phone.prove(c, { type: 'webauthn.create', flags: 0x01 }), phone.passkey)).rejects.toThrow(
+      'did not check',
+    );
+    c = (await begin({ do: 'enroll' })).challenge;
+    await finish(phone.prove(c, { type: 'webauthn.create' }), phone.passkey);
+    await until(() => boss.manage?.ready);
+    await expect(begin({ do: 'enroll' })).rejects.toThrow('set up already');
+    expect(JSON.stringify(link.status())).not.toContain(phone.passkey.publicKey);
+
+    // A new browser asks. The manager sees the same code.
+    const line = browser(newKey(), computerKey, computerId);
+    await line.connect();
+    const code = await line.pair('Laptop');
+    const asked = await until(() => boss.manage?.requests[0]);
+    expect(asked).toMatchObject({ name: 'Laptop', code });
+    const allow = { do: 'allow', id: asked.id, rights: { ...DEFAULT_RIGHTS, type: true } };
+
+    // Each of these must fail, and leave the browser outside.
+    const other = device();
+    const wrong: [string, (c: string) => unknown][] = [
+      ['no check of the person', (c) => phone.prove(c, { flags: 0x01 })],
+      ['another site', (c) => phone.prove(c, { origin: 'https://evil.example' })],
+      ['a passkey of another site', (c) => phone.prove(c, { host: 'evil.example' })],
+      ['another passkey', (c) => other.prove(c)],
+      ['another passkey with our name', (c) => ({ ...other.prove(c), id: phone.passkey.id })],
+      ['no signature', (c) => ({ ...phone.prove(c), signature: '' })],
+      ['a made passkey, not a confirmation', (c) => phone.prove(c, { type: 'webauthn.create' })],
+      ['an old challenge', () => phone.prove(c)],
+      ['nothing', () => undefined],
+    ];
+    for (const [what, prove] of wrong) {
+      const { challenge } = await begin(allow);
+      await expect(finish(prove(challenge)), what).rejects.toThrow();
+      // A wrong answer uses the challenge up.
+      await expect(finish(phone.prove(challenge)), what).rejects.toThrow('too long');
+    }
+    expect(line.status).toBe('asking');
+
+    const good = await begin(allow);
+    expect(good.passkey).toBe(phone.passkey.id);
+    const proof = phone.prove(good.challenge);
+    // What it confirms is what it said at first: more words in the answer change nothing.
+    await boss.call('manage.finish', { proof, action: { ...allow, rights: { ...allow.rights, manage: true } } });
+    await until(() => line.status === 'ready');
+    expect(line.rights).toEqual({ ...DEFAULT_RIGHTS, type: true });
+    await expect(finish(proof)).rejects.toThrow('too long');
+    await expect(line.call('manage.begin', { action: allow })).rejects.toThrow('not allowed');
+    await expect(line.call('manage.deny', { id: 'x' })).rejects.toThrow('not allowed');
+
+    // Changing rights and removing need it too.
+    const laptop = boss.manage!.browsers.find((b) => b.name === 'Laptop')!.key;
+    const typing = { ...DEFAULT_RIGHTS, type: true };
+    // A screen that shows old rights changes nothing, also when they change during the confirmation.
+    await expect(begin({ do: 'rights', key: laptop, was: DEFAULT_RIGHTS, rights: typing })).rejects.toThrow('changed');
+    c = (await begin({ do: 'rights', key: laptop, was: typing, rights: { ...typing, stop: true } })).challenge;
+    link.setRights(laptop, DEFAULT_RIGHTS);
+    await expect(finish(phone.prove(c))).rejects.toThrow('changed');
+    link.setRights(laptop, typing);
+    await until(() => line.rights?.type);
+    c = (await begin({ do: 'rights', key: laptop, was: typing, rights: DEFAULT_RIGHTS })).challenge;
+    await finish(phone.prove(c));
+    await until(() => !line.rights?.type);
+    c = (await begin({ do: 'forget', key: laptop })).challenge;
+    await finish(phone.prove(c));
+    await until(() => line.status === 'closed');
+
+    // No longer a manager: it is out at once, and its passkey is gone too.
+    c = (await begin(forget)).challenge;
+    link.setRights(hex, DEFAULT_RIGHTS);
+    await expect(finish(phone.prove(c))).rejects.toThrow('not allowed');
+    link.setRights(hex, { ...DEFAULT_RIGHTS, manage: true });
+    await until(() => boss.manage?.ready === false);
+    boss.close();
+  }, 30_000);
+
+  it('gives one browser one set of rights, and lets a removed one do nothing more', async () => {
+    const key = newKey();
+    const asks = async () => {
+      const b = browser(key, computerKey, computerId);
+      await b.connect();
+      await b.pair('Two tabs');
+      return b;
+    };
+    const one = await asks();
+    const two = await asks();
+    await until(() => one.status === 'refused');
+    expect(last!.requests).toHaveLength(1);
+    link.allow(last!.requests[0]!.id, { ...DEFAULT_RIGHTS, type: true });
+    await until(() => two.status === 'ready');
+    await two.call('term.write', { id: 'a1', data: 'x' });
+
+    // Removed: what it sends in the same moment does not run any more.
+    const before = calls.length;
+    const late = two.call('term.write', { id: 'a1', data: 'too late' }).catch(() => 'refused');
+    link.forget(last!.browsers.find((b) => b.name === 'Two tabs')!.key);
+    await until(() => two.status === 'closed');
+    expect(await late).toBe('refused');
+    expect(calls.length).toBe(before);
+  });
+
+  it('never lets more than three browsers ask at the same time', async () => {
+    const all = await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        const b = browser(newKey(), computerKey, computerId);
+        await b.connect();
+        return b;
+      }),
+    );
+    const out = await Promise.allSettled(all.map((b) => b.pair('Many')));
+    expect(out.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+    expect(last!.requests).toHaveLength(3);
+    for (const b of all) b.close();
+    await until(() => last!.requests.length === 0);
   });
 
   it('keeps the computer awake only while the person wants it and the link is on', async () => {

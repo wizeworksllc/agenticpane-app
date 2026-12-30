@@ -56,8 +56,8 @@ export function Pairing({ c }: { c: Conn }) {
           {c.line?.code}
         </p>
         <p className="text-sm ink-idle">
-          Then click <strong>Allow</strong> on {name}. If the codes are not the same, click Deny there: someone may be
-          in the middle.
+          Then click <strong>Allow</strong> on {name}, or on a device that manages it. If the codes are not the same,
+          click Deny there: someone may be in the middle.
         </p>
       </div>
     );

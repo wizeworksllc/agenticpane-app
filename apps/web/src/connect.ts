@@ -1,6 +1,6 @@
 /** One open line to one computer, with its state. It connects again when the line breaks. */
 import type { AppState, DaemonEvent } from '@agenticpane/protocol';
-import { ComputerLine, fromHex, RELAY_PATHS, type Rights, type Socket } from '@agenticpane/remote';
+import { ComputerLine, fromHex, type ManageStatus, RELAY_PATHS, type Rights, type Socket } from '@agenticpane/remote';
 import { type Computer, cell } from './api.ts';
 import { browserKey } from './key.ts';
 
@@ -12,6 +12,8 @@ export interface Conn {
   reason: string | null;
   /** What the person allowed this browser to do. They can change it on the computer at any time. */
   rights: Rights | null;
+  /** Only when this browser manages the computer: the other browsers, and the ones that ask. */
+  manage: ManageStatus | null;
   /** When the next try starts, while it waits. */
   retryAt: number | null;
 }
@@ -59,7 +61,16 @@ export function open(computer: Computer) {
   const set = (p: Partial<Conn>) => {
     if (!stopped) conn.set({ ...(conn.get() as Conn), ...p });
   };
-  conn.set({ computer, status: 'connecting', line: null, state: null, reason: null, rights: null, retryAt: null });
+  conn.set({
+    computer,
+    status: 'connecting',
+    line: null,
+    state: null,
+    reason: null,
+    rights: null,
+    manage: null,
+    retryAt: null,
+  });
 
   const tryOnce = async () => {
     const key = await browserKey();
@@ -68,7 +79,7 @@ export function open(computer: Computer) {
       computerKey: fromHex(computer.publicKey),
       socket: socketTo(computer.id),
       onChange: () => {
-        set({ status: line.status, reason: line.reason, rights: line.rights });
+        set({ status: line.status, reason: line.reason, rights: line.rights, manage: line.manage });
         if (line.status === 'ready' && !conn.get()?.state) void load(line);
         if (line.status === 'closed' && !stopped) later();
       },

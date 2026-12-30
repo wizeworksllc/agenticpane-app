@@ -20,11 +20,15 @@ import {
   fromHex,
   keyFromPrivate,
   Line,
+  type ManageAction,
   newKey,
   newNonce,
+  type Passkey,
+  type PasskeyProof,
   RELAY_PATHS,
   type RelayToComputer,
   Responder,
+  RIGHTS,
   type ToBrowser,
   type ToComputer,
   toHex,
@@ -32,11 +36,18 @@ import {
 import type { Msg } from '@agenticpane/wire';
 import WebSocket from 'ws';
 import { Awake } from './awake.ts';
+import { checkNew, checkProof } from './passkey.ts';
 
 export const DEFAULT_SERVER = 'https://app.agenticpane.com';
 const CLIENT_ID = 'agenticpane-desktop';
 const HANDSHAKE_MS = 15_000;
-const ASK_MS = 120_000;
+/** Long enough to get the device that manages this computer. */
+const ASK_MS = 300_000;
+const CONFIRM_MS = 120_000;
+/** A new manager must make its passkey soon. Later, somebody else could hold that device. */
+const SET_UP_MS = 10 * 60_000;
+/** The browser sends its number at once after ours. */
+const REVEAL_MS = 15_000;
 const MAX_ASKING = 3;
 const HIGH_WATER = 1024 * 1024;
 const MAX_BACKOFF_MS = 60_000;
@@ -50,7 +61,8 @@ interface Saved {
   enabled: boolean;
   /** Keep the computer awake while the link is on. */
   awake: boolean;
-  browsers: Omit<RemoteBrowser, 'online' | 'fingerprint'>[];
+  /** The passkey is only there for a browser that manages this computer. */
+  browsers: (Omit<RemoteBrowser, 'online' | 'fingerprint'> & { passkey?: Passkey; setUpUntil?: number })[];
 }
 
 /** What the daemon gives the link. */
@@ -62,6 +74,8 @@ export interface RemoteHost {
   onStatus: (s: RemoteStatus) => void;
   /** For tests: the name of this computer. */
   computerName?: string;
+  /** For tests: how long a new manager has to make its passkey. */
+  setUpMs?: number;
   /** For tests: what keeps the computer awake. */
   awake?: Pick<Awake, 'set' | 'stop' | 'error'>;
 }
@@ -74,6 +88,8 @@ export class RemoteView extends EventEmitter {
   readonly key: string;
   rights: RemoteRights;
   readonly sock: EventEmitter & { destroyed: boolean };
+  /** What this manager wants to do, until the person confirms it. */
+  wants: { action: ManageAction; challenge: string; until: number } | null = null;
   private ws: WebSocket;
   private line: Line;
   private waiting: NodeJS.Timeout | null = null;
@@ -113,6 +129,8 @@ export class RemoteView extends EventEmitter {
     this.emit('close');
   }
   close(code = 1000, reason = '') {
+    // The socket still gives messages until the other side closes too. They must do nothing.
+    this.rights = cleanRights({ see: false });
     this.ws.close(code, reason);
     this.closed();
   }
@@ -233,7 +251,7 @@ export class RemoteLink {
         : null,
       error: this.error,
       awake: { on: this.saved.awake, error: this.awake.error },
-      browsers: this.saved.browsers.map((b) => ({
+      browsers: this.saved.browsers.map(({ passkey: _, setUpUntil: __, ...b }) => ({
         ...b,
         fingerprint: fingerprintOf(fromHex(b.key)),
         online: online.has(b.key),
@@ -246,6 +264,95 @@ export class RemoteLink {
     // Signing out or turning the link off lets the computer sleep again.
     if (!this.stopped) this.awake.set(this.wanted && this.saved.awake);
     this.h.onStatus(this.status());
+    this.tellManagers();
+  }
+
+  private tellManagers() {
+    const online = new Set([...this.views].map((v) => v.key));
+    for (const v of this.views) {
+      const me = this.saved.browsers.find((b) => b.key === v.key);
+      if (!me || !v.may('manage.begin')) continue;
+      const ready = !!me.passkey;
+      v.say({
+        t: 'manage',
+        status: {
+          ready,
+          canSetUp: !ready && Date.now() < (me.setUpUntil ?? 0),
+          waiting: this.asking.size,
+          browsers: (ready ? this.saved.browsers : []).map((b) => ({
+            key: b.key,
+            name: b.name,
+            you: b.key === v.key,
+            online: online.has(b.key),
+            rights: b.rights,
+          })),
+          requests: (ready ? [...this.asking.values()] : []).map(({ request: r }) => ({
+            id: r.id,
+            name: r.name,
+            code: r.code,
+          })),
+        },
+      });
+    }
+  }
+
+  /**
+   * A browser that manages this computer. To allow a browser or to change rights, it first says what it wants, and gets
+   * a challenge. The person confirms on that device (Face ID, a fingerprint or a passcode). Then we do what it said at
+   * first, once. To say no needs no confirmation: it gives nobody anything.
+   */
+  private manage(op: string, args: Msg, view: RemoteView): unknown {
+    const me = this.saved.browsers.find((b) => b.key === view.key);
+    if (!me?.rights.manage) throw new Error('This browser is not allowed to do that.');
+    if (op === 'manage.deny') {
+      if (!me.passkey) throw new Error('Set this browser up as a manager first.');
+      this.deny(String(args.id), 'The person said no.');
+      return null;
+    }
+    const inTime = () => {
+      if (Date.now() >= (me.setUpUntil ?? 0))
+        throw new Error('The time to set this up is over. Turn Manage off and on again for this browser.');
+    };
+    if (op === 'manage.begin') {
+      const action = cleanAction(args.action);
+      if (action.do === 'enroll' && me.passkey)
+        throw new Error('This browser is set up already. To start again, turn Manage off and on, on the computer.');
+      if (action.do === 'enroll') inTime();
+      if (action.do === 'rights') this.mustBe(action.key, action.was);
+      if (action.do !== 'enroll' && !me.passkey) throw new Error('Set this browser up as a manager first.');
+      const challenge = crypto.randomBytes(32).toString('base64url');
+      view.wants = { action, challenge, until: Date.now() + CONFIRM_MS };
+      return { challenge, passkey: me.passkey?.id ?? null };
+    }
+    // One try for each challenge.
+    const w = view.wants;
+    view.wants = null;
+    if (!w || Date.now() > w.until) throw new Error('This took too long. Try again.');
+    const proof = (args.proof ?? {}) as PasskeyProof;
+    if (w.action.do === 'enroll') {
+      if (me.passkey) throw new Error('This browser is set up already.');
+      inTime();
+      me.passkey = checkNew(args.passkey, proof, w.challenge, this.saved.server);
+      this.save();
+      this.changed();
+      return null;
+    }
+    if (!me.passkey) throw new Error('Set this browser up as a manager first.');
+    checkProof(me.passkey, proof, w.challenge, this.saved.server);
+    if (w.action.do === 'allow') this.allow(w.action.id, w.action.rights);
+    else if (w.action.do === 'rights') {
+      this.mustBe(w.action.key, w.action.was);
+      this.setRights(w.action.key, w.action.rights);
+    } else this.forget(w.action.key);
+    return null;
+  }
+
+  /** An old screen must not give back a right that somebody just took away. */
+  private mustBe(key: string, was: RemoteRights) {
+    const now = this.saved.browsers.find((b) => b.key === key)?.rights;
+    if (!now) throw new Error('This browser is gone.');
+    if (RIGHTS.some((r) => now[r] !== was[r]))
+      throw new Error('The rights of this browser changed in the meantime. Look at them again.');
   }
 
   private save() {
@@ -506,6 +613,7 @@ export class RemoteLink {
     this.views.add(view);
     this.changed();
     ws.on('message', (data, binary) => {
+      if (view.sock.destroyed) return;
       if (!binary) return view.close(1003, 'binary only');
       let m: ToComputer | undefined;
       try {
@@ -521,8 +629,10 @@ export class RemoteLink {
         view.say({ t: 'reply', id, ok: false, error: 'This browser is not allowed to do that.' });
         return;
       }
-      this.h
-        .handle(op, args as Msg, view)
+      const answer = op.startsWith('manage.')
+        ? (async () => this.manage(op, args as Msg, view))()
+        : this.h.handle(op, args as Msg, view);
+      answer
         .then((result) => view.say({ t: 'reply', id, ok: true, result: result ?? null }))
         .catch((e) => view.say({ t: 'reply', id, ok: false, error: e instanceof Error ? e.message : String(e) }));
     });
@@ -540,6 +650,13 @@ export class RemoteLink {
     let step: 'pair' | 'reveal' | 'asking' = 'pair';
     let commit: Uint8Array | null = null;
     let name = '';
+    let slow: NodeJS.Timeout | null = null;
+    const full = () => {
+      if (this.asking.size < MAX_ASKING) return false;
+      send({ t: 'refused', reason: 'Too many browsers ask at the same time. Try again in a minute.' });
+      ws.close();
+      return true;
+    };
     const nonce = newNonce();
     const send = (m: ToBrowser) => {
       for (const part of line.seal(m)) ws.send(part, { binary: true });
@@ -554,13 +671,11 @@ export class RemoteLink {
       }
       if (!m) return;
       if (step === 'pair' && m.t === 'pair' && typeof m.commit === 'string') {
-        if (this.asking.size >= MAX_ASKING) {
-          send({ t: 'refused', reason: 'Too many browsers ask at the same time. Try again in a minute.' });
-          return ws.close();
-        }
+        if (full()) return;
         commit = fromHex(m.commit.slice(0, 64));
         name = browserName(userAgent, typeof m.name === 'string' ? m.name : '');
         step = 'reveal';
+        slow = setTimeout(() => ws.terminate(), REVEAL_MS);
         send({ t: 'nonce', nonce: toHex(nonce) });
       } else if (step === 'reveal' && m.t === 'reveal' && typeof m.nonce === 'string') {
         const theirs = fromHex(m.nonce.slice(0, 64));
@@ -568,6 +683,11 @@ export class RemoteLink {
           send({ t: 'refused', reason: 'The pairing check failed.' });
           return ws.close();
         }
+        if (slow) clearTimeout(slow);
+        // Another tab of the same browser: only its newest question counts.
+        for (const o of [...this.asking.values()])
+          if (o.key === key) this.endAsking(o, 'You asked again in another tab.');
+        if (full()) return;
         step = 'asking';
         this.pending.delete(ws);
         const request: PairRequest = {
@@ -583,7 +703,7 @@ export class RemoteLink {
           key,
           ws,
           line,
-          timer: setTimeout(() => this.endAsking(a, 'Nobody answered on the computer in time.'), ASK_MS),
+          timer: setTimeout(() => this.endAsking(a, 'Nobody answered in time.'), ASK_MS),
         };
         this.asking.set(request.id, a);
         send({ t: 'asking' });
@@ -591,6 +711,7 @@ export class RemoteLink {
       } else ws.terminate();
     });
     ws.on('close', () => {
+      if (slow) clearTimeout(slow);
       for (const a of this.asking.values()) if (a.ws === ws) this.endAsking(a, null);
     });
   }
@@ -605,7 +726,7 @@ export class RemoteLink {
     this.changed();
   }
 
-  /** The person clicked Allow on this computer. */
+  /** The person clicked Allow, on this computer or on a device that manages it. */
   allow(id: string, rights: RemoteRights) {
     const a = this.asking.get(id);
     if (!a) throw new Error('This browser does not ask any more.');
@@ -614,9 +735,18 @@ export class RemoteLink {
     const clean = cleanRights(rights);
     this.saved.browsers = [
       ...this.saved.browsers.filter((b) => b.key !== a.key),
-      { key: a.key, name: a.request.name, rights: clean, addedAt: Date.now(), lastSeen: Date.now() },
+      {
+        key: a.key,
+        name: a.request.name,
+        rights: clean,
+        addedAt: Date.now(),
+        lastSeen: Date.now(),
+        ...(clean.manage ? { setUpUntil: this.setUpUntil() } : {}),
+      },
     ];
     this.save();
+    // Another tab of this browser may be open with its old rights.
+    this.tellRights(a.key, clean);
     if (a.ws.readyState === WebSocket.OPEN) {
       for (const part of a.line.seal({ t: 'paired', rights: clean } satisfies ToBrowser))
         a.ws.send(part, { binary: true });
@@ -627,22 +757,36 @@ export class RemoteLink {
     this.changed();
   }
 
-  deny(id: string) {
+  deny(id: string, reason = 'The person on the computer said no.') {
     const a = this.asking.get(id);
-    if (a) this.endAsking(a, 'The person on the computer said no.');
+    if (a) this.endAsking(a, reason);
   }
 
   setRights(key: string, rights: RemoteRights) {
     const b = this.saved.browsers.find((x) => x.key === key);
     if (!b) throw new Error('This browser is gone.');
+    const before = b.rights.manage;
     b.rights = cleanRights(rights);
+    // A manager that comes back starts again with a new set-up.
+    if (!b.rights.manage) {
+      delete b.passkey;
+      delete b.setUpUntil;
+    } else if (!before) b.setUpUntil = this.setUpUntil();
     this.save();
-    for (const v of this.views)
-      if (v.key === key) {
-        v.rights = b.rights;
-        v.say({ t: 'rights', rights: b.rights });
-      }
+    this.tellRights(key, b.rights);
     this.changed();
+  }
+
+  private setUpUntil() {
+    return Date.now() + (this.h.setUpMs ?? SET_UP_MS);
+  }
+
+  private tellRights(key: string, rights: RemoteRights) {
+    for (const v of this.views)
+      if (v.key === key && !v.sock.destroyed) {
+        v.rights = rights;
+        v.say({ t: 'rights', rights });
+      }
   }
 
   forget(key: string) {
@@ -651,6 +795,16 @@ export class RemoteLink {
     for (const v of this.views) if (v.key === key) v.close(CLOSE.notYours, 'this browser was removed');
     this.changed();
   }
+}
+
+function cleanAction(x: unknown): ManageAction {
+  const a = (x ?? {}) as Record<string, unknown>;
+  const rights = (r = a.rights) => cleanRights((r ?? {}) as Record<string, unknown>);
+  if (a.do === 'enroll') return { do: 'enroll' };
+  if (a.do === 'allow') return { do: 'allow', id: String(a.id), rights: rights() };
+  if (a.do === 'rights') return { do: 'rights', key: String(a.key), was: rights(a.was ?? {}), rights: rights() };
+  if (a.do === 'forget') return { do: 'forget', key: String(a.key) };
+  throw new Error('This browser asked for something that does not exist.');
 }
 
 function toBytes(data: WebSocket.RawData): Uint8Array {

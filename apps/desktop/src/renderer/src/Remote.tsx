@@ -1,9 +1,7 @@
 /** Control from the web: the "Remote access" page of the settings, and the question when a browser asks for access. */
-import type { RemoteBrowser, RemoteRights, RemoteStatus } from '@agenticpane/protocol';
+import type { PairRequest, RemoteBrowser, RemoteRights, RemoteStatus } from '@agenticpane/protocol';
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
@@ -15,6 +13,7 @@ import {
 import { Globe, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { StartupStatus } from '../../shared/bridge.ts';
+import { NEW_RIGHTS, RightSwitches, useQuestion } from './Rights.tsx';
 import { ap, ask, cell, isMac } from './store.ts';
 
 export const remote = cell<RemoteStatus | null>(null);
@@ -23,37 +22,6 @@ ap.on('daemon', (m) => {
 });
 export const loadRemote = () => ap.call('remote.status', {}).then(remote.set, () => {});
 void loadRemote();
-
-/** The rights that a person turns on or off. "See" is always on: every other right needs it. */
-const RIGHTS: { id: keyof RemoteRights; name: string; help: string }[] = [
-  { id: 'answer', name: 'Answer', help: 'Click Yes or No on a question of an agent.' },
-  { id: 'type', name: 'Type', help: 'Type anything into a terminal.' },
-  { id: 'start', name: 'Start', help: 'Start new agents, and resume them.' },
-  { id: 'stop', name: 'Stop', help: 'Stop agents.' },
-];
-const DEFAULT: RemoteRights = { see: true, answer: true, type: false, start: false, stop: false };
-
-function RightSwitches({ rights, set }: { rights: RemoteRights; set: (r: RemoteRights) => void }) {
-  return (
-    <ul className="grid grid-cols-2 gap-x-6 gap-y-2">
-      {RIGHTS.map((r) => (
-        <li key={r.id} className="flex items-start gap-2.5">
-          <Switch
-            size="sm"
-            color="primary"
-            aria-label={r.name}
-            checked={rights[r.id]}
-            onCheckedChange={(on) => set({ ...rights, see: true, [r.id]: on })}
-          />
-          <span className="min-w-0 text-sm">
-            <strong className="block">{r.name}</strong>
-            <span className="ink-idle">{r.help}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 const ago = (t: number | null) => {
   if (!t) return 'never';
@@ -276,39 +244,72 @@ export function RemotePage() {
 
 /** When a browser asks for access. Only the main window asks, so the question shows once. */
 export function PairQuestion() {
-  const s = remote.use();
-  const r = s?.requests[0];
-  const [rights, setRights] = useState<RemoteRights>(DEFAULT);
-  if (!r) return null;
+  const q = useQuestion(remote.use()?.requests ?? []);
+  // A new question starts with the default rights.
+  return q.request ? <Question key={q.request.id} r={q.request} q={q} /> : null;
+}
+
+function Question({ r, q }: { r: PairRequest; q: ReturnType<typeof useQuestion<PairRequest>> }) {
+  const [rights, setRights] = useState<RemoteRights>(NEW_RIGHTS);
+  const [busy, setBusy] = useState(false);
+  const answer = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    await f();
+    setBusy(false);
+    q.next();
+  };
+  const gone = q.gone && !busy;
   return (
     // It stays open until the person answers: a click beside it must not answer for them.
     <AlertDialog open>
       <AlertDialogContent data-pair-question>
-        <AlertDialogTitle>A browser wants access</AlertDialogTitle>
+        <AlertDialogTitle>{gone ? 'This browser stopped asking' : 'A browser wants access'}</AlertDialogTitle>
         <AlertDialogDescription>
-          <strong>{r.name}</strong> wants to control the agents on this computer. Allow it only if you started this
-          yourself, and only if the browser shows the same code.
+          {gone ? (
+            <>
+              <strong>{r.name}</strong> left, or got its answer on another device. Another browser asks now.
+            </>
+          ) : (
+            <>
+              <strong>{r.name}</strong> wants to control the agents on this computer. Allow it only if you started this
+              yourself, and only if the browser shows the same code.
+            </>
+          )}
         </AlertDialogDescription>
-        <p className="my-4 text-center font-mono text-4xl font-bold tracking-widest" data-code>
-          {r.code}
-        </p>
-        <p className="mb-2 text-sm font-semibold">This browser may also:</p>
-        <RightSwitches rights={rights} set={setRights} />
-        <div className="mt-5 flex justify-end gap-2">
-          <AlertDialogCancel>
-            <Button variant="ghost" color="neutral" onClick={() => void ask('remote.deny', { id: r.id })}>
-              Deny
+        {!gone && (
+          <>
+            <p className="my-4 text-center font-mono text-4xl font-bold tracking-widest" data-code>
+              {r.code}
+            </p>
+            <p className="mb-2 text-sm font-semibold">This browser may also:</p>
+            <RightSwitches rights={rights} set={setRights} />
+          </>
+        )}
+        <div className="mt-5 flex items-center justify-end gap-2">
+          {q.others > 0 && <span className="mr-auto text-sm ink-idle">{q.others} more waiting</span>}
+          {gone ? (
+            <Button color="primary" onClick={q.next}>
+              Next
             </Button>
-          </AlertDialogCancel>
-          <AlertDialogAction
-            color="primary"
-            onClick={() => {
-              void ask('remote.allow', { id: r.id, rights });
-              setRights(DEFAULT);
-            }}
-          >
-            Allow
-          </AlertDialogAction>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                color="neutral"
+                disabled={busy}
+                onClick={() => void answer(() => ask('remote.deny', { id: r.id }))}
+              >
+                Deny
+              </Button>
+              <Button
+                color="primary"
+                disabled={busy || !q.sure}
+                onClick={() => void answer(() => ask('remote.allow', { id: r.id, rights }))}
+              >
+                Allow
+              </Button>
+            </>
+          )}
         </div>
       </AlertDialogContent>
     </AlertDialog>
