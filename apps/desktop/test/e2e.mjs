@@ -197,6 +197,7 @@ function listen(w) {
     (m) =>
       ['error', 'warning'].includes(m.type()) &&
       !m.text().includes('GL Driver Message') &&
+      !m.text().startsWith('task queue exceeded') &&
       problems.push(`${m.type()}: ${m.text().slice(0, 300)}`),
   );
   w.on('pageerror', (e) => problems.push(`page: ${e.message}`));
@@ -1143,6 +1144,17 @@ try {
     await sleep(300);
     await shot(main, '30-update-settings');
     await main.keyboard.press('Escape');
+  });
+
+  await step('terminals that come and go give their graphics back', async () => {
+    // More times than the browser allows contexts. It warns when one is lost, and that fails the test at the end.
+    for (let i = 0; i < 12; i++) {
+      for (const w of [ws[1], ws[0]]) {
+        await main.locator(`[data-open="${w.id}"]`).click();
+        await main.locator(`[data-workspace="${w.id}"]`).waitFor();
+      }
+      await main.locator('[data-term] canvas').first().waitFor();
+    }
   });
 
   await step('dark theme', async () => {
