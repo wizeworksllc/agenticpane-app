@@ -240,6 +240,8 @@ export interface RemoteStatus {
   /** While the person signs in: the code to type at `url`. */
   signIn: { userCode: string; url: string; expiresAt: number } | null;
   error: string | null;
+  /** The person wants this computer to stay awake while the link is on. The error says why it may sleep anyway. */
+  awake: { on: boolean; error: string | null };
   browsers: RemoteBrowser[];
   requests: PairRequest[];
 }

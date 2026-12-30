@@ -38,6 +38,14 @@ export interface UpdateStatus {
 
 export type UpdateOp = 'get' | 'check' | 'install' | 'skip' | 'later' | 'auto-on' | 'auto-off';
 
+/** Start AgenticPane in the background when the person logs in to this computer. */
+export interface StartupStatus {
+  /** False in a development copy. */
+  can: boolean;
+  on: boolean;
+  error: string | null;
+}
+
 export interface AppEvents {
   daemon: DaemonEvent;
   /** False while the daemon is away. The terminals attach again when it is back. */
@@ -98,4 +106,6 @@ export interface Bridge {
   quit(stopAgents: boolean): void;
   /** Only in the desktop app. Every op answers with the status after it. */
   updates?(op: UpdateOp): Promise<UpdateStatus>;
+  /** Only in the desktop app. Every op answers with the status after it. */
+  startup?(op: 'get' | 'on' | 'off'): Promise<StartupStatus>;
 }

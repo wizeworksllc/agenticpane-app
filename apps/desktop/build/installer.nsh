@@ -15,3 +15,10 @@
     WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
   ${endIf}
 !macroend
+
+; "Start when I log in" (src/main/startup.ts). An update also runs the old uninstaller, and must keep it.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
+  ${endIf}
+!macroend

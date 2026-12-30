@@ -24,6 +24,7 @@ let dir: string;
 let link: RemoteLink;
 let cookie: string;
 let last: RemoteStatus | null = null;
+let awake = false;
 const calls: { op: string; args: unknown }[] = [];
 let lastView: RemoteView | null = null;
 
@@ -82,6 +83,15 @@ beforeAll(async () => {
     dataDir: dir,
     log: () => {},
     computerName: 'Test PC',
+    awake: {
+      error: null,
+      set: (on) => {
+        awake = on;
+      },
+      stop: () => {
+        awake = false;
+      },
+    },
     onStatus: (s) => {
       last = s;
     },
@@ -196,6 +206,18 @@ describe('control from the web', () => {
     await expect(wrong.connect()).rejects.toThrow();
   });
 
+  it('keeps the computer awake only while the person wants it and the link is on', async () => {
+    expect(link.status().awake.on).toBe(false);
+    expect(awake).toBe(false);
+    link.setAwake(true);
+    expect(awake).toBe(true);
+    link.setEnabled(false);
+    expect(awake).toBe(false);
+    link.setEnabled(true);
+    expect(awake).toBe(true);
+    await until(() => last?.link === 'online');
+  });
+
   it('turns the link off and on, and signs out', async () => {
     link.setEnabled(false);
     expect(link.status().link).toBe('off');
@@ -205,6 +227,7 @@ describe('control from the web', () => {
     await until(() => last?.link === 'online');
     await link.signOut();
     expect(link.status()).toMatchObject({ signedIn: false, enabled: false, link: 'off' });
+    expect(awake).toBe(false);
     expect((await call('/api/computers', { cookie })).json).toEqual([]);
   });
 

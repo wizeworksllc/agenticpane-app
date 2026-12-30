@@ -31,6 +31,7 @@ import {
 } from '@agenticpane/remote';
 import type { Msg } from '@agenticpane/wire';
 import WebSocket from 'ws';
+import { Awake } from './awake.ts';
 
 export const DEFAULT_SERVER = 'https://app.agenticpane.com';
 const CLIENT_ID = 'agenticpane-desktop';
@@ -47,6 +48,8 @@ interface Saved {
   email: string | null;
   computerName: string | null;
   enabled: boolean;
+  /** Keep the computer awake while the link is on. */
+  awake: boolean;
   browsers: Omit<RemoteBrowser, 'online' | 'fingerprint'>[];
 }
 
@@ -59,6 +62,8 @@ export interface RemoteHost {
   onStatus: (s: RemoteStatus) => void;
   /** For tests: the name of this computer. */
   computerName?: string;
+  /** For tests: what keeps the computer awake. */
+  awake?: Pick<Awake, 'set' | 'stop' | 'error'>;
 }
 
 /**
@@ -170,9 +175,11 @@ export class RemoteLink {
   private retry: NodeJS.Timeout | null = null;
   private backoff = 1_000;
   private stopped = false;
+  private awake: Pick<Awake, 'set' | 'stop' | 'error'>;
 
   constructor(h: RemoteHost) {
     this.h = h;
+    this.awake = h.awake ?? new Awake(() => this.changed());
     this.file = path.join(h.dataDir, 'remote.json');
     this.keyFile = path.join(h.dataDir, 'remote-key');
     this.saved = {
@@ -182,6 +189,7 @@ export class RemoteLink {
       email: null,
       computerName: null,
       enabled: false,
+      awake: false,
       browsers: [],
     };
     try {
@@ -197,10 +205,12 @@ export class RemoteLink {
 
   start() {
     if (this.wanted) this.connect();
+    this.awake.set(this.wanted && this.saved.awake);
   }
 
   stop() {
     this.stopped = true;
+    this.awake.stop();
     if (this.retry) clearTimeout(this.retry);
     this.signIn?.cancel();
     this.control?.terminate();
@@ -222,6 +232,7 @@ export class RemoteLink {
         ? { userCode: this.signIn.userCode, url: this.signIn.url, expiresAt: this.signIn.expiresAt }
         : null,
       error: this.error,
+      awake: { on: this.saved.awake, error: this.awake.error },
       browsers: this.saved.browsers.map((b) => ({
         ...b,
         fingerprint: fingerprintOf(fromHex(b.key)),
@@ -232,6 +243,8 @@ export class RemoteLink {
   }
 
   private changed() {
+    // Signing out or turning the link off lets the computer sleep again.
+    if (!this.stopped) this.awake.set(this.wanted && this.saved.awake);
     this.h.onStatus(this.status());
   }
 
@@ -347,6 +360,12 @@ export class RemoteLink {
     this.save();
     if (on) this.connect();
     else this.dropLink();
+    this.changed();
+  }
+
+  setAwake(on: boolean) {
+    this.saved.awake = on;
+    this.save();
     this.changed();
   }
 

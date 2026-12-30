@@ -37,5 +37,6 @@ const bridge: Bridge = {
   looking: (ids) => ipcRenderer.send('looking', ids),
   quit: (stopAgents) => ipcRenderer.send('quit', stopAgents),
   updates: (op) => ipcRenderer.invoke('updates', op),
+  startup: (op) => ipcRenderer.invoke('startup', op),
 };
 contextBridge.exposeInMainWorld('ap', bridge);
