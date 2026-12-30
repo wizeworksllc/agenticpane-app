@@ -12,6 +12,7 @@ import {
   type Machine,
   type RemoteStatus,
   type Review,
+  type Talk,
   type TokenCount,
   type UsageReport,
   WHEEL_ONLY,
@@ -64,6 +65,8 @@ export const OPS = {
   'agent.answer': z.object({ id, questionId: z.string(), yes: z.boolean() }),
   /** A message for the agent, and Enter. Refused while it asks something, so that the words cannot answer that. */
   'agent.say': z.object({ id, text: z.string().min(1).max(100_000) }),
+  /** The newest part of the conversation, or null when it is still the one with the tag `have`. */
+  'agent.talk': z.object({ id, have: z.string().max(100).nullable().default(null) }),
   'layout.apply': z.object({
     change: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('show'), workspaceId: id }),
@@ -156,6 +159,7 @@ interface OpResults {
   'workspace.branches': Branch[];
   'folder.status': FolderStatus | null;
   'agent.start': Agent;
+  'agent.talk': Talk | null;
   'review.files': Review;
   'review.file': FileDiff;
   'worktree.plan': LandPlan;

@@ -14,6 +14,10 @@ import { moved, steady, useMoves } from './steady.ts';
 import { Notice } from './ui.tsx';
 
 const FleetTerm = lazy(() => import('./FleetTerm.tsx'));
+const Chat = lazy(() => import('./Chat.tsx'));
+
+const TABS = { chat: 'Chat', live: 'Terminal', changes: 'Changes' };
+type Tab = keyof typeof TABS;
 
 async function answer(link: Link, a: Agent, yes: boolean) {
   if (!a.question || !steady.get()) return;
@@ -232,8 +236,9 @@ function MessageBox({ c, a, tool }: { c: Conn; a: Agent; tool: string }) {
     );
   // The words would go into the question, and could answer it.
   const asks = a.status === 'needs';
+  const starts = a.status === 'starting';
   const send = () => {
-    if (!text.trim() || asks || !up || d.busy) return;
+    if (!text.trim() || asks || starts || !up || d.busy) return;
     void d.run(() => say(c, a.id, text.trim())).then((ok) => ok && set(''));
   };
   return (
@@ -260,7 +265,12 @@ function MessageBox({ c, a, tool }: { c: Conn; a: Agent; tool: string }) {
             send();
           }}
         />
-        <Button type="submit" color="primary" className="h-11" disabled={asks || !up || d.busy || !text.trim()}>
+        <Button
+          type="submit"
+          color="primary"
+          className="h-11"
+          disabled={asks || starts || !up || d.busy || !text.trim()}
+        >
           Send
         </Button>
       </div>
@@ -271,7 +281,11 @@ function MessageBox({ c, a, tool }: { c: Conn; a: Agent; tool: string }) {
 // ---------- the pane
 
 export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.ReactNode }) {
-  const [tab, setTab] = useState<'live' | 'changes'>('live');
+  const [picked, setTab] = useState<Tab | null>(null);
+  // The computer runs an AgenticPane from before the chat.
+  const [old, setOld] = useState(false);
+  const talks = a.cli === 'claude' && !old;
+  const tab = picked && (picked !== 'chat' || talks) ? picked : talks ? 'chat' : 'live';
   const d = useDo();
   const w = c.state?.workspaces.find((x) => x.id === a.workspaceId);
   const tool = c.state?.clis.find((x) => x.id === a.cli)?.label ?? a.cli;
@@ -287,7 +301,7 @@ export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.React
             {[c.line?.computerName ?? c.computer.name, w?.name, branch].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <div className="flex w-full items-center gap-2 xl:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
           <StateBadge status={a.status} />
           <span className="hidden lg:inline-flex">
             <AgentBadge cli={a.cli} label={tool} />
@@ -296,16 +310,19 @@ export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.React
             <WorkTime agent={a} />
           </span>
           <span className="flex-1" />
-          <fieldset className="flex rounded-field bg-base-300 p-0.5" aria-label="What to show">
-            {(['live', 'changes'] as const).map((t) => (
+          <fieldset
+            className="flex rounded-field bg-base-300 p-0.5 max-sm:order-last max-sm:w-full"
+            aria-label="What to show"
+          >
+            {(talks ? (['chat', 'live', 'changes'] as const) : (['live', 'changes'] as const)).map((t) => (
               <button
                 key={t}
                 type="button"
                 aria-pressed={tab === t}
-                className={`h-9 rounded-field px-3 text-sm font-bold ${tab === t ? 'bg-base-100' : 'ink-idle'}`}
+                className={`h-9 rounded-field px-3 text-sm font-bold max-sm:flex-1 ${tab === t ? 'bg-base-100' : 'ink-idle'}`}
                 onClick={() => setTab(t)}
               >
-                {t === 'live' ? 'Live' : 'Changes'}
+                {TABS[t]}
               </button>
             ))}
           </fieldset>
@@ -350,7 +367,18 @@ export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.React
           <QuestionBox key={a.question?.id} c={c} a={a} />
         </div>
       )}
-      {tab === 'live' ? (
+      {old && (
+        <p className="shrink-0 bg-base-200 px-3 py-2 text-sm" role="status">
+          Update AgenticPane on this computer to see the chat here.
+        </p>
+      )}
+      {tab === 'chat' ? (
+        <div className="min-h-0 flex-1">
+          <Suspense>
+            <Chat link={c.link} a={a} up={up} onOld={() => setOld(true)} />
+          </Suspense>
+        </div>
+      ) : tab === 'live' ? (
         <div className="relative min-h-0 flex-1" style={{ background: 'var(--terminal-background)' }}>
           <Suspense>
             <FleetTerm link={c.link} id={a.id} up={up} running={isRunning(a.status)} />

@@ -77,6 +77,8 @@ export const REMOTE_OPS: Record<string, Right> = {
   'review.files': 'see',
   'review.file': 'see',
   'usage.read': 'see',
+  // The same words are in the terminal, which this right shows too.
+  'agent.talk': 'see',
   'usage.agents': 'see',
   'term.attach': 'see',
   'term.detach': 'see',
