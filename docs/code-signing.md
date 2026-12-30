@@ -54,7 +54,9 @@ Linux needs nothing. The Azure signature works only on Windows.
 
 ### Mac
 
-macOS blocks an app that has no Apple signature. The release workflow makes the Mac app only when `MAC_SIGN_READY` is `true`. Setup, once (a person):
+Until `MAC_SIGN_READY` is `true`, the release workflow publishes the Mac app without an Apple signature. macOS then stops it at the first start: the person opens **System Settings**, **Privacy & Security**, and clicks **Open Anyway**. The download page says so. An app without a signature takes the first signed version as a normal update.
+
+Setup, once (a person):
 
 1. **Join the Apple Developer Program** as an organization (99 USD a year), with the legal name **Wize Works LLC**. The updater accepts only that name (`PUBLISHER` in `apps/desktop/src/main/updates.ts`). If Apple writes it in another way, change it there and in `release.yml`.
 2. **Make a "Developer ID Application" certificate** at developer.apple.com, and export it with its key as a `.p12` file with a password.
