@@ -33,6 +33,7 @@ import { landing, removing } from './Land.tsx';
 import { reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateBadge, WorkTime } from './status.tsx';
 import {
+  answerQuestion,
   ask,
   atComputer,
   focused,
@@ -57,7 +58,7 @@ function Question({ agent }: { agent: Agent }) {
   const q = agent.question;
   const canAnswer = useCan('agent.answer');
   if (!q) return null;
-  const answer = (yes: boolean) => void ask('agent.answer', { id: agent.id, questionId: q.id, yes });
+  const answer = (yes: boolean) => answerQuestion(agent.id, q.id, yes);
   return (
     <div
       role="alert"

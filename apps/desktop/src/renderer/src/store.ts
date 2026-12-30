@@ -133,6 +133,13 @@ export async function ask<K extends OpName>(op: K, args: OpArgs<K>): Promise<OpR
     return undefined;
   }
 }
+const answeredAt = new Map<string, number>();
+/** After an answer, the next question can take the same place. A double click must not answer that one too. */
+export function answerQuestion(id: string, questionId: string, yes: boolean) {
+  if (Date.now() - (answeredAt.get(id) ?? 0) < 600) return;
+  answeredAt.set(id, Date.now());
+  void ask('agent.answer', { id, questionId, yes });
+}
 export const layout = (change: LayoutChange) => ask('layout.apply', { change });
 
 export const myWindow = (s: AppState): WindowLayout | undefined => s.layout.windows.find((w) => w.id === ap.windowId);

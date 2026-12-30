@@ -42,6 +42,7 @@ import { Review, reviewing } from './Review.tsx';
 import { AgentBadge, nameOf, StateBadge, StateMark, WorkTime } from './status.tsx';
 import {
   agentsIn,
+  answerQuestion,
   ask,
   cell,
   focused,
@@ -240,7 +241,7 @@ function Question({ agent, onType }: { agent: Agent; onType: () => void }) {
   const canAnswer = useCan('agent.answer');
   const canType = useCan('term.write');
   if (!q) return null;
-  const answer = (yes: boolean) => void ask('agent.answer', { id: agent.id, questionId: q.id, yes });
+  const answer = (yes: boolean) => answerQuestion(agent.id, q.id, yes);
   return (
     <div role="alert" className="shrink-0 border-t-2 border-attention bg-base-200 px-3 py-3" data-question={agent.id}>
       <div className="flex items-start gap-2 font-bold">
