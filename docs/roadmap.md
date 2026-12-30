@@ -6,7 +6,7 @@ We build in this order. We do not promise dates.
 2. **A copy of the project for each agent** (a git worktree). AgenticPane makes it, sets it up and cleans it up. You look at the changes and land them. *Built: make, set up, review, land or pull request, clean up. Not yet: a port for each copy, checks before land, comments to the agent, OpenCode.*
 3. **More computers.** Pair two computers. Start work on one from the other.
 4. **Phone.** Answer a question or start work. See what your agents do.
-5. **Linux and macOS downloads.**
+5. **Linux and macOS downloads.** *The Mac app is built and tested on Macs with an Apple chip. Its download waits for the Apple certificate: [code-signing.md](code-signing.md#mac).*
 
 ## Not planned for version 1
 

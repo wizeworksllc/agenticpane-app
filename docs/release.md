@@ -11,6 +11,8 @@ pnpm dist
 
 The result is `apps/desktop/release/AgenticPane-Setup-<version>.exe`.
 
+On a Mac with an Apple chip, the same commands make `AgenticPane-<version>-arm64.dmg` and a `.zip` for updates. This build runs on the Mac that made it. For other people it needs an Apple signature, see `code-signing.md`.
+
 ## Check it
 
 | Command | What it does |
@@ -19,6 +21,7 @@ The result is `apps/desktop/release/AgenticPane-Setup-<version>.exe`.
 | `pnpm build`, then `pnpm e2e` | Starts the real app, clicks, types, drags, kills it, and starts it again. |
 | `node test/e2e.mjs <path to AgenticPane.exe>` | The same, for the packed app. Run it in `apps/desktop`. |
 | `node test/update.mjs <old app folder> <new app folder>` | Replaces the app while a terminal runs. The terminal must run on. Run it in `apps/desktop`. |
+| `node test/update-mac.mjs <old .app> <zip of the new app> <its version>` | A real update on a Mac, with a terminal that runs on. Run it in `apps/desktop`. |
 | `node scripts/real-clis.mjs <git folder>` | Checks the real Claude Code, Codex and Copilot, with your own logins. It uses a little of your plan. |
 
 `.github/workflows/check.yml` does the first two on Windows, Linux and macOS for each change.
@@ -34,6 +37,11 @@ Windows cannot replace a program that is running. So the background programs do 
 So a new daemon must always understand an older terminal host. When you change the messages between them, keep the old ones working.
 
 Version 0.1.0 before this change ran from the app folder. It must be closed with **Stop all agents and quit** one last time before you replace it.
+
+## The Mac app
+
+- **The environment.** An app from Finder or the Dock gets a bare environment, without the PATH of the user. So the app asks the user's shell once, before it starts the background programs (`src/main/user-env.ts`).
+- **Updates.** There is no installer. The app unpacks the new version next to itself, checks it, changes the names and starts again (`src/main/updates-mac.ts`). An app that still runs from the `.dmg` or the Downloads folder asks the person to move it to Applications first.
 
 ## Shortcuts on a computer with test copies
 

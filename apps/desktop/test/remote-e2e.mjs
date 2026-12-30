@@ -396,7 +396,7 @@ try {
   });
 
   await step('the settings and the menus show only what a browser can do', async () => {
-    await page.keyboard.press('Control+Comma');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma');
     const settings = page.locator('[data-settings]');
     await settings.getByRole('button', { name: 'This browser' }).click();
     await settings.locator('[data-right="type"][data-on="true"]').waitFor();

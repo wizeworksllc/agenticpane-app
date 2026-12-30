@@ -126,19 +126,34 @@ export function findEditors(
   });
 }
 
-/** A program that the user picked. Its name is the file name, such as `notepad` for notepad.exe. */
+/** A program that the user picked. Its name (Windows or Mac) is the file name, such as `notepad` for notepad.exe. */
 export const customEditor = (file: string): Editor => ({
   id: 'custom',
-  name: path.basename(file).replace(/\.(exe|cmd|bat|com|app)$/i, ''),
+  name: path.win32.basename(file).replace(/\.(exe|cmd|bat|com|app)$/i, ''),
   file,
 });
+
+/** The program inside a Mac app that can open a file at a line. */
+const MAC_PROGRAMS: Record<string, string> = {
+  vscode: 'Resources/app/bin/code',
+  'vscode-insiders': 'Resources/app/bin/code',
+  cursor: 'Resources/app/bin/cursor',
+  windsurf: 'Resources/app/bin/windsurf',
+  zed: 'MacOS/cli',
+  sublime: 'SharedSupport/bin/subl',
+  ...Object.fromEntries(JETBRAINS.map((id) => [id, `MacOS/${id}`])),
+};
 
 /** How we start it: the program and its words. A batch file needs cmd.exe, which wants its own quotes. */
 export function commandFor(e: Editor, folder: string, platform: NodeJS.Platform = process.platform, at?: FileAt) {
   const args = argsFor(e.id, folder, at);
-  // `open` gives an app only files and folders, no line.
-  if (platform === 'darwin' && e.file.endsWith('.app'))
+  if (platform === 'darwin' && e.file.endsWith('.app')) {
+    // `open` gives an app only files and folders, no line.
+    const inside = MAC_PROGRAMS[e.id];
+    const file = inside && path.posix.join(e.file, 'Contents', inside);
+    if (at && file && fs.existsSync(file)) return { file, args, verbatim: false };
     return { file: 'open', args: ['-a', e.file, at ? at.file : folder], verbatim: false };
+  }
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(e.file)) {
     // Windows paths cannot hold a quote, so wrapping each one in quotes is safe.
     const line = [e.file, ...args].map((a) => `"${a}"`).join(' ');

@@ -16,7 +16,7 @@ export interface EditorChoice {
 
 /** New versions of the app. Only in the desktop app on Windows. */
 export interface UpdateStatus {
-  /** False in a build that cannot update itself (development, or not Windows). */
+  /** False in a build that cannot update itself (development, or a system without builds). */
   can: boolean;
   current: string;
   phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'error';

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DaemonEvent } from '@agenticpane/protocol';
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, screen, session, shell } from 'electron';
 import { customEditor, findEditors, openIn } from './editors.ts';
+import { setMenu } from './menu.ts';
 
 // The development app keeps its own data, so that we can build AgenticPane inside AgenticPane.
 app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'AgenticPane' : 'AgenticPane Dev'));
@@ -22,8 +23,7 @@ async function start() {
   const { startUpdates } = await import('./updater.ts');
   startUpdates();
 
-  // On Windows and Linux there is no menu bar. Its shortcuts would take keys away from the terminals.
-  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+  setMenu();
   session.defaultSession.setPermissionRequestHandler((_w, permission, answer) =>
     answer(permission === 'clipboard-sanitized-write'),
   );

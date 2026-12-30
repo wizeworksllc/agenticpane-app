@@ -98,7 +98,8 @@ describe('the terminal host', () => {
   it('draws the text that waits before it changes the size', async () => {
     start(QUIET);
     await sleep(500);
-    print('\x1b[2J\x1b[3;80Hfar right');
+    // The cursor goes to the next line: outside Windows, the line with the cursor belongs to the program.
+    print('\x1b[2J\x1b[3;80Hfar right\r\n');
     host.handle('resize', { id: 't', cols: 60, rows: 20 }, null!);
     // The right end of the line goes to the next line. It is not pushed together at the edge.
     expect(await host.handle('screen', { id: 't' }, null!)).toMatch(/^ +far right$/m);

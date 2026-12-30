@@ -17,6 +17,7 @@ keepLinks();
 
 const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packaged = process.argv[2];
+const mac = process.platform === 'darwin';
 const shots = path.join(desktop, 'test-results');
 fs.rmSync(shots, { recursive: true, force: true });
 fs.mkdirSync(shots, { recursive: true });
@@ -137,16 +138,23 @@ env.PATH = [
   ...(process.platform === 'win32' ? [`${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
 ].join(path.delimiter);
 delete env.ELECTRON_RUN_AS_NODE;
+// A Mac shell of the test itself: a short prompt that never breaks a line, and nothing from the person's own files.
+if (process.platform === 'darwin') {
+  env.SHELL = '/bin/zsh';
+  env.ZDOTDIR = path.join(root, 'zsh');
+  fs.mkdirSync(env.ZDOTDIR);
+  fs.writeFileSync(path.join(env.ZDOTDIR, '.zshrc'), "PS1='%1~ %# '\n");
+}
 
 // The cloud, for the update box: a newer version is out. Only "Check now" asks, so the box never covers other steps.
 const updates = http.createServer((req, res) => {
   const base = `http://127.0.0.1:${updates.address().port}`;
-  if (req.url === '/api/update') return res.end(JSON.stringify({ ready: true, latest: `${base}/latest.json` }));
+  if (req.url.startsWith('/api/update')) return res.end(JSON.stringify({ ready: true, latest: `${base}/latest.json` }));
   if (req.url === '/latest.json')
     return res.end(
       JSON.stringify({
         version: '9.9.9',
-        file: 'windows/9.9.9-1/AgenticPane-Setup-9.9.9.exe',
+        file: mac ? 'mac-arm64/9.9.9-1/AgenticPane-9.9.9-arm64-mac.zip' : 'windows/9.9.9-1/AgenticPane-Setup-9.9.9.exe',
         size: 140_000_000,
         sha256: 'a'.repeat(64),
         signed: false,
@@ -159,6 +167,9 @@ await new Promise((r) => updates.listen(0, '127.0.0.1', r));
 env.AGENTICPANE_UPDATE_SERVER = `http://127.0.0.1:${updates.address().port}`;
 env.AGENTICPANE_UPDATE_FIRST_CHECK_MS = String(24 * 60 * 60_000);
 
+/** The keys of the app: Ctrl+Shift, or Command on a Mac. The settings and the text size need no Shift. */
+const appKey = (k) => (mac ? `Meta+${k.length === 1 ? k.toLowerCase() : k}` : `Control+Shift+${k}`);
+const modKey = (k) => `${mac ? 'Meta' : 'Control'}+${k}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 let app;
@@ -363,7 +374,7 @@ try {
     await until(async () => Math.abs((await box(ids.slow)).x - other.x) < 3, 'the panes changed places');
 
     await main.locator(`[data-pane="${ids.shell}"] button[aria-label="Make it big"]`).click();
-    await until(async () => (await box(ids.shell)).width > 900, 'the pane is big');
+    await until(async () => (await box(ids.shell)).width > before.width * 1.7, 'the pane is big');
     await main.locator(`[data-pane="${ids.shell}"] button[aria-label="Make it small again"]`).click();
     await main.getByRole('button', { name: 'Grid' }).click();
     await until(
@@ -461,12 +472,12 @@ try {
     await sleep(300);
     await shot(main, '7-light');
     // The key opens it too. It opens at the first page.
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     await set.getByRole('button', { name: 'Terminals' }).click();
     await set.getByRole('button', { name: 'Dark', exact: true }).click();
     await main.keyboard.press('Escape');
     await set.waitFor({ state: 'detached' });
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('Wize');
     await sleep(300);
     await shot(main, '8-search');
@@ -676,14 +687,14 @@ try {
       'the editor got the project',
     );
     fs.rmSync(out);
-    await main.keyboard.press('Control+Shift+E');
+    await main.keyboard.press(appKey('E'));
     await until(() => fs.existsSync(out), 'the key opens it too');
   });
 
   await step('a small sidebar: more room, the state of each agent, details and answers on hover', async () => {
     const wide = await main.locator('main').boundingBox();
     await main.locator(`[data-term="${ids.shell}"]`).click();
-    await main.keyboard.press('Control+Shift+B');
+    await main.keyboard.press(appKey('B'));
     const strip = main.locator('aside[data-small]');
     await strip.waitFor();
     const room = await main.locator('main').boundingBox();
@@ -1067,7 +1078,7 @@ try {
     await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
     assert.ok(fs.existsSync(t.worktree.folder), 'closing a pane keeps its copy');
     // On the next start of the main window the question comes by itself. Here the user asks for it.
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('left over');
     await main.keyboard.press('Enter');
     const left = main.locator('[data-leftovers]');
@@ -1105,7 +1116,7 @@ try {
   });
 
   await step('a new version: Check now, the box in the corner that never takes the keyboard, and Skip', async () => {
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     const set = main.locator('[data-settings]');
     await set.getByRole('button', { name: 'Updates', exact: true }).click();
     await set.getByRole('button', { name: 'Check now' }).click();
@@ -1126,7 +1137,7 @@ try {
     await box.waitFor({ state: 'detached' });
     const saved = JSON.parse(fs.readFileSync(path.join(data, 'app', 'updates.json'), 'utf8'));
     assert.equal(saved.skipped, '9.9.9');
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     await set.getByRole('button', { name: 'Updates', exact: true }).click();
     await set.locator('[data-update-state]').getByText('(you skipped it)').waitFor();
     await sleep(300);
@@ -1135,7 +1146,7 @@ try {
   });
 
   await step('dark theme', async () => {
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('dark');
     await main.keyboard.press('Enter');
     await until(() => main.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'dark');

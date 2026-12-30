@@ -50,4 +50,23 @@ With **publish** on (the default), the job `publish` then puts the installer beh
 
 ## Mac and Linux
 
-The Azure signature works only on Windows. A Mac needs an Apple Developer account (99 USD a year) and Apple's check of each build. Linux needs nothing.
+Linux needs nothing. The Azure signature works only on Windows.
+
+### Mac
+
+macOS blocks an app that has no Apple signature. The release workflow makes the Mac app only when `MAC_SIGN_READY` is `true`. Setup, once (a person):
+
+1. **Join the Apple Developer Program** as an organization (99 USD a year), with the legal name **Wize Works LLC**. The updater accepts only that name (`PUBLISHER` in `apps/desktop/src/main/updates.ts`). If Apple writes it in another way, change it there and in `release.yml`.
+2. **Make a "Developer ID Application" certificate** at developer.apple.com, and export it with its key as a `.p12` file with a password.
+3. **Make an App Store Connect API key** (Users and Access, Integrations, role Developer). Apple uses it to check each build.
+4. **Save them in the GitHub Environment `release`** of `wizeworksllc/agenticpane-app`:
+   ```
+   base64 -i certificate.p12 | gh secret set MAC_CERTIFICATE -e release -R wizeworksllc/agenticpane-app
+   gh secret set MAC_CERTIFICATE_PASSWORD -e release -R wizeworksllc/agenticpane-app
+   gh secret set APPLE_API_KEY -e release -R wizeworksllc/agenticpane-app < AuthKey_XXXX.p8
+   gh variable set APPLE_API_KEY_ID -R wizeworksllc/agenticpane-app -b "<key id>"
+   gh variable set APPLE_API_ISSUER -R wizeworksllc/agenticpane-app -b "<issuer id>"
+   gh variable set MAC_SIGN_READY   -R wizeworksllc/agenticpane-app -b true
+   ```
+
+The app cloud must be deployed before the first Mac release, so that it knows the Mac downloads.
