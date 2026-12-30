@@ -249,7 +249,7 @@ function Question({ agent, onType }: { agent: Agent; onType: () => void }) {
         <span className="min-w-0">{q.title}</span>
       </div>
       {q.detail && (
-        <code className="mt-2 block truncate rounded-field border border-base-300 bg-base-100 px-2.5 py-1.5 font-mono text-sm">
+        <code className="mt-2 block max-h-32 overflow-y-auto rounded-field border border-base-300 bg-base-100 px-2.5 py-1.5 font-mono text-sm break-all whitespace-pre-wrap">
           {q.detail}
         </code>
       )}

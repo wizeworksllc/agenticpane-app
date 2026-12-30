@@ -968,6 +968,12 @@ export class Daemon {
     if (!parsed.success) throw new Error(`The message "${op}" is not right: ${parsed.error.issues[0]?.message}`);
     // biome-ignore lint/suspicious/noExplicitAny: checked one line above
     const a = parsed.data as any;
+    // Starting a shell runs any command, so that needs the right to type too.
+    if (peer instanceof RemoteView && !peer.may('term.write')) {
+      const again = op === 'agent.resume' || op === 'agent.restart';
+      if ((op === 'agent.start' && a.cli === 'shell') || (again && this.agent(a.id).cli === 'shell'))
+        throw new Error('This browser is not allowed to do that.');
+    }
     switch (op as OpName) {
       case 'state':
         return this.state();
@@ -1086,6 +1092,23 @@ export class Daemon {
       case 'term.detach':
         await (await this.lineFor(peer)).call('detach', { id: a.id });
         return null;
+      case 'agent.say': {
+        const free = (words: string) => {
+          const { status } = this.agent(a.id);
+          if (!isRunning(status)) throw new Error('This agent is not running.');
+          if (status === 'needs') throw new Error(words);
+        };
+        free('It asks something. Answer that first.');
+        // Text with more lines goes as a paste, so that a new line does not send the first part.
+        const text = a.text.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '');
+        const data = text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text;
+        await this.host.call('write', { id: a.id, data });
+        await sleep(150);
+        // Enter would say yes to a question that came up just now.
+        free('It asked something just now, so your message was not sent. It may still be in its text box.');
+        await this.host.call('write', { id: a.id, data: '\r' });
+        return null;
+      }
       case 'term.write':
       case 'term.scroll':
         await this.host.call('write', { id: a.id, data: a.data });

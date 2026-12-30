@@ -73,7 +73,7 @@ function BrowserPage() {
           })}
         </ul>
       </div>
-      <Devices />
+      <Devices c={c} />
       <Row
         name="Secret from the server"
         help="The line to the computer is end-to-end encrypted. agenticpane.com passes it on, and cannot read it."

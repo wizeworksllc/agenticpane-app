@@ -62,6 +62,8 @@ export const OPS = {
   'agent.remove': z.object({ id }),
   'agent.rename': z.object({ id, title: z.string().min(1).max(200) }),
   'agent.answer': z.object({ id, questionId: z.string(), yes: z.boolean() }),
+  /** A message for the agent, and Enter. Refused while it asks something, so that the words cannot answer that. */
+  'agent.say': z.object({ id, text: z.string().min(1).max(100_000) }),
   'layout.apply': z.object({
     change: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('show'), workspaceId: id }),

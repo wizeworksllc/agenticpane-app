@@ -41,7 +41,8 @@ export interface ManageStatus {
   /** How many browsers ask now. The lists are empty until this manager is ready. */
   waiting: number;
   browsers: { key: string; name: string; you: boolean; online: boolean; rights: Rights }[];
-  requests: { id: string; name: string; code: string }[];
+  /** `key`: the same browser asks each computer with the same key. */
+  requests: { id: string; key: string; name: string; code: string }[];
 }
 
 export type ToComputer =
@@ -90,6 +91,7 @@ export const REMOTE_OPS: Record<string, Right> = {
   'term.scroll': 'see',
   'agent.answer': 'answer',
   'term.write': 'type',
+  'agent.say': 'type',
   'term.image': 'type',
   'agent.start': 'start',
   'agent.resume': 'start',
