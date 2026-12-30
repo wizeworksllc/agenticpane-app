@@ -265,7 +265,10 @@ describe('daemon', () => {
     // A new daemon that starts while the old one still answers leaves at once.
     const answers = () =>
       Client.connect(pipePath(data, 'daemon'), readOrMakeSecret(data)).then(
-        (x) => (x.close(), true),
+        (x) => {
+          x.close();
+          return true;
+        },
         () => false,
       );
     await until(async () => !(await answers()), 'the old daemon is gone');
