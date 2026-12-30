@@ -119,8 +119,10 @@ describe.runIf(process.platform === 'darwin')('a new version on a Mac', () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(fs.existsSync(out)).toBe(false);
     old.kill();
-    for (let i = 0; i < 50 && !fs.existsSync(out); i++) await new Promise((r) => setTimeout(r, 100));
-    expect(fs.readFileSync(out, 'utf8')).toContain(app);
+    // The shell makes the file first, and writes into it a moment later.
+    const said = () => (fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '');
+    for (let i = 0; i < 50 && !said(); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(said()).toContain(app);
     expect(fs.existsSync(staging)).toBe(false);
   });
 });

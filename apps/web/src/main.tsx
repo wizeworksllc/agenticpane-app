@@ -5,8 +5,9 @@ import { AuthScreen, ResetScreen } from './Auth.tsx';
 import { loadUser, user, where } from './api.ts';
 import { ComputerScreen } from './Computer.tsx';
 import { ComputersScreen } from './Computers.tsx';
-import { close } from './connect.ts';
+import { close, closeAll } from './connect.ts';
 import { DeviceScreen } from './Device.tsx';
+import { FleetScreen } from './Fleet.tsx';
 
 // The theme is the one that the user picked in the settings of the desk, else the one of the system.
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -28,21 +29,26 @@ function App() {
   const path = at.split('?')[0]!;
   const agent = /^\/c\/([^/]+)\/a\/([^/]+)$/.exec(path);
   const computer = /^\/c\/([^/]+)$/.exec(path);
-  // Leaving a computer closes its line.
+  // The same screen for both. An address with an agent shows that agent in its pane.
+  const place = agent ?? computer;
+  const fleet = /^\/(?:m\/([^/]+)(?:\/a\/([^/]+))?)?$/.exec(path);
+  // The desk holds one line, and the Fleet screen holds all. Every other page holds none.
+  const lines = !u ? 'none' : place ? 'desk' : fleet ? 'fleet' : 'none';
   useEffect(() => {
-    if (!/^\/c\//.test(path)) close();
-  }, [path]);
+    if (lines === 'none') closeAll();
+    else if (lines === 'fleet') close();
+  }, [lines]);
   if (path === '/reset-password') return <ResetScreen />;
   if (u === undefined) return null;
   if (!u) return <AuthScreen why={path === '/device' ? 'Sign in to let your computer use your account.' : undefined} />;
   if (path === '/device') return <DeviceScreen />;
-  // The same screen for both. An address with an agent shows that agent in its pane.
-  const place = agent ?? computer;
   if (place) {
     const id = decodeURIComponent(place[1]!);
     return <ComputerScreen key={id} id={id} agentId={agent ? decodeURIComponent(agent[2]!) : undefined} />;
   }
-  return <ComputersScreen />;
+  if (path === '/computers') return <ComputersScreen />;
+  const part = (i: number) => (fleet?.[i] ? decodeURIComponent(fleet[i]) : null);
+  return <FleetScreen machine={part(1)} agent={part(2)} />;
 }
 
 void loadUser();

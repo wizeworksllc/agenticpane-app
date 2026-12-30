@@ -7,6 +7,7 @@ import { list } from './Computers.tsx';
 import { type Conn, conn, open } from './connect.ts';
 import { Desk } from './Desk.tsx';
 import { Notice, Shell } from './ui.tsx';
+import { Verify } from './Verify.tsx';
 
 /** The computer of the address, from the list we have, or from the cloud. */
 export function useComputer(id: string): Computer | null | undefined {
@@ -68,7 +69,11 @@ export function Pairing({ c }: { c: Conn }) {
         <>
           <p className="mt-4 font-semibold">No access.</p>
           <p className="mt-1 text-sm ink-idle">{c.reason}</p>
-          <Button className="mt-5" color="primary" onClick={() => open({ ...c.computer })}>
+          <Button
+            className="mt-5"
+            color="primary"
+            onClick={() => void c.link.ask().catch((e) => setError((e as Error).message))}
+          >
             Ask again
           </Button>
         </>
@@ -83,7 +88,7 @@ export function Pairing({ c }: { c: Conn }) {
             color="primary"
             onClick={() => {
               setError(null);
-              c.line?.pair('').catch((e) => setError((e as Error).message));
+              c.link.ask().catch((e) => setError((e as Error).message));
             }}
           >
             Ask {name} for access
@@ -118,11 +123,12 @@ export function ComputerScreen({ id, agentId }: { id: string; agentId?: string }
         <Notice tone="error">This computer is not in your account.</Notice>
       </Shell>
     );
+  const unverified = here?.status === 'unverified';
   const pairing = here && (here.status === 'unpaired' || here.status === 'asking' || here.status === 'refused');
-  if (here && !pairing && (ready || seen)) return <Desk agentId={agentId} />;
+  if (here && !pairing && !unverified && (ready || seen)) return <Desk agentId={agentId} />;
   return (
     <Shell back="/" title={here?.line?.computerName ?? computer?.name}>
-      {pairing ? <Pairing c={here} /> : here ? <Waiting c={here} /> : null}
+      {unverified ? <Verify all={[here]} /> : pairing ? <Pairing c={here} /> : here ? <Waiting c={here} /> : null}
     </Shell>
   );
 }

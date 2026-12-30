@@ -64,6 +64,14 @@ The website `agenticpane.com` stays plain files. The app gets its own address, s
 
 If you lose a phone, remove its browser on your computer, or sign it out on the website. Both stop it at once.
 
+### Is the computer really yours?
+
+The list of computers comes from the account. Somebody with your password could add a computer with a familiar name, and the server could change a key. So the browser asks you too: "Is this your computer?" Until you say yes, it shows nothing of that computer and sends it nothing. Then it keeps the key of the computer in this browser. When the account later names another key for it, the browser asks again, with a warning. Code: `Verify.tsx` and `connect.ts`.
+
+### Trying codes
+
+The browser learns the code a moment before the computer does. Without a limit it could ask again and again, silently, until it gets a code that it wants. So the computer allows 12 tries in 10 minutes that end without an answer of the person. After that nobody new can ask for a while. Browsers that have access are not touched.
+
 ## Secrecy
 
 - Each connection makes new keys (Noise IK pattern: X25519, ChaCha20-Poly1305, BLAKE2s). Old messages stay secret even if a key leaks later.
@@ -98,8 +106,30 @@ The daemon checks all of this itself, so the cloud cannot approve anything. To s
 
 Limits:
 
-- **Type is as strong as Manage.** Who can type into a terminal can run any command on that computer, and so can the agents. Give Type only to devices that you trust with the whole computer.
-- **One computer at a time.** Each computer must allow a new browser itself. One approval for all computers comes with the Fleet screen.
+- **Type is as strong as Manage.** Who can type into a terminal can run any command on that computer, and so can the agents. Give Type only to devices that you trust with the whole computer. Start alone cannot open a shell.
+- **Each computer decides for itself.** A computer never lets a browser in because another computer did. See below.
+
+### One confirmation for all computers
+
+On the Fleet screen a new browser asks every computer at once, and the manager sees one question with the code of each computer.
+
+1. The manager's browser tells each computer what it wants. Each one answers with its own random challenge.
+2. The device signs one hash of all these challenges, after one Face ID, fingerprint or passcode.
+3. Each computer gets the signature and the list. It checks that its own challenge is in the list, makes the hash again, and checks the signature as before. It lets in only the browser that asked it directly, with that browser's own key.
+
+So a computer that somebody broke into cannot put a key into the others. It can show a wrong name or code, but only for itself. Compare every code. A signature is of no use later or on another computer: each challenge works once, and only on the line of that manager. Code: `packages/remote/src/many.ts`.
+
+## The Fleet screen
+
+The first page of the web app: all your computers and agents in one list, with what waits for you at the top. It holds one encrypted line to each computer that is online, so nothing about your agents goes through the server in a readable form. Every computer still checks the rights itself.
+
+- **Live** shows the terminal, to read and scroll. It never changes the size on the computer.
+- **Message** needs the Type right. The daemon refuses it while the agent asks something, and checks once more before it presses Enter, so that your words do not answer a question by accident.
+- **Yes and No** pause for a moment when anything on the screen moved, so that a click does not land on another question.
+- **New agent** needs the Start right. Projects are added on the computer itself.
+- The full terminal and the panes of one computer are one tap away. The list to remove a computer from your account is under "Your computers".
+
+Code: `apps/web/src/Fleet*.tsx` and `connect.ts`.
 
 ## What the web app shows
 

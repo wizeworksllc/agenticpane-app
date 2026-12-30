@@ -7,6 +7,7 @@ import type { RemoteStatus } from '@agenticpane/protocol';
 import {
   CLOSE,
   ComputerLine,
+  challengeOfMany,
   DEFAULT_RIGHTS,
   fromHex,
   newKey,
@@ -325,6 +326,33 @@ describe('control from the web', () => {
     await expect(line.call('manage.begin', { action: allow })).rejects.toThrow('not allowed');
     await expect(line.call('manage.deny', { id: 'x' })).rejects.toThrow('not allowed');
 
+    // One confirmation for several computers: good only when the challenge of this computer is in it.
+    const many = (all: unknown) => Buffer.from(challengeOfMany(all)!).toString('base64url');
+    const theirs = crypto.randomBytes(32).toString('base64url');
+    const wrongMany: [string, (c: string) => { proof: unknown; all: unknown }][] = [
+      ['only another computer', () => ({ proof: phone.prove(many([theirs])), all: [theirs] })],
+      ['a list that was not signed', (c) => ({ proof: phone.prove(many([theirs])), all: [theirs, c] })],
+      ['another order', (c) => ({ proof: phone.prove(many([theirs, c])), all: [c, theirs] })],
+      ['no list', () => ({ proof: phone.prove(theirs), all: [] })],
+      ['not a list', (c) => ({ proof: phone.prove(c), all: c })],
+      ['words in the list', (c) => ({ proof: phone.prove(c), all: [c, 'x\ny'] })],
+      ['another passkey', (c) => ({ proof: other.prove(many([c, theirs])), all: [c, theirs] })],
+      ['signed for one, sent for many', (c) => ({ proof: phone.prove(c), all: [c] })],
+    ];
+    const typed = boss.manage!.browsers.find((b) => b.name === 'Laptop')!;
+    const change = { do: 'rights', key: typed.key, was: typed.rights, rights: { ...typed.rights, start: true } };
+    for (const [what, make] of wrongMany) {
+      const { challenge } = await begin(change);
+      await expect(boss.call('manage.finish', make(challenge)), what).rejects.toThrow();
+      await expect(finish(phone.prove(challenge)), what).rejects.toThrow('too long');
+    }
+    expect(line.rights?.start).toBe(false);
+    c = (await begin(change)).challenge;
+    await boss.call('manage.finish', { proof: phone.prove(many([theirs, c])), all: [theirs, c] });
+    await until(() => line.rights?.start);
+    link.setRights(typed.key, typed.rights);
+    await until(() => !line.rights?.start);
+
     // Changing rights and removing need it too.
     const laptop = boss.manage!.browsers.find((b) => b.name === 'Laptop')!.key;
     const typing = { ...DEFAULT_RIGHTS, type: true };
@@ -389,6 +417,21 @@ describe('control from the web', () => {
     expect(last!.requests).toHaveLength(3);
     for (const b of all) b.close();
     await until(() => last!.requests.length === 0);
+  });
+
+  it('does not let a browser try codes until it gets the one that it wants', async () => {
+    let tries = 0;
+    let why = '';
+    for (; tries < 30 && !why; tries++) {
+      const b = browser(newKey(), computerKey, computerId);
+      await b.connect();
+      await b.pair('Many codes').catch((e: Error) => {
+        why = e.message;
+      });
+      b.close();
+    }
+    expect(why).toContain('Too many tries');
+    expect(tries).toBeLessThanOrEqual(13);
   });
 
   it('keeps the computer awake only while the person wants it and the link is on', async () => {

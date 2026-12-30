@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron, chromium } from 'playwright-core';
+import { RemoteLink } from '../../../packages/daemon/src/remote.ts';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
 import { startCloud } from '../../cloud/src/server.ts';
 import { keepLinks } from './keep-links.mjs';
@@ -131,6 +132,7 @@ const cloud = await startCloud({
 
 let app;
 let browser;
+let mini;
 let failed = null;
 try {
   app = await _electron.launch({
@@ -238,6 +240,9 @@ try {
   let code;
   await step('pair the browser: both screens show the same code, and the person allows it', async () => {
     await page.getByRole('button', { name: 'My computers' }).click();
+    // The Fleet screen says that this browser is new here. The list of computers opens the desk of one of them.
+    await page.locator('[data-ask-access]').getByRole('button', { name: 'Ask for access' }).waitFor();
+    await page.getByRole('button', { name: 'Your computers' }).click();
     await page.locator('[data-computer]').first().click();
     await page.getByRole('button', { name: /^Ask .* for access$/ }).click();
     code = await page.locator('[data-pair-code] [data-code]').textContent();
@@ -249,6 +254,11 @@ try {
     await main.screenshot({ path: path.join(shots, '5-desktop-question.png') });
     await q.getByRole('button', { name: 'Allow' }).click();
     await q.waitFor({ state: 'detached' });
+    // The computer says yes. The browser believes it only when the person does too.
+    const v = page.locator('[data-verify]');
+    await v.getByText(code).waitFor();
+    assert.equal(await page.locator('[data-question]').count(), 0, 'nothing of the computer is shown yet');
+    await v.getByRole('button', { name: 'Yes, it is mine' }).click();
   });
 
   await step('the browser sees the agent that needs you, and answers Yes', async () => {
@@ -357,7 +367,7 @@ try {
       const two = await laptop.newPage();
       watch(two, 'second browser');
       two.setDefaultTimeout(10_000);
-      await two.goto(publicUrl);
+      await two.goto(`${publicUrl}/computers`);
       await two.locator('[data-computer]').first().click();
       await two.getByRole('button', { name: /^Ask .* for access$/ }).click();
       const theirs = await two.locator('[data-pair-code] [data-code]').textContent();
@@ -377,6 +387,7 @@ try {
       await main.locator('[data-pair-question]').waitFor({ state: 'detached' });
       await until(async () => (await call('remote.status')).browsers.length === 2, 'the second browser is in');
       await two.locator('[data-pair-code]').waitFor({ state: 'detached' });
+      await two.locator('[data-verify]').getByText(theirs).waitFor();
       const mine = (await call('remote.status')).browsers;
       assert.deepEqual(
         mine.map((b) => b.rights.manage),
@@ -649,6 +660,19 @@ try {
     const b = browsers[0];
     await call('remote.rights', { key: b.key, rights: { ...b.rights, type: false } });
     await until(() => page.evaluate(() => !window.ap.remote.can('term.write')), 'the browser may only read');
+    // Start alone never gives a shell, which could run any command.
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: false, start: true } });
+    await until(() => page.evaluate(() => window.ap.remote.can('agent.start')), 'the browser may start agents');
+    const shell = await page.evaluate(
+      (id) =>
+        window.ap.call('agent.start', { workspaceId: id, cli: 'shell', task: 'id' }).then(
+          () => 'it ran',
+          (e) => e.message,
+        ),
+      w.id,
+    );
+    assert.match(shell, /not allowed/);
+    await call('remote.rights', { key: b.key, rights: { ...b.rights, type: false } });
     await page.locator(`[data-dock-pane="${busy.id}"]`).click();
     const box = page.locator(`[data-pane="${busy.id}"] [data-term]`);
     await until(() => box.isVisible(), 'the busy pane is in front');
@@ -729,6 +753,272 @@ try {
     await page.screenshot({ path: path.join(shots, '19-tablet-tall.png') });
   });
 
+  // ---------- Fleet: this computer and a second one, on one screen
+
+  const desk = page.url();
+  /** The page itself never scrolls to the side, so look at each button: is a part of it outside the window or its row? */
+  const allFits = async (what) => {
+    const out = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-fleet] :is(button, input, textarea, h1)')]
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width && (r.right > innerWidth - 7 || r.left < 7))
+        .map(({ el }) => el.getAttribute('aria-label') ?? el.textContent),
+    );
+    assert.deepEqual(out, [], `${what}: these hang off the side`);
+    const logo = await page.locator('[data-fleet] > header a').evaluate((a) => {
+      const next = a.parentElement.querySelector('button').getBoundingClientRect();
+      return a.lastElementChild.getBoundingClientRect().right <= next.left;
+    });
+    assert.ok(logo, `${what}: the logo does not run into the buttons`);
+  };
+  const started = [];
+  const answered = [];
+  let miniStatus = null;
+  await step('Fleet: one confirmation sets the tablet up as a manager of two computers', async () => {
+    const real = await call('state');
+    const miniState = {
+      ...real,
+      workspaces: [{ id: 'mw', name: 'storefront', path: '/work/storefront', branch: 'main' }],
+      agents: [
+        {
+          id: 'm1',
+          workspaceId: 'mw',
+          cli: 'claude',
+          title: 'Speed up checkout',
+          status: 'needs',
+          question: { id: 'mq', title: 'Run this command?', detail: 'pnpm bench checkout', answerable: true },
+          note: null,
+          turnAt: Date.now(),
+          turnMs: null,
+          createdAt: Date.now(),
+        },
+        {
+          id: 'm2',
+          workspaceId: 'mw',
+          cli: 'claude',
+          title: 'Fix the footer',
+          status: 'done',
+          question: null,
+          note: null,
+          turnAt: Date.now() - 60_000,
+          turnMs: 30_000,
+          createdAt: Date.now() - 60_000,
+        },
+      ],
+    };
+    mini = new RemoteLink({
+      dataDir: fs.mkdtempSync(path.join(root, 'mini-')),
+      log: () => {},
+      computerName: 'Mini 2',
+      awake: { error: null, set: () => {}, stop: () => {} },
+      onStatus: (s) => {
+        miniStatus = s;
+      },
+      handle: async (op, args) => {
+        if (op === 'state') return miniState;
+        if (op === 'agent.answer') answered.push(args);
+        if (op === 'agent.start') {
+          started.push(args);
+          return { id: 'm1' };
+        }
+        return null;
+      },
+    });
+    const { signIn } = await mini.startSignIn(publicUrl);
+    await page.goto(publicUrl);
+    await page.evaluate(async (code) => {
+      await fetch(`/api/auth/device?user_code=${code}`);
+      const r = await fetch('/api/auth/device/approve', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userCode: code }),
+      });
+      if (!r.ok) throw new Error(`approve: ${r.status}`);
+    }, signIn.userCode);
+    await until(() => miniStatus?.link === 'online', 'the second computer is online');
+    await page.reload();
+    const ask = page.locator('[data-ask-access]');
+    await ask.getByRole('button', { name: 'Ask for access' }).click();
+    const shown = await ask.locator('[data-code]').textContent();
+    const request = await until(() => miniStatus.requests[0], 'the second computer is asked');
+    assert.equal(request.code, shown);
+    const rights = { see: true, answer: true, type: true, start: true, stop: true, manage: true };
+    mini.allow(request.id, rights);
+    const v = page.locator('[data-verify]');
+    await v.getByText(shown).waitFor();
+    await page.screenshot({ path: path.join(shots, '19b-fleet-is-it-yours.png') });
+    assert.equal(
+      await page.getByText('Speed up checkout').count(),
+      0,
+      'nothing of it is shown before the person says yes',
+    );
+    assert.equal(await page.locator('[data-fleet-setup]').count(), 0);
+    await v.getByRole('button', { name: 'Yes, it is mine' }).click();
+    const tablet = (await call('remote.status')).browsers[0];
+    await call('remote.rights', { key: tablet.key, rights });
+    // Count how often the person must confirm.
+    await page.evaluate(() => {
+      window.__confirmed = 0;
+      const get = navigator.credentials.get.bind(navigator.credentials);
+      navigator.credentials.get = (o) => {
+        window.__confirmed++;
+        return get(o);
+      };
+    });
+    const setup = page.locator('[data-fleet-setup]');
+    await setup.getByText('Mini 2').waitFor();
+    await until(async () => (await setup.locator('strong').textContent()).includes(','), 'it names both computers');
+    await setup.getByRole('button', { name: 'Set up' }).click();
+    await setup.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.__confirmed), 1, 'one confirmation for both');
+  });
+
+  await step('Fleet: a new browser asks both computers, and one confirmation lets it in on both', async () => {
+    const laptop = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      storageState: { cookies: await phone.cookies(), origins: [] },
+    });
+    const two = await laptop.newPage();
+    watch(two, 'laptop');
+    two.setDefaultTimeout(10_000);
+    await two.goto(publicUrl);
+    const ask = two.locator('[data-ask-access]');
+    await until(async () => (await ask.textContent()).includes(', '), 'both computers are new to it');
+    await ask.getByRole('button', { name: 'Ask for access' }).click();
+    await until(async () => (await ask.locator('[data-code]').count()) === 2, 'a code for each computer');
+    const q = page.locator('[data-manage-question]');
+    await until(async () => (await q.locator('[data-code]').count()) === 2, 'one question for both');
+    const rows = async (at) => (await at.locator('[data-codes] li').allTextContents()).sort();
+    assert.deepEqual(await rows(q), await rows(ask), 'the same codes on both screens');
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '20-fleet-allow-on-both.png') });
+    await two.screenshot({ path: path.join(shots, '21-fleet-asks.png') });
+    await q.getByRole('button', { name: 'Allow on 2' }).click();
+    await q.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.__confirmed), 2, 'one more confirmation, not two');
+    await ask.waitFor({ state: 'detached' });
+    const mineToo = two.locator('[data-verify-one]');
+    await until(async () => (await mineToo.count()) === 2, 'it asks about both computers');
+    await mineToo.first().getByRole('button', { name: 'Yes, it is mine' }).click();
+    await until(async () => (await mineToo.count()) === 1, 'one is left');
+    await mineToo.first().getByRole('button', { name: 'Yes, it is mine' }).click();
+    assert.equal(miniStatus.browsers.length, 2);
+    const mine = (await call('remote.status')).browsers;
+    assert.equal(mine.length, 2);
+    assert.equal(mine[1].rights.type, false, 'only what the manager gave');
+    // It may not type, so it gets no box for a message.
+    await two.locator('[data-fleet-machine="Mini 2"]').waitFor();
+    await two.locator('[data-fleet-open="m1"]').click();
+    await two.getByText('may not send messages to Mini 2').waitFor();
+    await two.screenshot({ path: path.join(shots, '22-fleet-desktop.png') });
+    await laptop.close();
+    await call('remote.forget', { key: mine[1].key });
+  });
+
+  await step('Fleet: what waits on any computer is at the top, and Yes answers the right one', async () => {
+    const here = await call('agent.start', {
+      workspaceId: w.id,
+      cli: 'claude',
+      task: 'ask for the ws package',
+      title: 'Add ws again',
+    });
+    const mineAsks = page.locator(`[data-fleet-question="${here.id}"]`).first();
+    const theirs = page.locator('[data-fleet-question="m1"]').first();
+    await mineAsks.getByText('pnpm add ws').waitFor();
+    await theirs.getByText('pnpm bench checkout').waitFor();
+    await page.screenshot({ path: path.join(shots, '23-fleet-needs-you.png') });
+    await assert.rejects(call('agent.say', { id: here.id, text: 'hi' }), /Answer that first/);
+    // A double click: the second one must not answer another question.
+    await theirs.getByRole('button', { name: 'Yes' }).dblclick();
+    assert.ok(await mineAsks.getByRole('button', { name: 'Yes' }).isDisabled(), 'the others pause for a moment');
+    await until(() => answered.length === 1, 'the second computer gets its answer');
+    assert.deepEqual(answered, [{ id: 'm1', questionId: 'mq', yes: true }]);
+    const status = async () => (await call('state')).agents.find((a) => a.id === here.id)?.status;
+    assert.equal(await status(), 'needs', 'the question on this computer still waits');
+    await mineAsks.getByRole('button', { name: 'Yes' }).click();
+    await until(async () => (await status()) === 'done', 'this one goes on');
+    await mineAsks.waitFor({ state: 'detached' });
+  });
+
+  await step('Fleet: read an agent, send it a message with two lines, and see what it changed', async () => {
+    fs.writeFileSync(path.join(project, 'notes.md'), 'one\ntwo\n');
+    const size = () =>
+      main.locator(`[data-term="${agent.id}"]`).evaluate((el) => `${el.terminal.cols}x${el.terminal.rows}`);
+    await main.keyboard.press('Escape');
+    const before = await size();
+    await page.getByRole('searchbox', { name: 'Find an agent or project' }).fill('add ws');
+    await page.locator(`[data-fleet-row="${agent.id}"]`).click();
+    const pane = page.locator(`[data-fleet-agent="${agent.id}"]`);
+    const rows = pane.locator('.xterm-rows');
+    await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the live terminal');
+    fs.writeFileSync(stdinLog, '');
+    await pane.getByRole('textbox', { name: 'Message' }).fill('first line\nsecond line');
+    await page.screenshot({ path: path.join(shots, '24-fleet-agent.png') });
+    await allFits('a tablet held tall');
+    await pane.getByRole('button', { name: 'Send' }).click();
+    const got = () =>
+      fs
+        .readFileSync(stdinLog, 'utf8')
+        .split('\n')
+        .filter((l) => l && !l.includes('resize'))
+        .map((l) => JSON.parse(l));
+    await until(() => got().at(-1) === '\r', 'Enter comes last');
+    assert.equal(got().join(''), '\x1b[200~first line\nsecond line\x1b[201~\r');
+    assert.equal(await pane.getByRole('textbox', { name: 'Message' }).inputValue(), '', 'the box is empty again');
+    await pane.getByRole('button', { name: 'Changes' }).click();
+    await pane.locator('[data-fleet-file="notes.md"]').getByText('two').waitFor();
+    await page.screenshot({ path: path.join(shots, '25-fleet-changes.png') });
+    assert.equal(await size(), before, 'Fleet never changes the size on the computer');
+    await page.getByRole('searchbox', { name: 'Find an agent or project' }).fill('');
+  });
+
+  await step('Fleet: start an agent on the other computer', async () => {
+    await page.getByRole('button', { name: 'New agent', exact: true }).click();
+    const d = page.locator('[data-fleet-new]');
+    await d.getByText('Mini 2').click();
+    await d.locator('#fleet-project').waitFor();
+    await d.locator('#fleet-task').fill('Make checkout faster');
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '26-fleet-new.png') });
+    await d.getByRole('button', { name: 'Start' }).click();
+    await d.waitFor({ state: 'detached' });
+    assert.deepEqual(started, [{ workspaceId: 'mw', cli: 'claude', task: 'Make checkout faster', place: 'worktree' }]);
+    await page.locator('[data-fleet-agent="m1"]').waitFor();
+  });
+
+  await step('Fleet: on a phone the list and the agent take turns, and finished agents are folded', async () => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '27-fleet-phone-agent.png') });
+    await allFits('a phone with an agent');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await sleep(300);
+    await allFits('a small tablet on its side');
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    const group = page.locator('[data-fleet-machine="Mini 2"]');
+    await group.waitFor();
+    assert.equal(await group.locator('[data-fleet-row="m2"]').count(), 0, 'the finished one is folded');
+    await page.screenshot({ path: path.join(shots, '28-fleet-phone-list.png') });
+    await group.getByRole('button', { name: '1 finished' }).click();
+    await group.locator('[data-fleet-row="m2"]').waitFor();
+    await allFits('a phone with the list');
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await group.getByRole('button', { name: /^Mini 2/ }).click();
+    await page.locator('[data-fleet-machine-page]').getByText('storefront').first().waitFor();
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '29-fleet-machine.png') });
+    // A computer that goes away stays in the list, and the others go on.
+    mini.stop();
+    await page
+      .locator('[data-fleet-machine-page]')
+      .getByText(/Offline|Connecting/)
+      .first()
+      .waitFor({ timeout: 20_000 });
+    await page.goto(desk);
+    await page.locator(`[data-pane="${agent.id}"]`).waitFor();
+  });
+
   await step('removing the browser on the computer closes its line', async () => {
     await main
       .locator('[data-browser]')
@@ -753,6 +1043,7 @@ try {
     for (const [i, p] of c.pages().entries())
       await p.screenshot({ path: path.join(shots, `failed-browser-${i}.png`) }).catch(() => {});
 } finally {
+  mini?.stop();
   const c = await Client.connect(pipePath(data, 'daemon'), readOrMakeSecret(data)).catch(() => null);
   await c?.call('remote.enable', { on: false }).catch(() => {});
   await c?.call('shutdown', { stopAgents: true }).catch(() => {});

@@ -10,12 +10,12 @@ import {
 } from '@wizeworks/silicaui-react';
 import { useState } from 'react';
 import { NEW_RIGHTS, RIGHTS, RightSwitches, useQuestion } from '../../desktop/src/renderer/src/Rights.tsx';
-import { call, conn } from './connect.ts';
+import { type Conn, conn, type Link } from './connect.ts';
 import { hasPasskey, manage, setUp } from './passkey.ts';
 import { Notice } from './ui.tsx';
 
 /** Runs one thing at a time, and keeps its error for the screen. */
-function useDo() {
+export function useDo() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (f: () => Promise<unknown>) => {
@@ -34,15 +34,15 @@ function useDo() {
   return { busy, error, run };
 }
 
-function SetUpButtons({ busy, error, run }: ReturnType<typeof useDo>) {
+export function SetUpButtons({ busy, error, run, links }: ReturnType<typeof useDo> & { links: Link[] }) {
   return (
     <>
       {error && hasPasskey() && (
-        <Button variant="ghost" color="neutral" disabled={busy} onClick={() => void run(() => setUp(true))}>
+        <Button variant="ghost" color="neutral" disabled={busy} onClick={() => void run(() => setUp(links, true))}>
           Make a new passkey
         </Button>
       )}
-      <Button color="primary" disabled={busy} onClick={() => void run(() => setUp())}>
+      <Button color="primary" disabled={busy} onClick={() => void run(() => setUp(links))}>
         Set up
       </Button>
     </>
@@ -52,11 +52,13 @@ function SetUpButtons({ busy, error, run }: ReturnType<typeof useDo>) {
 type Ask = ManageStatus['requests'][number];
 
 function Question({
+  link,
   name,
   r,
   q,
   hide,
 }: {
+  link: Link;
   name: string;
   r: Ask;
   q: ReturnType<typeof useQuestion<Ask>>;
@@ -111,14 +113,14 @@ function Question({
                 variant="ghost"
                 color="error"
                 disabled={d.busy}
-                onClick={() => answer(() => call('manage.deny', { id: r.id }))}
+                onClick={() => answer(() => link.call('manage.deny', { id: r.id }))}
               >
                 Deny
               </Button>
               <Button
                 color="primary"
                 disabled={d.busy || !q.sure}
-                onClick={() => answer(() => manage({ do: 'allow', id: r.id, rights }))}
+                onClick={() => answer(() => manage([{ link, action: { do: 'allow', id: r.id, rights } }]))}
               >
                 Allow
               </Button>
@@ -146,6 +148,7 @@ export function ManageDialogs() {
     return r ? (
       <Question
         key={r.id}
+        link={c.link}
         name={name}
         r={r}
         q={q}
@@ -174,14 +177,20 @@ export function ManageDialogs() {
           <Button variant="ghost" color="neutral" onClick={() => setLater(true)}>
             Later
           </Button>
-          <SetUpButtons {...d} />
+          <SetUpButtons {...d} links={[c!.link]} />
         </div>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-function Device({ b }: { b: { key: string; name: string; you: boolean; online: boolean; rights: RemoteRights } }) {
+function Device({
+  link,
+  b,
+}: {
+  link: Link;
+  b: { key: string; name: string; you: boolean; online: boolean; rights: RemoteRights };
+}) {
   const [draft, setDraft] = useState<RemoteRights | null>(null);
   const [removing, setRemoving] = useState(false);
   const d = useDo();
@@ -237,9 +246,14 @@ function Device({ b }: { b: { key: string; name: string; you: boolean; online: b
             onClick={() =>
               void d
                 .run(() =>
-                  manage(
-                    draft ? { do: 'rights', key: b.key, was: b.rights, rights: draft } : { do: 'forget', key: b.key },
-                  ),
+                  manage([
+                    {
+                      link,
+                      action: draft
+                        ? { do: 'rights', key: b.key, was: b.rights, rights: draft }
+                        : { do: 'forget', key: b.key },
+                    },
+                  ]),
                 )
                 .then((ok) => ok && setDraft(null))
             }
@@ -253,8 +267,7 @@ function Device({ b }: { b: { key: string; name: string; you: boolean; online: b
 }
 
 /** In the settings: every browser that may use this computer. */
-export function Devices() {
-  const c = conn.use();
+export function Devices({ c }: { c: Conn | null }) {
   const d = useDo();
   const m = c?.rights?.manage ? c.manage : null;
   if (!m) return null;
@@ -265,7 +278,7 @@ export function Devices() {
         <ul className="mt-3 divide-y divide-base-300 rounded-box border border-base-300">
           {m.browsers.map((b) => (
             // New rights close a draft that started from the old ones.
-            <Device key={b.key + JSON.stringify(b.rights)} b={b} />
+            <Device key={b.key + JSON.stringify(b.rights)} link={c!.link} b={b} />
           ))}
         </ul>
       ) : (
@@ -275,7 +288,7 @@ export function Devices() {
               ? 'Set up Face ID, a fingerprint or your passcode first.'
               : 'The time to set this up is over. On the computer, or on another manager, turn Manage off and on again for this browser.'}
           </p>
-          {m.canSetUp && <SetUpButtons {...d} />}
+          {m.canSetUp && <SetUpButtons {...d} links={[c!.link]} />}
         </div>
       )}
       {!m.ready && d.error && <p className="mt-2 text-sm ink-error">{d.error}</p>}

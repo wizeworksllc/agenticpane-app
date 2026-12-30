@@ -118,7 +118,7 @@ function describe(e: HookEvent, id: string): Question {
   if (text('command')) return { id, title: 'Run this command?', detail: text('command'), answerable: true };
   if (text('file_path')) return { id, title: 'Change this file?', detail: text('file_path'), answerable: true };
   if (text('url')) return { id, title: 'Open this page?', detail: text('url'), answerable: true };
-  return { id, title: `Use ${tool}?`, detail: short(JSON.stringify(i), 200), answerable: true };
+  return { id, title: `Use ${tool}?`, detail: short(JSON.stringify(i)), answerable: true };
 }
 
 /** The agent that the user talks to. A subagent has its own id. */

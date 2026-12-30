@@ -2,11 +2,15 @@
 import { Button } from '@wizeworks/silicaui-react';
 import { Monitor, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type Computer, computers, go, removeComputer } from './api.ts';
+import { type Computer, computers, go, removeComputer, user } from './api.ts';
 import { DownloadCards } from './Download.tsx';
 import { ago, Notice, Shell } from './ui.tsx';
 
 export const list = { now: [] as Computer[] };
+// The next person who signs in here must not see them.
+user.watch(() => {
+  if (!user.get()) list.now = [];
+});
 
 export function ComputersScreen() {
   const [rows, setRows] = useState<Computer[] | null>(null);
@@ -30,7 +34,7 @@ export function ComputersScreen() {
     };
   }, []);
   return (
-    <Shell>
+    <Shell back="/">
       <h1 className="mt-4 mb-1 text-2xl font-bold">Your computers</h1>
       <p className="mb-5 text-sm ink-idle">The agents run on your computers. Here you see them and answer them.</p>
       <DownloadCards />

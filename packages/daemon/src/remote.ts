@@ -13,6 +13,7 @@ import type { PairRequest, RemoteBrowser, RemoteRights, RemoteStatus } from '@ag
 import {
   allowed,
   CLOSE,
+  challengeOfMany,
   checkCommit,
   cleanRights,
   codeOf,
@@ -49,6 +50,12 @@ const SET_UP_MS = 10 * 60_000;
 /** The browser sends its number at once after ours. */
 const REVEAL_MS = 15_000;
 const MAX_ASKING = 3;
+/**
+ * A browser learns the code before this computer does. So it could ask again and again until it gets the code that it
+ * wants, and stop each time before anybody sees it. Every try that ends without an answer of the person counts.
+ */
+const MAX_TRIES = 12;
+const TRIES_MS = 10 * 60_000;
 const HIGH_WATER = 1024 * 1024;
 const MAX_BACKOFF_MS = 60_000;
 
@@ -141,6 +148,7 @@ interface Asking {
   key: string;
   ws: WebSocket;
   line: Line;
+  tried: { at: number };
   timer: NodeJS.Timeout;
 }
 
@@ -186,6 +194,7 @@ export class RemoteLink {
   private link: RemoteStatus['link'] = 'off';
   private error: string | null = null;
   private signIn: (RemoteStatus['signIn'] & { cancel: () => void }) | null = null;
+  private tries = new Set<{ at: number }>();
   private asking = new Map<string, Asking>();
   /** Lines in the middle of the handshake or of pairing. */
   private pending = new Set<WebSocket>();
@@ -286,8 +295,9 @@ export class RemoteLink {
             online: online.has(b.key),
             rights: b.rights,
           })),
-          requests: (ready ? [...this.asking.values()] : []).map(({ request: r }) => ({
+          requests: (ready ? [...this.asking.values()] : []).map(({ request: r, key }) => ({
             id: r.id,
+            key,
             name: r.name,
             code: r.code,
           })),
@@ -322,23 +332,31 @@ export class RemoteLink {
       if (action.do !== 'enroll' && !me.passkey) throw new Error('Set this browser up as a manager first.');
       const challenge = crypto.randomBytes(32).toString('base64url');
       view.wants = { action, challenge, until: Date.now() + CONFIRM_MS };
-      return { challenge, passkey: me.passkey?.id ?? null };
+      // `many`: this computer takes one confirmation for several computers.
+      return { challenge, passkey: me.passkey?.id ?? null, many: true };
     }
     // One try for each challenge.
     const w = view.wants;
     view.wants = null;
     if (!w || Date.now() > w.until) throw new Error('This took too long. Try again.');
     const proof = (args.proof ?? {}) as PasskeyProof;
+    let { challenge } = w;
+    if (args.all !== undefined) {
+      const hash = challengeOfMany(args.all);
+      if (!hash || !(args.all as string[]).includes(challenge))
+        throw new Error('This confirmation is not for this computer.');
+      challenge = Buffer.from(hash).toString('base64url');
+    }
     if (w.action.do === 'enroll') {
       if (me.passkey) throw new Error('This browser is set up already.');
       inTime();
-      me.passkey = checkNew(args.passkey, proof, w.challenge, this.saved.server);
+      me.passkey = checkNew(args.passkey, proof, challenge, this.saved.server);
       this.save();
       this.changed();
       return null;
     }
     if (!me.passkey) throw new Error('Set this browser up as a manager first.');
-    checkProof(me.passkey, proof, w.challenge, this.saved.server);
+    checkProof(me.passkey, proof, challenge, this.saved.server);
     if (w.action.do === 'allow') this.allow(w.action.id, w.action.rights);
     else if (w.action.do === 'rights') {
       this.mustBe(w.action.key, w.action.was);
@@ -658,6 +676,7 @@ export class RemoteLink {
       return true;
     };
     const nonce = newNonce();
+    const tried = { at: Date.now() };
     const send = (m: ToBrowser) => {
       for (const part of line.seal(m)) ws.send(part, { binary: true });
     };
@@ -672,6 +691,14 @@ export class RemoteLink {
       if (!m) return;
       if (step === 'pair' && m.t === 'pair' && typeof m.commit === 'string') {
         if (full()) return;
+        for (const t of this.tries) if (Date.now() - t.at > TRIES_MS) this.tries.delete(t);
+        if (this.tries.size >= MAX_TRIES) {
+          this.h.log('remote: too many tries to pair');
+          send({ t: 'refused', reason: 'Too many tries to get access. Try again in 10 minutes.' });
+          return ws.close();
+        }
+        tried.at = Date.now();
+        this.tries.add(tried);
         commit = fromHex(m.commit.slice(0, 64));
         name = browserName(userAgent, typeof m.name === 'string' ? m.name : '');
         step = 'reveal';
@@ -703,6 +730,7 @@ export class RemoteLink {
           key,
           ws,
           line,
+          tried,
           timer: setTimeout(() => this.endAsking(a, 'Nobody answered in time.'), ASK_MS),
         };
         this.asking.set(request.id, a);
@@ -732,6 +760,7 @@ export class RemoteLink {
     if (!a) throw new Error('This browser does not ask any more.');
     clearTimeout(a.timer);
     this.asking.delete(id);
+    this.tries.delete(a.tried);
     const clean = cleanRights(rights);
     this.saved.browsers = [
       ...this.saved.browsers.filter((b) => b.key !== a.key),
@@ -759,7 +788,9 @@ export class RemoteLink {
 
   deny(id: string, reason = 'The person on the computer said no.') {
     const a = this.asking.get(id);
-    if (a) this.endAsking(a, reason);
+    if (!a) return;
+    this.tries.delete(a.tried);
+    this.endAsking(a, reason);
   }
 
   setRights(key: string, rights: RemoteRights) {
