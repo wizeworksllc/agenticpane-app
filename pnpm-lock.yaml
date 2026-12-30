@@ -284,6 +284,9 @@ importers:
 
   packages/pty-host:
     dependencies:
+      '@agenticpane/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@agenticpane/wire':
         specifier: workspace:*
         version: link:../wire

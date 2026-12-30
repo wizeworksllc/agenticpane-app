@@ -8,6 +8,7 @@
     "./main": "./src/main.ts"
   },
   "dependencies": {
+    "@agenticpane/protocol": "workspace:*",
     "@agenticpane/wire": "workspace:*",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { resizeTerminal } from '@agenticpane/protocol/resize';
 import type { Msg, Peer } from '@agenticpane/wire';
 import serialize from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
@@ -52,10 +53,14 @@ interface Term {
   busyAt: number;
 }
 
-/** Windows moves lines in its own way when the size changes. The views must copy that, or lines get lost. */
+/**
+ * Windows moves lines in its own way when the size changes. The views must copy that, or lines get lost.
+ * We bring our own, newer engine (useConptyDll), so an old Windows 10 also breaks long lines again. xterm.js looks at
+ * the number of the Windows version, and does that from this one on.
+ */
 const windowsPty =
   process.platform === 'win32'
-    ? { backend: 'conpty' as const, buildNumber: Number(os.release().split('.')[2]) }
+    ? { backend: 'conpty' as const, buildNumber: Math.max(21376, Number(os.release().split('.')[2])) }
     : undefined;
 const BEHIND_BYTES = 4 * 1024 * 1024;
 
@@ -266,7 +271,7 @@ export class Host {
     t.cols = cols;
     t.rows = rows;
     // The text that waits was made for the old size, so it must be drawn first.
-    t.vt.write('', () => t.vt.resize(cols, rows));
+    t.vt.write('', () => resizeTerminal(t.vt, cols, rows));
     // A view that does not set the size (a browser) must follow it. Text after this point is for the new size.
     this.toViews(t, { ev: 'term.size', id: t.id, seq: t.seq, cols, rows });
     return null;

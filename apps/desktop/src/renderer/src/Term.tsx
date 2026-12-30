@@ -1,6 +1,7 @@
 /** One terminal on the screen. It is only a view: the real terminal lives in the terminal host. */
 import type { Agent } from '@agenticpane/protocol';
 import { isRunning, WHEEL_ONLY } from '@agenticpane/protocol';
+import { resizeTerminal } from '@agenticpane/protocol/resize';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -211,7 +212,6 @@ export function Term({ agent }: { agent: Agent }) {
       scrollback: 5000,
       cursorBlink: true,
       macOptionIsMeta: true,
-      reflowCursorLine: ap.platform === 'win32',
       ...colors(),
     });
     const fitter = new FitAddon();
@@ -292,7 +292,7 @@ export function Term({ agent }: { agent: Agent }) {
       sent.push(next);
       if (sent.length > 6) sent.shift();
       // Text that waits was made for the old size, so it must be drawn first.
-      t.write('', () => gone || t.resize(d.cols, d.rows));
+      t.write('', () => gone || resizeTerminal(t, d.cols, d.rows));
       ap.call('term.resize', { id, cols: d.cols, rows: d.rows }).catch(() => {
         size = ''; // not ready yet, so try again at the next chance
       });
@@ -351,7 +351,7 @@ export function Term({ agent }: { agent: Agent }) {
         // Text that came before was for the old size, so draw it first.
         t.write('', () => {
           if (gone) return;
-          if (t.cols !== m.cols || t.rows !== m.rows) t.resize(m.cols, m.rows);
+          if (t.cols !== m.cols || t.rows !== m.rows) resizeTerminal(t, m.cols, m.rows);
           if (remote) fitLetters();
         });
         return;
@@ -369,7 +369,9 @@ export function Term({ agent }: { agent: Agent }) {
       t.write('', () => {
         if (gone) return;
         t.reset();
+        // The computer of the terminal counts, not the one with this screen.
         t.options.windowsPty = m.windowsPty;
+        t.options.reflowCursorLine = !!m.windowsPty;
         t.resize(m.cols, m.rows);
       });
       t.write(m.data, () => {

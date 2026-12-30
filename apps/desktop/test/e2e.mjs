@@ -223,7 +223,17 @@ const windowFor = (id) =>
 const call = (w, op, args = {}) => w.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
 const state = (w) => call(w, 'state');
 const usageOf = async (id) => (await call(app.windows()[0], 'usage.agents'))[id]?.fresh ?? 0;
-const shot = (w, name) => w.screenshot({ path: path.join(shots, `${name}.png`) });
+/** A build server without a screen sometimes cannot take a picture just after a window opens, so try a few times. */
+const shot = async (w, name) => {
+  for (let i = 1; ; i++) {
+    try {
+      return await w.screenshot({ path: path.join(shots, `${name}.png`) });
+    } catch (e) {
+      if (i === 5 || !/Unable to capture screenshot/.test(e.message)) throw e;
+      await sleep(500);
+    }
+  }
+};
 /** What the terminal view really shows, read from its memory. */
 const viewText = (w, id) =>
   w.evaluate((i) => {
