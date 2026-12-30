@@ -74,6 +74,9 @@ if (/fullscreen/.test(task)) {
 }
 if (task) {
   await sleep(300);
+  // A test can hold the agent until its window is ready.
+  const wait = /\bwait-for (\S+)/.exec(task)?.[1];
+  while (wait && !fs.existsSync(path.join(process.env.TEST_HOME, wait))) await sleep(50);
   console.log(`\x1b[90m❯\x1b[0m ${task}\r\n`);
   await hook('UserPromptSubmit');
   title(`◐ ${task}`);

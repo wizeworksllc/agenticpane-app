@@ -1,9 +1,10 @@
 /**
  * New versions of the app. No Electron here, so a unit test can run it.
  *
- * The app asks the cloud for a short link to windows/latest.json, reads it, and compares the version with its own.
+ * The app asks the cloud for a short link to <build>/latest.json, reads it, and compares the version with its own.
  * To update, it gets the installer with another short link, checks its size and its SHA-256, and checks its
  * signature when the build is signed (or when this app is signed, so an update can never drop the signature).
+ * On a Mac the download is a zip, and updates-mac.ts puts it in place.
  * It never updates without the person's click. See apps/cloud/README.md, "Downloads".
  */
 import { spawnSync } from 'node:child_process';
@@ -13,7 +14,18 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-/** What windows/latest.json says about the newest build. */
+/** The builds that can update themselves. Each has its own folder in the storage. */
+export type Build = 'windows' | 'mac-arm64';
+const FILES: Record<Build, RegExp> = {
+  windows: /^windows\/[^?#\\]+\.exe$/,
+  'mac-arm64': /^mac-arm64\/[^?#\\]+\.zip$/,
+};
+
+/** The build for this computer, or null when we make none. */
+export const buildFor = (platform: NodeJS.Platform, arch: string): Build | null =>
+  platform === 'win32' ? 'windows' : platform === 'darwin' && arch === 'arm64' ? 'mac-arm64' : null;
+
+/** What latest.json says about the newest build. */
 export interface Latest {
   version: string;
   file: string;
@@ -43,12 +55,12 @@ export function newer(a: string, b: string): boolean {
   return x.pre > y.pre;
 }
 
-const isLatest = (v: unknown): v is Latest => {
+const isLatest = (v: unknown, build: Build): v is Latest => {
   const l = v as Latest;
   return (
     !!l &&
     typeof l.version === 'string' &&
-    /^windows\/[^?#\\]+\.exe$/.test(String(l.file)) &&
+    FILES[build].test(String(l.file)) &&
     Number.isSafeInteger(l.size) &&
     l.size > 0 &&
     /^[0-9a-f]{64}$/.test(String(l.sha256)) &&
@@ -57,8 +69,14 @@ const isLatest = (v: unknown): v is Latest => {
 };
 
 /** The newest build, or null when there is none yet. Throws when the cloud cannot be reached. */
-export async function fetchLatest(server: string, f: typeof fetch = fetch): Promise<Latest | null> {
-  const info = (await (await f(`${server}/api/update`, { cache: 'no-store' })).json()) as {
+export async function fetchLatest(
+  server: string,
+  f: typeof fetch = fetch,
+  build: Build = 'windows',
+): Promise<Latest | null> {
+  // The Windows apps that are out there ask without a name, so that stays the question for Windows.
+  const which = build === 'windows' ? '' : `?for=${build}`;
+  const info = (await (await f(`${server}/api/update${which}`, { cache: 'no-store' })).json()) as {
     ready?: boolean;
     latest?: string;
   };
@@ -67,7 +85,7 @@ export async function fetchLatest(server: string, f: typeof fetch = fetch): Prom
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`The update server said ${r.status}.`);
   const latest: unknown = await r.json();
-  if (!isLatest(latest)) throw new Error('The update server sent something that is not an update.');
+  if (!isLatest(latest, build)) throw new Error('The update server sent something that is not an update.');
   return latest;
 }
 
@@ -86,7 +104,8 @@ export async function download(
   const name = path.basename(latest.file);
   const done = path.join(dir, name);
   const half = `${done}.part`;
-  const r = await f(`${server}/api/update/windows?file=${encodeURIComponent(latest.file)}`);
+  const build = latest.file.split('/')[0];
+  const r = await f(`${server}/api/update/${build}?file=${encodeURIComponent(latest.file)}`);
   if (!r.ok || !r.body) throw new Error(`The download failed (${r.status}).`);
   const hash = crypto.createHash('sha256');
   let got = 0;

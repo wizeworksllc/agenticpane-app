@@ -111,6 +111,20 @@ describe('the download routes', () => {
     expect((await get('/api/update/windows?file=windows%2Flatest.json')).status).toBe(400);
   });
 
+  it('gives Macs their own build, and no other file', async () => {
+    const info = (await (await get('/api/update?for=mac-arm64')).json()) as { latest: string };
+    expect(new URL(info.latest).pathname).toBe('/downloads/mac-arm64/latest.json');
+    for (const name of ['AgenticPane-0.3.0-arm64.dmg', 'AgenticPane-0.3.0-arm64-mac.zip']) {
+      const go = await get(`/api/update/mac-arm64?file=${encodeURIComponent(`mac-arm64/0.3.0-9/${name}`)}`);
+      expect(go.status).toBe(302);
+      expect(new URL(go.headers.get('location')!).pathname).toBe(`/downloads/mac-arm64/0.3.0-9/${name}`);
+    }
+    expect((await get(`/api/update/mac-arm64?file=${encodeURIComponent(FILE)}`)).status).toBe(400);
+    expect((await get('/api/update/mac-arm64?file=mac-arm64%2Flatest.json')).status).toBe(400);
+    expect((await get('/api/update?for=toString')).status).toBe(404);
+    expect((await get('/api/download/mac-arm64?file=x')).status).toBe(303);
+  });
+
   it('lets the page read latest.json from storage', async () => {
     const csp = (await get('/api/health')).headers.get('content-security-policy')!;
     expect(csp).toContain(`connect-src 'self' ws://localhost:1 https://${ACCOUNT}.blob.core.windows.net;`);

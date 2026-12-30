@@ -13,7 +13,11 @@ import { keepLinks } from './keep-links.mjs';
 keepLinks();
 
 const [, , oldApp, newApp] = process.argv;
-const exe = process.platform === 'win32' ? 'AgenticPane.exe' : 'agenticpane';
+const mac = process.platform === 'darwin';
+const exe = process.platform === 'win32' ? 'AgenticPane.exe' : mac ? 'Contents/MacOS/AgenticPane' : 'agenticpane';
+const resources = mac ? 'Contents/Resources' : 'resources';
+/** A Mac app holds links between its own folders. They must stay relative. */
+const copy = { recursive: true, verbatimSymlinks: true };
 const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ap-update-')));
 const data = path.join(root, 'data');
 const project = path.join(root, 'project');
@@ -52,7 +56,7 @@ const counted = () => Number(fs.readFileSync(count, 'utf8'));
 const replaceApp = (by) => {
   fs.renameSync(place('app'), place('old')); // all or nothing, so a locked folder stays whole
   fs.rmSync(place('old'), { recursive: true });
-  fs.cpSync(by, place('app'), { recursive: true });
+  fs.cpSync(by, place('app'), copy);
 };
 
 let a;
@@ -64,7 +68,7 @@ const quit = async () => {
   await sleep(300);
 };
 try {
-  fs.cpSync(oldApp, place('app'), { recursive: true });
+  fs.cpSync(oldApp, place('app'), copy);
   a = await run('app');
   const ws = await a.call('workspace.add', { path: project });
   const { id } = await a.call('agent.start', { workspaceId: ws.id, cli: 'shell', task: 'node count.cjs' });
@@ -80,7 +84,7 @@ try {
     gone = false;
     // A version before this change ran from its own folder. Then a second folder is the only way.
     console.log(`the old app folder is locked (${e.code}). The new one goes next to it.`);
-    fs.cpSync(newApp, place('new'), { recursive: true });
+    fs.cpSync(newApp, place('new'), copy);
   }
   const at = counted();
   const name = fs.existsSync(place('new')) ? 'new' : 'app';
@@ -111,7 +115,7 @@ try {
   await a.call('shutdown', {}).catch(() => {});
   await quit();
   a = await run(name);
-  const id2 = fs.readFileSync(path.join(newApp, 'resources', 'runtime', 'id'), 'utf8');
+  const id2 = fs.readFileSync(path.join(newApp, resources, 'runtime', 'id'), 'utf8');
   await until(() => path.basename(from()) === id2, 'the terminal host is new too');
   await until(() => fs.readdirSync(path.join(data, 'runtime')).join() === id2, 'only the new copy is left');
   await a.call('agent.resume', { id });

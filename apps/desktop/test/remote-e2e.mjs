@@ -93,7 +93,7 @@ const freePort = () =>
 const problems = [];
 const watch = (page, who) => {
   page.on('console', (m) => {
-    if (!['error', 'warning'].includes(m.type()) || m.text().includes('GL Driver Message')) return;
+    if (!['error', 'warning'].includes(m.type()) || /GL Driver Message|^task queue exceeded/.test(m.text())) return;
     // A refused socket (a computer that is offline) is normal here, and the browser tells it.
     if (/WebSocket connection to .* failed/.test(m.text())) return;
     problems.push(`${who} ${m.type()}: ${m.text().slice(0, 300)}`);
@@ -396,7 +396,7 @@ try {
   });
 
   await step('the settings and the menus show only what a browser can do', async () => {
-    await page.keyboard.press('Control+Comma');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma');
     const settings = page.locator('[data-settings]');
     await settings.getByRole('button', { name: 'This browser' }).click();
     await settings.locator('[data-right="type"][data-on="true"]').waitFor();

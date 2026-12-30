@@ -5,6 +5,7 @@ import path from 'node:path';
 import { app, ipcMain, shell } from 'electron';
 import type { UpdateOp, UpdateStatus } from '../shared/bridge.ts';
 import {
+  buildFor,
   checkSignature,
   cleanDownloads,
   download,
@@ -18,6 +19,7 @@ import {
   runInstaller,
   signerOf,
 } from './updates.ts';
+import { bundleOf, checkPlace, relaunch, signedByUs, swap, unpack } from './updates-mac.ts';
 import { send, wins } from './windows.ts';
 
 const SERVER = (process.env.AGENTICPANE_UPDATE_SERVER || 'https://app.agenticpane.com').replace(/\/+$/, '');
@@ -25,6 +27,7 @@ const EVERY = 6 * 60 * 60_000;
 const FIRST = Number(process.env.AGENTICPANE_UPDATE_FIRST_CHECK_MS ?? 20_000);
 
 export function startUpdates() {
+  const build = buildFor(process.platform, process.arch);
   const file = path.join(app.getPath('userData'), 'updates.json');
   const dir = path.join(app.getPath('userData'), 'updates');
   const saved = (() => {
@@ -38,8 +41,8 @@ export function startUpdates() {
 
   let latest: Latest | null = null;
   let status: UpdateStatus = {
-    // On Windows, in the installed app. A test can turn it on with its own server.
-    can: process.platform === 'win32' && (app.isPackaged || !!process.env.AGENTICPANE_UPDATE_SERVER),
+    // In the installed app, where we make builds. A test can turn it on with its own server.
+    can: !!build && (app.isPackaged || !!process.env.AGENTICPANE_UPDATE_SERVER),
     current: app.getVersion(),
     phase: 'idle',
     latest: null,
@@ -62,7 +65,7 @@ export function startUpdates() {
       if (!status.can || status.phase === 'downloading' || status.phase === 'installing') return;
       set({ phase: 'checking', error: null });
       try {
-        latest = await fetchLatest(SERVER);
+        latest = await fetchLatest(SERVER, fetch, build!);
         const isNew = !!latest && newer(latest.version, status.current);
         set({
           phase: isNew ? 'available' : 'current',
@@ -86,10 +89,24 @@ export function startUpdates() {
     if (!latest || installing || !status.can) return;
     installing = true;
     const want = latest;
+    const mac = process.platform === 'darwin';
+    const bundle = mac && app.isPackaged ? bundleOf(process.execPath) : null;
     set({ phase: 'downloading', progress: 0, error: null, asked: true });
     try {
+      if (mac) {
+        if (!bundle) throw new Error('Only the installed app can update itself.');
+        checkPlace(bundle);
+      }
       const exe = await download(SERVER, want, dir, (progress) => set({ progress }));
       set({ phase: 'installing', progress: 1 });
+      if (bundle) {
+        // The window shows "Installing" first: the checks take a few seconds.
+        await new Promise((r) => setTimeout(r, 100));
+        swap(bundle, unpack(exe, bundle, want.version, want.signed || signedByUs(bundle)));
+        relaunch(bundle);
+        app.quit();
+        return;
+      }
       // An update may never drop the signature: when this app is signed, the new one must be too.
       checkSignature(exe, want.signed || ours(signerOf(process.execPath)));
       // Silent. The installer closes this app, puts the new one in place and starts it. The terminals live in

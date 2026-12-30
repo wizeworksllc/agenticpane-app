@@ -16,7 +16,7 @@ import {
   viewOf,
 } from './computers.ts';
 import { type Db, openDb, SCHEMA } from './db.ts';
-import { type DownloadsOptions, downloads } from './downloads.ts';
+import { type DownloadsOptions, downloads, isBuild } from './downloads.ts';
 import { logMailer, type Mailer } from './mail.ts';
 import { Relay } from './relay.ts';
 
@@ -183,13 +183,20 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
       return send(res, 200, { ok: true });
     }
     // ---- the installers: a short signed link, never the file itself
+    // Without a name it is Windows: the apps that are out there ask that way.
+    const buildOf = (name: string | null) => {
+      if (name === null) return 'windows';
+      if (!isBuild(name)) throw new HttpError(404, 'Not found.');
+      return name;
+    };
     if (route === 'GET /api/download') {
       const s = await browserSession(auth, h);
       if (!s) throw new HttpError(401, 'Sign in first.');
       if (!dl) return send(res, 200, { ready: false });
-      return send(res, 200, { ready: true, latest: dl.latestLink() });
+      return send(res, 200, { ready: true, latest: dl.latestLink(buildOf(url.searchParams.get('for'))) });
     }
-    if (route === 'GET /api/download/windows') {
+    if (route.startsWith('GET /api/download/')) {
+      const build = buildOf(route.slice('GET /api/download/'.length));
       const s = await browserSession(auth, h);
       // A click on a link: send a person who is not signed in to the sign-in page, not to a JSON error.
       if (!s) {
@@ -197,7 +204,7 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
         return res.end();
       }
       if (!dl) throw new HttpError(503, 'The download is not ready yet.');
-      const to = dl.installerLink(url.searchParams.get('file') ?? '');
+      const to = dl.installerLink(url.searchParams.get('file') ?? '', build);
       if (!to) throw new HttpError(400, 'This is not an AgenticPane installer.');
       log(`download: ${s.userId} ${url.searchParams.get('file')}`);
       res.writeHead(302, { location: to, 'cache-control': 'no-store' });
@@ -206,11 +213,12 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
     // ---- updates for the installed desktop app: no account needed, the app is already on the computer
     if (route === 'GET /api/update') {
       if (!dl) return send(res, 200, { ready: false });
-      return send(res, 200, { ready: true, latest: dl.latestLink() });
+      return send(res, 200, { ready: true, latest: dl.latestLink(buildOf(url.searchParams.get('for'))) });
     }
-    if (route === 'GET /api/update/windows') {
+    if (route.startsWith('GET /api/update/')) {
+      const build = buildOf(route.slice('GET /api/update/'.length));
       if (!dl) throw new HttpError(503, 'The download is not ready yet.');
-      const to = dl.installerLink(url.searchParams.get('file') ?? '');
+      const to = dl.installerLink(url.searchParams.get('file') ?? '', build);
       if (!to) throw new HttpError(400, 'This is not an AgenticPane installer.');
       res.writeHead(302, { location: to, 'cache-control': 'no-store' });
       return res.end();

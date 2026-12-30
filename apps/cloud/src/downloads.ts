@@ -9,6 +9,9 @@
  *
  *   windows/latest.json                          what the newest build is
  *   windows/<version>-<run>/AgenticPane-Setup-<version>.exe
+ *   mac-arm64/latest.json                        the same for Macs with an Apple chip
+ *   mac-arm64/<version>-<run>/AgenticPane-<version>-arm64.dmg      for a person
+ *   mac-arm64/<version>-<run>/AgenticPane-<version>-arm64-mac.zip  for the app that updates itself
  */
 import crypto from 'node:crypto';
 
@@ -23,7 +26,7 @@ export interface DownloadsOptions {
   now?: () => number;
 }
 
-/** The newest build, as the release workflow writes it to windows/latest.json. */
+/** The newest build, as the release workflow writes it to latest.json. */
 export interface Latest {
   version: string;
   file: string;
@@ -36,7 +39,12 @@ export interface Latest {
 
 const VERSION = '2022-11-02';
 /** Only an installer of ours. It also keeps a path trick out of the signed name. */
-export const INSTALLER = /^windows\/[0-9A-Za-z.+-]{1,64}\/(AgenticPane-Setup-[0-9A-Za-z.+-]{1,40}\.exe)$/;
+const INSTALLERS = {
+  windows: /^windows\/[0-9A-Za-z.+-]{1,64}\/(AgenticPane-Setup-[0-9A-Za-z.+-]{1,40}\.exe)$/,
+  'mac-arm64': /^mac-arm64\/[0-9A-Za-z.+-]{1,64}\/(AgenticPane-[0-9A-Za-z.+-]{1,40}-arm64(?:\.dmg|-mac\.zip))$/,
+};
+export type Build = keyof typeof INSTALLERS;
+export const isBuild = (v: string): v is Build => Object.hasOwn(INSTALLERS, v);
 
 const stamp = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
@@ -67,10 +75,10 @@ export function downloads(o: DownloadsOptions) {
   return {
     /** For the page's content security policy: the page reads latest.json from here. */
     origin: new URL(endpoint).origin,
-    latestLink: () => link('windows/latest.json', 5),
+    latestLink: (build: Build = 'windows') => link(`${build}/latest.json`, 5),
     /** `null` when the name is not one of our installers. */
-    installerLink(file: string): string | null {
-      const m = INSTALLER.exec(file);
+    installerLink(file: string, build: Build = 'windows'): string | null {
+      const m = INSTALLERS[build].exec(file);
       return m ? link(file, 15, m[1]) : null;
     },
     link,

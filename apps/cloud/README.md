@@ -41,7 +41,7 @@ The shared parts are in `wize-infrastructure`: `terraform/envs/azure/agenticpane
 ## What the workflow does
 
 1. Tests the cloud and the crypto, and checks the web app's types.
-2. Builds `apps/cloud/Dockerfile` and pushes `ghcr.io/wizeworksllc/agenticpane-cloud:sha-<commit>` (private).
+2. Builds `apps/cloud/Dockerfile` and pushes `ghcr.io/wizeworksllc/agenticpane-cloud:sha-<commit>`. The repository is public. The image has its own visibility, and the cluster signs in to get it (`GHCR-PULL-TOKEN`).
 3. Reads the vault (`scripts/vault-env.sh`), makes the secrets in the namespace `agenticpane`, runs the role Job (`k8s/jobs`), and applies `k8s`.
 4. Waits for `https://app.agenticpane.com/api/health`.
 
@@ -52,6 +52,7 @@ The cloud runs as ONE pod on purpose: the relay keeps the open lines in memory. 
 The **Download** button on the computers page gives the desktop installer to every signed-in person (email confirmed), at their own risk while the builds are early.
 
 - The release workflow (`release`, job `publish`) uploads `windows/<version>-<run>/AgenticPane-Setup-<version>.exe`, then `windows/latest.json`, to the private container `downloads` of `stagenticpaneprodcus` (wize-infrastructure, `terraform/envs/azure/agenticpane.tf`, "Downloads").
+- For Macs with an Apple chip it is the same in the folder `mac-arm64`: a `.dmg` for a person and a `.zip` for the app that updates itself. The routes take the name of the build: `/api/update?for=mac-arm64` and `/api/update/mac-arm64`. Without a name it is Windows.
 - The cloud never reads the files. It signs a read-only link of 15 minutes with `DOWNLOADS-ACCOUNT-KEY`, and the browser gets the file from storage. The page reads `latest.json` the same way, for the version and size.
 - Without `DOWNLOADS-ACCOUNT-KEY` in the vault, or before the first release, the button stays hidden.
 - The installed desktop app looks for updates at `/api/update` and gets the installer at `/api/update/windows`. These need no account: the app is already on the computer. It checks the size, the SHA-256 and, for a signed build or a signed app, the signature before it runs the installer.

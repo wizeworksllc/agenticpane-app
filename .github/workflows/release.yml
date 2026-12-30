@@ -5,6 +5,9 @@
 # Until the variable SIGN_READY is "true" (Microsoft has checked the company
 # and the certificate profile exists), it builds the installer WITHOUT a
 # signature, so the rest of the release path can be tested first.
+#
+# The Mac app is built, signed by Apple's rules and published only when the
+# variable MAC_SIGN_READY is "true". macOS blocks an app without that.
 name: release
 on:
   workflow_dispatch:
@@ -128,6 +131,59 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  mac:
+    needs: version
+    if: ${{ !failure() && !cancelled() && vars.MAC_SIGN_READY == 'true' }}
+    runs-on: macos-latest
+    # Apple checks the build too, which can take a while.
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+        working-directory: apps/desktop
+      - run: pnpm test
+      - run: pnpm build
+      - name: Make the app, signed and checked by Apple
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_TEXT: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          export APPLE_API_KEY="$RUNNER_TEMP/apple-key.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077; printf '%s' "$APPLE_API_KEY_TEXT" > "$APPLE_API_KEY")
+          pnpm exec electron-builder --mac --arm64 --config electron-builder.release-mac.cjs
+      # The same check as in the app (updates-mac.ts), and the one of macOS itself.
+      - name: Check the signature
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          app=release/mac-arm64/AgenticPane.app
+          codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.O] = "Wize Works LLC"' "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-signed
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
   # Puts the installer in the private `downloads` container. The cloud then
   # shows it to signed-in people on the list (DOWNLOAD-ALLOW in the vault).
   # The same identity as the signing: its only rights are the signer role and
@@ -174,3 +230,50 @@ jobs:
           # Last, so the button never points at a file that is not there yet.
           az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" \
             -f latest.json -n windows/latest.json --content-type application/json --content-cache-control no-store --overwrite true --only-show-errors
+
+  publish-mac:
+    needs: mac
+    if: ${{ !failure() && !cancelled() && inputs.publish && needs.mac.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACCOUNT: stagenticpaneprodcus
+      CONTAINER: downloads
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-signed
+          path: out
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.SIGN_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Upload the app, then latest.json
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          folder="mac-arm64/${version}-${GITHUB_RUN_NUMBER}"
+          zip="AgenticPane-${version}-arm64-mac.zip"
+          dmg="AgenticPane-${version}-arm64.dmg"
+          for name in "$zip" "$dmg"; do
+            [ -f "out/$name" ] || { echo "::error::out/$name is missing"; ls out; exit 1; }
+            az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" \
+              -f "out/$name" -n "$folder/$name" --content-type application/octet-stream --overwrite false --only-show-errors
+          done
+          sha() { sha256sum "out/$1" | cut -d' ' -f1; }
+          # `file` is for the app that updates itself, `dmg` for a person.
+          jq -n --arg version "$version" --arg folder "$folder" --arg zip "$zip" --arg dmg "$dmg" \
+            --argjson size "$(stat -c %s "out/$zip")" --arg sha256 "$(sha "$zip")" \
+            --argjson dmgSize "$(stat -c %s "out/$dmg")" --arg dmgSha "$(sha "$dmg")" \
+            --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $version, file: "\($folder)/\($zip)", name: $zip, size: $size, sha256: $sha256, signed: true, builtAt: $builtAt,
+              dmg: {file: "\($folder)/\($dmg)", size: $dmgSize, sha256: $dmgSha}}' > latest.json
+          cat latest.json
+          az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" \
+            -f latest.json -n mac-arm64/latest.json --content-type application/json --content-cache-control no-store --overwrite true --only-show-errors

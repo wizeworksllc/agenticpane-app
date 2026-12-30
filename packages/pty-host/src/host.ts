@@ -1,5 +1,8 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
+import path from 'node:path';
 import type { Msg, Peer } from '@agenticpane/wire';
 import serialize from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
@@ -66,6 +69,15 @@ export function cleanEnv(extra: Record<string, string> = {}): Record<string, str
   return { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'AgenticPane', ...extra };
 }
 
+/** node-pty comes with a small Mac program that starts each terminal, but its package does not mark it as a program. */
+function allowHelper() {
+  if (process.platform !== 'darwin') return;
+  const from = path.dirname(createRequire(import.meta.url).resolve('node-pty/package.json'));
+  const helper = path.join(from, 'prebuilds', `darwin-${process.arch}`, 'spawn-helper');
+  const mode = fs.statSync(helper, { throwIfNoEntry: false })?.mode;
+  if (mode !== undefined && !(mode & 0o100)) fs.chmodSync(helper, 0o755);
+}
+
 function killTree(pid: number) {
   if (process.platform === 'win32') {
     execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
@@ -85,6 +97,7 @@ export class Host {
   private onQuit: () => void;
   constructor(onQuit: () => void) {
     this.onQuit = onQuit;
+    allowHelper();
   }
 
   handle(op: string, a: Msg, peer: Peer): unknown {

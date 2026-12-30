@@ -420,7 +420,11 @@ export function Term({ agent }: { agent: Agent }) {
       offFocus();
       term.current = null;
       void ap.call('term.detach', { id }).catch(() => {});
+      // The browser allows about 16 graphics contexts, and frees one only when it cleans its memory. So give ours back
+      // now, or a terminal that is still open loses its own.
+      const drawn = [...el.querySelectorAll('canvas')].map((c) => c.getContext('webgl2'));
       t.dispose();
+      for (const gl of drawn) gl?.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, [id]);
 

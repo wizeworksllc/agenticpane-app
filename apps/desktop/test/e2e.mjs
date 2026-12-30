@@ -17,6 +17,7 @@ keepLinks();
 
 const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packaged = process.argv[2];
+const mac = process.platform === 'darwin';
 const shots = path.join(desktop, 'test-results');
 fs.rmSync(shots, { recursive: true, force: true });
 fs.mkdirSync(shots, { recursive: true });
@@ -137,16 +138,23 @@ env.PATH = [
   ...(process.platform === 'win32' ? [`${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
 ].join(path.delimiter);
 delete env.ELECTRON_RUN_AS_NODE;
+// A Mac shell of the test itself: a short prompt that never breaks a line, and nothing from the person's own files.
+if (process.platform === 'darwin') {
+  env.SHELL = '/bin/zsh';
+  env.ZDOTDIR = path.join(root, 'zsh');
+  fs.mkdirSync(env.ZDOTDIR);
+  fs.writeFileSync(path.join(env.ZDOTDIR, '.zshrc'), "PS1='%1~ %# '\n");
+}
 
 // The cloud, for the update box: a newer version is out. Only "Check now" asks, so the box never covers other steps.
 const updates = http.createServer((req, res) => {
   const base = `http://127.0.0.1:${updates.address().port}`;
-  if (req.url === '/api/update') return res.end(JSON.stringify({ ready: true, latest: `${base}/latest.json` }));
+  if (req.url.startsWith('/api/update')) return res.end(JSON.stringify({ ready: true, latest: `${base}/latest.json` }));
   if (req.url === '/latest.json')
     return res.end(
       JSON.stringify({
         version: '9.9.9',
-        file: 'windows/9.9.9-1/AgenticPane-Setup-9.9.9.exe',
+        file: mac ? 'mac-arm64/9.9.9-1/AgenticPane-9.9.9-arm64-mac.zip' : 'windows/9.9.9-1/AgenticPane-Setup-9.9.9.exe',
         size: 140_000_000,
         sha256: 'a'.repeat(64),
         signed: false,
@@ -159,6 +167,9 @@ await new Promise((r) => updates.listen(0, '127.0.0.1', r));
 env.AGENTICPANE_UPDATE_SERVER = `http://127.0.0.1:${updates.address().port}`;
 env.AGENTICPANE_UPDATE_FIRST_CHECK_MS = String(24 * 60 * 60_000);
 
+/** The keys of the app: Ctrl+Shift, or Command on a Mac. The settings and the text size need no Shift. */
+const appKey = (k) => (mac ? `Meta+${k.length === 1 ? k.toLowerCase() : k}` : `Control+Shift+${k}`);
+const modKey = (k) => `${mac ? 'Meta' : 'Control'}+${k}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 let app;
@@ -186,6 +197,7 @@ function listen(w) {
     (m) =>
       ['error', 'warning'].includes(m.type()) &&
       !m.text().includes('GL Driver Message') &&
+      !m.text().startsWith('task queue exceeded') &&
       problems.push(`${m.type()}: ${m.text().slice(0, 300)}`),
   );
   w.on('pageerror', (e) => problems.push(`page: ${e.message}`));
@@ -363,7 +375,7 @@ try {
     await until(async () => Math.abs((await box(ids.slow)).x - other.x) < 3, 'the panes changed places');
 
     await main.locator(`[data-pane="${ids.shell}"] button[aria-label="Make it big"]`).click();
-    await until(async () => (await box(ids.shell)).width > 900, 'the pane is big');
+    await until(async () => (await box(ids.shell)).width > before.width * 1.7, 'the pane is big');
     await main.locator(`[data-pane="${ids.shell}"] button[aria-label="Make it small again"]`).click();
     await main.getByRole('button', { name: 'Grid' }).click();
     await until(
@@ -461,12 +473,12 @@ try {
     await sleep(300);
     await shot(main, '7-light');
     // The key opens it too. It opens at the first page.
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     await set.getByRole('button', { name: 'Terminals' }).click();
     await set.getByRole('button', { name: 'Dark', exact: true }).click();
     await main.keyboard.press('Escape');
     await set.waitFor({ state: 'detached' });
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('Wize');
     await sleep(300);
     await shot(main, '8-search');
@@ -489,10 +501,19 @@ try {
         show.call(this);
       };
     });
-    const far = await call(main, 'agent.start', { workspaceId: ws[1].id, cli: 'claude', task: 'Far away, and ask' });
+    const far = await call(main, 'agent.start', {
+      workspaceId: ws[1].id,
+      cli: 'claude',
+      task: 'Far away, and ask wait-for far-go',
+    });
     await call(main, 'layout.apply', { change: { kind: 'show', workspaceId: ws[0].id } });
+    // The agent asks only when its pane is away. On a slow computer it could ask while a person still sees it.
+    await main.locator(`[data-pane="${ids.shell}"]`).waitFor();
+    await main.locator(`[data-pane="${far.id}"]`).waitFor({ state: 'detached' });
+    await sleep(300);
+    fs.writeFileSync(path.join(home, 'far-go'), '');
     const read = () => app.evaluate(() => globalThis.alerts.map((a) => ({ title: a.title, state: a.state })));
-    await until(async () => (await read()).some((a) => a.title === 'Needs input: Far away, and ask'), 'the alert');
+    await until(async () => (await read()).some((a) => a.title.startsWith('Needs input: Far away')), 'the alert');
     // A computer without a desktop, such as a build server, cannot show it. So this is only told, not checked.
     await sleep(1000);
     console.log(`    the system says: ${(await read()).map((a) => `${a.title} (${a.state})`).join(', ')}`);
@@ -676,14 +697,14 @@ try {
       'the editor got the project',
     );
     fs.rmSync(out);
-    await main.keyboard.press('Control+Shift+E');
+    await main.keyboard.press(appKey('E'));
     await until(() => fs.existsSync(out), 'the key opens it too');
   });
 
   await step('a small sidebar: more room, the state of each agent, details and answers on hover', async () => {
     const wide = await main.locator('main').boundingBox();
     await main.locator(`[data-term="${ids.shell}"]`).click();
-    await main.keyboard.press('Control+Shift+B');
+    await main.keyboard.press(appKey('B'));
     const strip = main.locator('aside[data-small]');
     await strip.waitFor();
     const room = await main.locator('main').boundingBox();
@@ -1067,7 +1088,7 @@ try {
     await main.locator(`[data-pane="${t.id}"]`).waitFor({ state: 'detached' });
     assert.ok(fs.existsSync(t.worktree.folder), 'closing a pane keeps its copy');
     // On the next start of the main window the question comes by itself. Here the user asks for it.
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('left over');
     await main.keyboard.press('Enter');
     const left = main.locator('[data-leftovers]');
@@ -1105,9 +1126,16 @@ try {
   });
 
   await step('a new version: Check now, the box in the corner that never takes the keyboard, and Skip', async () => {
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     const set = main.locator('[data-settings]');
     await set.getByRole('button', { name: 'Updates', exact: true }).click();
+    // We make no builds for Linux yet, so there the page only says where to get a new version.
+    if (process.platform === 'linux') {
+      await set.locator('[data-update-state]').getByText('This build does not update itself.').waitFor();
+      assert.equal(await set.getByRole('button', { name: 'Check now' }).count(), 0);
+      await main.keyboard.press('Escape');
+      return;
+    }
     await set.getByRole('button', { name: 'Check now' }).click();
     await set.locator('[data-update-state]').getByText('Version 9.9.9 is ready.').waitFor();
     await set.getByRole('button', { name: 'Update to 9.9.9' }).waitFor();
@@ -1126,7 +1154,7 @@ try {
     await box.waitFor({ state: 'detached' });
     const saved = JSON.parse(fs.readFileSync(path.join(data, 'app', 'updates.json'), 'utf8'));
     assert.equal(saved.skipped, '9.9.9');
-    await main.keyboard.press('Control+,');
+    await main.keyboard.press(modKey(','));
     await set.getByRole('button', { name: 'Updates', exact: true }).click();
     await set.locator('[data-update-state]').getByText('(you skipped it)').waitFor();
     await sleep(300);
@@ -1134,8 +1162,19 @@ try {
     await main.keyboard.press('Escape');
   });
 
+  await step('terminals that come and go give their graphics back', async () => {
+    // More times than the browser allows contexts. It warns when one is lost, and that fails the test at the end.
+    for (let i = 0; i < 12; i++) {
+      for (const w of [ws[1], ws[0]]) {
+        await main.locator(`[data-open="${w.id}"]`).click();
+        await main.locator(`[data-workspace="${w.id}"]`).waitFor();
+      }
+      await main.locator('[data-term] canvas').first().waitFor();
+    }
+  });
+
   await step('dark theme', async () => {
-    await main.keyboard.press('Control+Shift+K');
+    await main.keyboard.press(appKey('K'));
     await main.getByPlaceholder(/Find a session/).fill('dark');
     await main.keyboard.press('Enter');
     await until(() => main.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'dark');

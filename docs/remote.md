@@ -121,5 +121,5 @@ Steps 1 to 5 run only on this computer and cost nothing.
 
 ## Step 6: prepared, not online (2026-12-21)
 
-- wize-infrastructure, branch `feat/agenticpane-cloud` (work folder `G:/code/@wizeworks/worktrees/agenticpane-cloud`): the server, the database and the vault (`terraform/envs/azure/agenticpane.tf`), a second identity for the private repository (`terraform/bootstrap-azure/agenticpane.tf`), the route and the DNS name `app.agenticpane.com`.
+- wize-infrastructure, branch `feat/agenticpane-cloud` (work folder `G:/code/@wizeworks/worktrees/agenticpane-cloud`): the server, the database and the vault (`terraform/envs/azure/agenticpane.tf`), a second identity for this repository (`terraform/bootstrap-azure/agenticpane.tf`), the route and the DNS name `app.agenticpane.com`.
 - This repository: `apps/cloud/Dockerfile`, `apps/cloud/k8s`, `.github/workflows/cloud.yml` (runs only when started by hand), and the steps in `apps/cloud/README.md`.

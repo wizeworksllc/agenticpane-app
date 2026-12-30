@@ -40,6 +40,13 @@ mac:
   icon: ../../images/AgenticPane-Logo-Pack/platform/macos/app-dark.icns
   category: public.app-category.developer-tools
   target: [dmg, zip]
+  # Signed for this computer only ("ad hoc"). Without it, macOS calls a copied app damaged. A release needs an
+  # Apple Developer ID: docs/code-signing.md.
+  identity: "-"
+  hardenedRuntime: false
+  extendInfo:
+    NSAppleEventsUsageDescription: A program in one of your terminals wants to control another app.
+    NSMicrophoneUsageDescription: A program in one of your terminals wants to use the microphone.
 linux:
   icon: ../../images/AgenticPane-Logo-Pack/app-icons/png/app-dark-512.png
   category: Development

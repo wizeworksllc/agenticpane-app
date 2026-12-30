@@ -5,6 +5,7 @@ import type { AppState, DaemonEvent } from '@agenticpane/protocol';
 import { Client, connectOrStart, type Msg, pipePath, readOrMakeSecret } from '@agenticpane/wire';
 import { app } from 'electron';
 import { type Installed, installRuntime, removeOldRuntimes } from './runtime.ts';
+import { userEnv } from './user-env.ts';
 
 export const dataDir = process.env.AGENTICPANE_DATA ?? path.join(app.getPath('userData'), 'data');
 const runtimeSource = app.isPackaged
@@ -15,12 +16,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Two builds of the same version number can differ, so the content counts too. */
 const versionOf = (r: Installed) => `${app.getVersion()}+${r.id}`;
 
-function startDaemon(r: Installed) {
+/** macOS itself is the parent of an app from Finder or the Dock. From a terminal, the environment is already right. */
+let env: Promise<NodeJS.ProcessEnv> | null = null;
+const environment = () =>
+  (env ??=
+    process.platform === 'darwin' && process.ppid === 1
+      ? userEnv(process.env, app.getLocale())
+      : Promise.resolve(process.env));
+
+function startDaemon(r: Installed, env: NodeJS.ProcessEnv) {
   startDetached(
     r.node,
     path.join(r.dir, 'daemon.mjs'),
     [dataDir, versionOf(r)],
-    process.env,
+    env,
     // Not the project folder and not our own folder: a running program locks its folder on Windows.
     app.getPath('home'),
   );
@@ -31,9 +40,9 @@ async function reachDaemon(): Promise<Client> {
   const where = pipePath(dataDir, 'daemon');
   const secret = readOrMakeSecret(dataDir);
   // Many windows can ask at once. One start is enough.
-  starting ??= installRuntime(runtimeSource, dataDir)
-    .then(async (r) => {
-      const start = () => startDaemon(r);
+  starting ??= Promise.all([installRuntime(runtimeSource, dataDir), environment()])
+    .then(async ([r, env]) => {
+      const start = () => startDaemon(r, env);
       const c = await connectOrStart(where, secret, start);
       const s = await c.call<AppState>('state');
       if (s.version !== versionOf(r)) {
