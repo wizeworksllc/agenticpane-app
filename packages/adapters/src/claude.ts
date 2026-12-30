@@ -12,6 +12,8 @@ import { type Report, short, type Tracked } from './track.ts';
 export interface HookEvent {
   hook_event_name: string;
   session_id?: string;
+  /** Only in the events of a subagent. */
+  agent_id?: string;
   tool_name?: string;
   tool_input?: Record<string, unknown>;
   notification_type?: string;
@@ -23,7 +25,15 @@ export interface HookEvent {
 /** What we send back to Claude Code. An empty object means "go on as normal". */
 export type HookReply = Record<string, unknown>;
 
-const HOOKS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'Stop'];
+const HOOKS = [
+  'UserPromptSubmit',
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'Notification',
+  'Stop',
+  'SubagentStop',
+];
 export const TOKEN_ENV = 'AGENTICPANE_HOOK_TOKEN';
 
 type StatusLine = Record<string, unknown> & { command?: unknown };
@@ -111,24 +121,37 @@ function describe(e: HookEvent, id: string): Question {
   return { id, title: `Use ${tool}?`, detail: short(JSON.stringify(i), 200), answerable: true };
 }
 
+/** The agent that the user talks to. A subagent has its own id. */
+const MAIN = '';
 const whatOf = (e: HookEvent) => JSON.stringify([e.tool_name, e.tool_input]);
 
 const CALM = /^✳/;
 const BUSY = /^[◐◓◑◒⠀-⣿]/;
 const SETTLE_MS = 700;
 
+interface OpenQuestion {
+  q: Question;
+  what: string;
+  agent: string;
+  reply: (r: HookReply) => void;
+}
+
 export class ClaudeTracker {
   private now: Tracked;
   private title = '';
   /** The title comes through the terminal, so it can be later than the hook about the same moment. */
   private calmSinceAsked = false;
-  private open: { id: string; what: string; reply: (r: HookReply) => void } | null = null;
+  /** Subagents can ask at the same time. The terminal shows the oldest question first, and so do we. */
+  private open: OpenQuestion[] = [];
+  /** A question that only the terminal can answer. With no agent, we do not know who asked. */
+  private other: { q: Question; agent: string | null } | null;
   private timer: NodeJS.Timeout | null = null;
   private n = 0;
   private report: Report;
 
   constructor(report: Report, start: Tracked = { status: 'starting', question: null }) {
     this.now = start;
+    this.other = start.question && { q: start.question, agent: null };
     this.report = report;
   }
 
@@ -139,53 +162,72 @@ export class ClaudeTracker {
     if (a.status !== next.status || a.question?.id !== next.question?.id) this.report(next);
   }
 
-  /** Answers the open hook with "go on as normal", and forgets the question. */
-  private letGo() {
-    this.open?.reply({});
-    this.open = null;
+  /** Shows the oldest open question. With no question, the agent has this status. */
+  private show(status: Tracked['status']) {
+    const question = this.open[0]?.q ?? this.other?.q ?? null;
+    this.set(question ? { status: 'needs', question } : { status, question: null });
+  }
+
+  /** Answers these open hooks with "go on as normal", and forgets the questions. */
+  private letGo(which: (o: OpenQuestion) => boolean) {
+    const gone = this.open.filter(which);
+    this.open = this.open.filter((o) => !gone.includes(o));
+    for (const o of gone) o.reply({});
+  }
+
+  /** This agent went on, so its question for the terminal has an answer. */
+  private wentOn(agent: string) {
+    if (this.other && (this.other.agent ?? agent) === agent) this.other = null;
   }
 
   onHook(e: HookEvent, reply: (r: HookReply) => void) {
+    const agent = e.agent_id ?? MAIN;
+    const ask = () => describe(e, `q${++this.n}`);
     switch (e.hook_event_name) {
       case 'PermissionRequest': {
-        this.letGo();
-        const q = describe(e, `q${++this.n}`);
-        if (q.answerable) this.open = { id: q.id, what: whatOf(e), reply };
-        else reply({});
-        this.set({ status: 'needs', question: q });
+        const q = ask();
+        if (q.answerable) this.open.push({ q, what: whatOf(e), agent, reply });
+        else {
+          reply({});
+          this.other = { q, agent };
+        }
+        this.show('needs');
         return;
       }
       case 'PreToolUse':
         reply({});
-        if (TERMINAL_ONLY.has(e.tool_name ?? '')) {
-          this.set({ status: 'needs', question: describe(e, `q${++this.n}`) });
-          return;
-        }
-        // Agents can use two tools at once. The start of another tool does not answer the open question.
-        if (!this.open) this.set({ status: 'working', question: null });
+        if (TERMINAL_ONLY.has(e.tool_name ?? '')) this.other = { q: ask(), agent };
+        else this.wentOn(agent);
+        // Agents can use two tools at once. The start of another tool does not answer an open question.
+        this.show('working');
         return;
-      case 'UserPromptSubmit':
       case 'PostToolUse':
-      case 'PostToolUseFailure':
+      case 'PostToolUseFailure': {
         reply({});
-        // Another tool ended. The question about this one is still open.
-        if (this.open && e.hook_event_name !== 'UserPromptSubmit' && this.open.what !== whatOf(e)) return;
-        this.letGo();
-        this.set({ status: 'working', question: null });
+        // Only the question about this tool is closed.
+        const done = this.open.find((o) => o.agent === agent && o.what === whatOf(e));
+        this.letGo((o) => o === done);
+        this.wentOn(agent);
+        this.show('working');
         return;
+      }
+      case 'UserPromptSubmit':
       case 'Stop':
+      case 'SubagentStop':
         reply({});
-        this.letGo();
-        this.set({ status: 'done', question: null });
+        // Subagents can work on in the background, and their questions stay open.
+        this.letGo((o) => o.agent === agent);
+        this.wentOn(agent);
+        if (e.hook_event_name !== 'SubagentStop') this.show(e.hook_event_name === 'Stop' ? 'done' : 'working');
+        else this.show(this.now.status === 'needs' ? 'working' : this.now.status);
         return;
       case 'Notification':
         reply({});
         // A backup, for a question that did not reach us as a PermissionRequest.
         if (/^(permission_prompt|elicitation_dialog)$/.test(e.notification_type ?? '') && this.now.status !== 'needs') {
-          this.set({
-            status: 'needs',
-            question: { id: `q${++this.n}`, title: 'It has a question for you', detail: '', answerable: false },
-          });
+          const q = { id: `q${++this.n}`, title: 'It has a question for you', detail: '', answerable: false };
+          this.other = { q, agent: null };
+          this.show('needs');
         }
         return;
       default:
@@ -193,21 +235,25 @@ export class ClaudeTracker {
     }
   }
 
-  /** Claude Code closed the open hook by itself: somebody answered in the terminal, or pressed Escape. */
+  /** Claude Code closed the open hook by itself: somebody said no in the terminal, or pressed Escape. */
   onHookClosed(reply: (r: HookReply) => void) {
-    if (this.open?.reply !== reply) return;
-    this.open = null;
-    this.set({ status: 'working', question: null });
+    const o = this.open.find((x) => x.reply === reply);
+    if (!o) return;
+    this.open = this.open.filter((x) => x !== o);
+    this.show('working');
     this.settle();
   }
 
   onTitle(title: string) {
     this.title = title;
     if (CALM.test(title)) this.calmSinceAsked = true;
-    if (BUSY.test(title) && this.calmSinceAsked && this.now.status === 'needs') {
+    // The title is about the main agent. It says nothing about the question of a subagent.
+    const aboutMain = (this.open[0]?.agent ?? MAIN) === MAIN;
+    if (BUSY.test(title) && this.calmSinceAsked && this.now.status === 'needs' && aboutMain) {
       // It waited, and now it works again. So the question was answered in the terminal.
-      this.letGo();
-      this.set({ status: 'working', question: null });
+      this.letGo((o) => o.agent === MAIN);
+      this.other = null;
+      this.show('working');
     }
     if (CALM.test(title)) this.settle();
   }
@@ -225,16 +271,17 @@ export class ClaudeTracker {
   }
 
   answer(questionId: string, yes: boolean): boolean {
-    if (!this.open || this.open.id !== questionId) return false;
+    const o = this.open.find((x) => x.q.id === questionId);
+    if (!o) return false;
     const decision = yes ? { behavior: 'allow' } : { behavior: 'deny', message: 'The user said no.' };
-    this.open.reply({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
-    this.open = null;
-    this.set({ status: 'working', question: null });
+    this.open = this.open.filter((x) => x !== o);
+    o.reply({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
+    this.show('working');
     return true;
   }
 
   stop() {
     if (this.timer) clearTimeout(this.timer);
-    this.letGo();
+    this.letGo(() => true);
   }
 }

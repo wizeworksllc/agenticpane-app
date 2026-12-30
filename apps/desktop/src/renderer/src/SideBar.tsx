@@ -41,6 +41,7 @@ import { newAgentFor } from './NewAgent.tsx';
 import { AgentBadge, nameOf, StateBadge, StateLine, StateMark, WorkTime, worst } from './status.tsx';
 import {
   agentsIn,
+  answerQuestion,
   ask,
   atComputer,
   cell,
@@ -430,7 +431,7 @@ function SessionDetails({ s, a }: { s: AppState; a: Agent }) {
   const q = a.question;
   const tokens = amount(agentTokens.use()[a.id], prefs.use().usage.count);
   const canAnswer = useCan('agent.answer');
-  const answer = (yes: boolean) => void ask('agent.answer', { id: a.id, questionId: q!.id, yes });
+  const answer = (yes: boolean) => answerQuestion(a.id, q!.id, yes);
   return (
     <div data-details={a.id}>
       <strong className={`line-clamp-3 text-base break-words ${title ? '' : 'ink-idle'}`}>

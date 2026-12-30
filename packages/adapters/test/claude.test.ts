@@ -92,6 +92,48 @@ describe('Claude Code state', () => {
     expect(t.answer('q1', false)).toBe(true);
   });
 
+  it('keeps the questions of two subagents, and shows the oldest first', () => {
+    const { t, seen, hook } = setup();
+    const a = hook('PermissionRequest', { ...ASK, agent_id: 'a' });
+    const b = hook('PermissionRequest', { ...ASK, agent_id: 'b' });
+    // The main agent stops, gets a new prompt and works again. The subagents still wait.
+    hook('Stop');
+    hook('UserPromptSubmit');
+    t.onTitle('✳ x');
+    t.onTitle('◐ x');
+    expect(seen).toEqual(['needs(Run this command?)']);
+    expect(a).not.toHaveBeenCalled();
+    expect(t.answer('q1', true)).toBe(true);
+    expect(a.mock.calls[0]?.[0].hookSpecificOutput.decision.behavior).toBe('allow');
+    expect(b).not.toHaveBeenCalled();
+    expect(seen.at(-1)).toBe('needs(Run this command?)');
+    expect(t.answer('q2', false)).toBe(true);
+    expect(b.mock.calls[0]?.[0].hookSpecificOutput.decision.behavior).toBe('deny');
+    expect(seen.at(-1)).toBe('working');
+  });
+
+  it('closes only the question of the subagent that went on', () => {
+    const { t, hook } = setup();
+    const a = hook('PermissionRequest', { ...ASK, agent_id: 'a' });
+    const b = hook('PermissionRequest', { ...ASK, agent_id: 'b' });
+    hook('PostToolUse', { ...ASK, agent_id: 'b' });
+    expect(b).toHaveBeenCalledWith({});
+    expect(a).not.toHaveBeenCalled();
+    hook('SubagentStop', { agent_id: 'a' });
+    expect(a).toHaveBeenCalledWith({});
+    expect(t.answer('q1', true)).toBe(false);
+  });
+
+  it('keeps a list of choices while a subagent works', () => {
+    const { seen, hook } = setup();
+    hook('PreToolUse', { tool_name: 'AskUserQuestion' });
+    hook('PreToolUse', { tool_name: 'Read', agent_id: 'a' });
+    hook('PostToolUse', { tool_name: 'Read', agent_id: 'a' });
+    expect(seen).toEqual(['needs(It has a question for you)']);
+    hook('PostToolUse', { tool_name: 'AskUserQuestion' });
+    expect(seen.at(-1)).toBe('working');
+  });
+
   it('closes the question when that same tool has run', () => {
     const { seen, hook } = setup();
     hook('PermissionRequest', ASK);
