@@ -1,5 +1,5 @@
 # The cloud at app.agenticpane.com: accounts, the relay and the web app.
-# The namespace belongs to the website (apps/site/k8s), which deploys from the public repository.
+# The namespace belongs to the website (apps/site/k8s), which deploys from wizeworksllc/agenticpane.
 #
 # ONE pod, and Recreate, on purpose: the relay keeps the open lines in memory. With two pods a browser
 # and its computer could land on different pods and never meet. A deploy drops every line for a few

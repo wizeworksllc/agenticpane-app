@@ -1,6 +1,6 @@
 # Builds the cloud (apps/cloud and apps/web) and puts it on the shared cluster at app.agenticpane.com.
 #
-# It lives in the PRIVATE repository wizeworksllc/agenticpane-app. The public repository hides it.
+# The repository wizeworksllc/agenticpane-app is public, so no secret may be in it. The secrets come from the vault.
 # It runs only when a person starts it (Actions, "cloud", "Run workflow"), so a push costs no build minutes.
 #
 # Before the first run, from wize-infrastructure (terraform/envs/azure/agenticpane.tf and
@@ -53,7 +53,7 @@ jobs:
           file: apps/cloud/Dockerfile
           push: true
           provenance: false
-          # Ties the package to this private repository, so the image stays private.
+          # Shows the package on the page of this repository. The package has its own visibility, set on GitHub.
           labels: org.opencontainers.image.source=https://github.com/wizeworksllc/agenticpane-app
           tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
 

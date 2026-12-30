@@ -41,7 +41,7 @@ The shared parts are in `wize-infrastructure`: `terraform/envs/azure/agenticpane
 ## What the workflow does
 
 1. Tests the cloud and the crypto, and checks the web app's types.
-2. Builds `apps/cloud/Dockerfile` and pushes `ghcr.io/wizeworksllc/agenticpane-cloud:sha-<commit>` (private).
+2. Builds `apps/cloud/Dockerfile` and pushes `ghcr.io/wizeworksllc/agenticpane-cloud:sha-<commit>`. The repository is public. The image has its own visibility, and the cluster signs in to get it (`GHCR-PULL-TOKEN`).
 3. Reads the vault (`scripts/vault-env.sh`), makes the secrets in the namespace `agenticpane`, runs the role Job (`k8s/jobs`), and applies `k8s`.
 4. Waits for `https://app.agenticpane.com/api/health`.
 
