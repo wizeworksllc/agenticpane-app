@@ -6,8 +6,9 @@
 # and the certificate profile exists), it builds the installer WITHOUT a
 # signature, so the rest of the release path can be tested first.
 #
-# The Mac app is built, signed by Apple's rules and published only when the
-# variable MAC_SIGN_READY is "true". macOS blocks an app without that.
+# The same for the Mac app and the variable MAC_SIGN_READY. Until then macOS
+# stops the app at its first start, and the person must allow it in System
+# Settings. The download page says how.
 name: release
 on:
   workflow_dispatch:
@@ -133,7 +134,7 @@ jobs:
 
   mac:
     needs: version
-    if: ${{ !failure() && !cancelled() && vars.MAC_SIGN_READY == 'true' }}
+    if: ${{ !failure() && !cancelled() }}
     runs-on: macos-latest
     # Apple checks the build too, which can take a while.
     timeout-minutes: 60
@@ -153,6 +154,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - name: Make the app, signed and checked by Apple
+        if: vars.MAC_SIGN_READY == 'true'
         working-directory: apps/desktop
         env:
           CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
@@ -166,8 +168,17 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY"' EXIT
           (umask 077; printf '%s' "$APPLE_API_KEY_TEXT" > "$APPLE_API_KEY")
           pnpm exec electron-builder --mac --arm64 --config electron-builder.release-mac.cjs
+      - name: Make the app, not signed
+        if: vars.MAC_SIGN_READY != 'true'
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          pnpm exec electron-builder --mac --arm64 --config electron-builder.yml
+          # It still has a seal without a name. Without that, macOS calls the app damaged, and nobody can open it.
+          codesign --verify --deep --strict release/mac-arm64/AgenticPane.app
       # The same check as in the app (updates-mac.ts), and the one of macOS itself.
       - name: Check the signature
+        if: vars.MAC_SIGN_READY == 'true'
         working-directory: apps/desktop
         run: |
           set -euo pipefail
@@ -177,7 +188,7 @@ jobs:
           spctl --assess --type execute --verbose "$app"
       - uses: actions/upload-artifact@v4
         with:
-          name: mac-signed
+          name: ${{ vars.MAC_SIGN_READY == 'true' && 'mac-signed' || 'mac-not-signed' }}
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
@@ -247,7 +258,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: mac-signed
+          name: ${{ vars.MAC_SIGN_READY == 'true' && 'mac-signed' || 'mac-not-signed' }}
           path: out
       - uses: azure/login@v2
         with:
@@ -255,6 +266,8 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Upload the app, then latest.json
+        env:
+          SIGNED: ${{ vars.MAC_SIGN_READY == 'true' }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./apps/desktop/package.json').version")
@@ -271,8 +284,8 @@ jobs:
           jq -n --arg version "$version" --arg folder "$folder" --arg zip "$zip" --arg dmg "$dmg" \
             --argjson size "$(stat -c %s "out/$zip")" --arg sha256 "$(sha "$zip")" \
             --argjson dmgSize "$(stat -c %s "out/$dmg")" --arg dmgSha "$(sha "$dmg")" \
-            --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $version, file: "\($folder)/\($zip)", name: $zip, size: $size, sha256: $sha256, signed: true, builtAt: $builtAt,
+            --argjson signed "$SIGNED" --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $version, file: "\($folder)/\($zip)", name: $zip, size: $size, sha256: $sha256, signed: $signed, builtAt: $builtAt,
               dmg: {file: "\($folder)/\($dmg)", size: $dmgSize, sha256: $dmgSha}}' > latest.json
           cat latest.json
           az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" \

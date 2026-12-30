@@ -11,7 +11,7 @@ pnpm dist
 
 The result is `apps/desktop/release/AgenticPane-Setup-<version>.exe`.
 
-On a Mac with an Apple chip, the same commands make `AgenticPane-<version>-arm64.dmg` and a `.zip` for updates. This build runs on the Mac that made it. For other people it needs an Apple signature, see `code-signing.md`.
+On a Mac with an Apple chip, the same commands make `AgenticPane-<version>-arm64.dmg` and a `.zip` for updates. It has no Apple signature, so macOS stops it at the first start on another Mac. See `code-signing.md`.
 
 ## Check it
 
