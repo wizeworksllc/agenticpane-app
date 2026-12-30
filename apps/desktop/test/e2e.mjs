@@ -1072,7 +1072,8 @@ try {
     await clean.getByRole('button', { name: 'Remove the copy and the branch' }).click();
     await main.locator(`[data-pane="${first.id}"]`).waitFor({ state: 'detached' });
     await until(() => !fs.existsSync(first.worktree.folder), 'the folder is gone');
-    assert.equal(git(projects[0], 'branch', '--list', first.worktree.branch), '');
+    // The branch goes a moment after the folder.
+    await until(() => git(projects[0], 'branch', '--list', first.worktree.branch) === '', 'the branch is gone');
   });
 
   await step('discard a copy with work: a second, red question says what is lost', async () => {
@@ -1087,7 +1088,8 @@ try {
     await sure.getByRole('button', { name: 'Delete the copy and its work' }).click();
     await main.locator(`[data-pane="${other.id}"]`).waitFor({ state: 'detached' });
     await until(() => !fs.existsSync(other.worktree.folder), 'the folder is gone');
-    assert.equal(git(projects[0], 'branch', '--list', other.worktree.branch), '');
+    // The branch goes a moment after the folder.
+    await until(() => git(projects[0], 'branch', '--list', other.worktree.branch) === '', 'the branch is gone');
   });
 
   await step('a copy whose pane was closed is left over, and the next start offers to remove it', async () => {
