@@ -123,8 +123,9 @@ So a computer that somebody broke into cannot put a key into the others. It can 
 
 The first page of the web app: all your computers and agents in one list, with what waits for you at the top. It holds one encrypted line to each computer that is online, so nothing about your agents goes through the server in a readable form. Every computer still checks the rights itself.
 
-- **Live** shows the terminal, to read and scroll. It never changes the size on the computer.
-- **Message** needs the Type right. The daemon refuses it while the agent asks something, and checks once more before it presses Enter, so that your words do not answer a question by accident.
+- **Chat** shows the conversation with Claude Code: your words, its answers, and a few words for each tool. The daemon reads the end of the file that Claude Code writes, when somebody looks. The thinking of the agent and the results of its tools are never sent. It needs only the See right, because the terminal shows the same words. The page loads no pictures from an answer and runs no HTML in it, because an agent can repeat words of a stranger. After going back to an earlier message in Claude Code, the chat still shows the part that you left. Code: `packages/daemon/src/talk.ts` and `apps/web/src/Chat.tsx`.
+- **Terminal** shows the live terminal, to read and scroll. It never changes the size on the computer.
+- **Message** needs the Type right. The daemon refuses it while the agent starts or asks something, and checks once more before it presses Enter, so that your words do not answer a question by accident.
 - **Yes and No** pause for a moment when anything on the screen moved, so that a click does not land on another question.
 - **New agent** needs the Start right. Projects are added on the computer itself.
 - The full terminal and the panes of one computer are one tap away. The list to remove a computer from your account is under "Your computers".

@@ -816,6 +816,8 @@ try {
       },
       handle: async (op, args) => {
         if (op === 'state') return miniState;
+        // What an AgenticPane from before the chat says.
+        if (op === 'agent.talk') throw new Error('This browser is not allowed to do that.');
         if (op === 'agent.answer') answered.push(args);
         if (op === 'agent.start') {
           started.push(args);
@@ -949,8 +951,13 @@ try {
     await page.getByRole('searchbox', { name: 'Find an agent or project' }).fill('add ws');
     await page.locator(`[data-fleet-row="${agent.id}"]`).click();
     const pane = page.locator(`[data-fleet-agent="${agent.id}"]`);
-    const rows = pane.locator('.xterm-rows');
-    await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the live terminal');
+    const chat = pane.locator('[data-chat-box]');
+    await chat.locator('[data-chat="you"]').getByText('ask for the ws package').waitFor();
+    await chat.locator('[data-chat="tool"]').getByText('Reads store.ts').waitFor();
+    assert.ok(
+      !(await chat.innerText()).includes('secret'),
+      'its thoughts and what its tools read stay on the computer',
+    );
     fs.writeFileSync(stdinLog, '');
     await pane.getByRole('textbox', { name: 'Message' }).fill('first line\nsecond line');
     await page.screenshot({ path: path.join(shots, '24-fleet-agent.png') });
@@ -965,6 +972,28 @@ try {
     await until(() => got().at(-1) === '\r', 'Enter comes last');
     assert.equal(got().join(''), '\x1b[200~first line\nsecond line\x1b[201~\r');
     assert.equal(await pane.getByRole('textbox', { name: 'Message' }).inputValue(), '', 'the box is empty again');
+    await chat.locator('[data-chat="you"]').getByText('second line').waitFor();
+    const words = chat.locator('[data-chat="agent"]').last();
+    await words.locator('strong').getByText('Two things').waitFor();
+    assert.equal(await words.locator('table').count(), 1);
+    assert.equal(await words.locator('img').count(), 0, 'no picture is loaded');
+    assert.equal(await words.locator('a[href^="javascript"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.hacked), undefined);
+    await until(
+      () => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4),
+      'the newest words are in view',
+    );
+    await page.screenshot({ path: path.join(shots, '24b-fleet-chat.png') });
+    await allFits('the chat on a tablet');
+    const tablet = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 780 });
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '24c-fleet-chat-phone.png') });
+    await allFits('the chat on a phone');
+    await page.setViewportSize(tablet);
+    await pane.getByRole('button', { name: 'Terminal', exact: true }).click();
+    const rows = pane.locator('.xterm-rows');
+    await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the live terminal');
     await pane.getByRole('button', { name: 'Changes' }).click();
     await pane.locator('[data-fleet-file="notes.md"]').getByText('two').waitFor();
     await page.screenshot({ path: path.join(shots, '25-fleet-changes.png') });
@@ -984,6 +1013,9 @@ try {
     await d.waitFor({ state: 'detached' });
     assert.deepEqual(started, [{ workspaceId: 'mw', cli: 'claude', task: 'Make checkout faster', place: 'worktree' }]);
     await page.locator('[data-fleet-agent="m1"]').waitFor();
+    // This computer acts like an older AgenticPane, which has no chat.
+    await page.getByText('Update AgenticPane on this computer to see the chat here.').waitFor();
+    await page.locator('[data-fleet-agent="m1"] .xterm-rows').waitFor();
   });
 
   await step('Fleet: on a phone the list and the agent take turns, and finished agents are folded', async () => {

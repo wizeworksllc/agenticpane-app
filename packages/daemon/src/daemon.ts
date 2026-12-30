@@ -60,6 +60,7 @@ import { startHookServer } from './hooks.ts';
 import { RemoteLink, RemoteView } from './remote.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
 import { type AgentRow, Store } from './store.ts';
+import { Talks } from './talk.ts';
 import { Usage } from './usage.ts';
 import {
   type CopyRecord,
@@ -144,6 +145,8 @@ export class Daemon {
   private statuses = new Map<string, { at: number; answer: Promise<FolderStatus | null> }>();
   private restarting = new Set<string>();
   private usage: Usage;
+  // Tests use another home folder, so that they do not read the real files.
+  private talks = new Talks(process.env.AGENTICPANE_USAGE_HOME ?? os.homedir());
   private layout: Layout;
   private clis: CliInfo[] = [];
   private programs = new Map<CliId, Program>();
@@ -1092,10 +1095,17 @@ export class Daemon {
       case 'term.detach':
         await (await this.lineFor(peer)).call('detach', { id: a.id });
         return null;
+      case 'agent.talk': {
+        const { cli, session } = this.agent(a.id);
+        if (cli !== 'claude') throw new Error('Only Claude Code has a chat for now.');
+        return this.talks.read(session ?? '', a.have);
+      }
       case 'agent.say': {
         const free = (words: string) => {
           const { status } = this.agent(a.id);
           if (!isRunning(status)) throw new Error('This agent is not running.');
+          // Until it is ready, the words get lost, and Enter could answer a question about the folder.
+          if (status === 'starting') throw new Error('It is not ready yet. Try again in a moment.');
           if (status === 'needs') throw new Error(words);
         };
         free('It asks something. Answer that first.');

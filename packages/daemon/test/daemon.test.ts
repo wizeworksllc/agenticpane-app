@@ -172,6 +172,7 @@ describe('daemon', () => {
     const w = await c.call('workspace.add', { path: project });
     const task = 'Add "ws" & test it\nsecond line';
     const { id } = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'claude', task });
+    await expect(c.call('agent.say', { id, text: 'too early' })).rejects.toThrow('not ready yet');
     const s = screenOf(c, id);
     await c.call('term.attach', { id });
     const asked = await reach(c, id, 'needs');

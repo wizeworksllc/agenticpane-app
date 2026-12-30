@@ -46,6 +46,24 @@ export interface Agent {
   worktree?: Worktree | null;
 }
 
+/** One thing in the conversation with an agent. */
+export interface TalkItem {
+  id: string;
+  kind: 'you' | 'agent' | 'tool' | 'note';
+  /** For a tool only a few words, such as `Runs pnpm test`. The words of the agent are Markdown. */
+  text: string;
+  at: number;
+  /** The tool gave an error. */
+  failed?: boolean;
+}
+export interface Talk {
+  /** Send it back with the next look. When nothing changed, the answer is null. */
+  tag: string;
+  items: TalkItem[];
+  /** There is more before the first item. */
+  more: boolean;
+}
+
 /** A git worktree that AgenticPane made: a separate folder on its own branch. */
 export interface Worktree {
   folder: string;
