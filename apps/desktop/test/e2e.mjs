@@ -501,10 +501,19 @@ try {
         show.call(this);
       };
     });
-    const far = await call(main, 'agent.start', { workspaceId: ws[1].id, cli: 'claude', task: 'Far away, and ask' });
+    const far = await call(main, 'agent.start', {
+      workspaceId: ws[1].id,
+      cli: 'claude',
+      task: 'Far away, and ask wait-for far-go',
+    });
     await call(main, 'layout.apply', { change: { kind: 'show', workspaceId: ws[0].id } });
+    // The agent asks only when its pane is away. On a slow computer it could ask while a person still sees it.
+    await main.locator(`[data-pane="${ids.shell}"]`).waitFor();
+    await main.locator(`[data-pane="${far.id}"]`).waitFor({ state: 'detached' });
+    await sleep(300);
+    fs.writeFileSync(path.join(home, 'far-go'), '');
     const read = () => app.evaluate(() => globalThis.alerts.map((a) => ({ title: a.title, state: a.state })));
-    await until(async () => (await read()).some((a) => a.title === 'Needs input: Far away, and ask'), 'the alert');
+    await until(async () => (await read()).some((a) => a.title.startsWith('Needs input: Far away')), 'the alert');
     // A computer without a desktop, such as a build server, cannot show it. So this is only told, not checked.
     await sleep(1000);
     console.log(`    the system says: ${(await read()).map((a) => `${a.title} (${a.state})`).join(', ')}`);
@@ -1120,6 +1129,13 @@ try {
     await main.keyboard.press(modKey(','));
     const set = main.locator('[data-settings]');
     await set.getByRole('button', { name: 'Updates', exact: true }).click();
+    // We make no builds for Linux yet, so there the page only says where to get a new version.
+    if (process.platform === 'linux') {
+      await set.locator('[data-update-state]').getByText('This build does not update itself.').waitFor();
+      assert.equal(await set.getByRole('button', { name: 'Check now' }).count(), 0);
+      await main.keyboard.press('Escape');
+      return;
+    }
     await set.getByRole('button', { name: 'Check now' }).click();
     await set.locator('[data-update-state]').getByText('Version 9.9.9 is ready.').waitFor();
     await set.getByRole('button', { name: 'Update to 9.9.9' }).waitFor();
