@@ -63,3 +63,20 @@ jobs:
         with:
           name: installer-not-signed
           path: apps/desktop/release/*.exe
+
+  # The deploy of the cloud installs only the cloud and the web app. The web app uses screens of the desktop app, so
+  # it can miss a file that is there when everything is installed.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter agenticpane --filter @agenticpane/cloud... --filter @agenticpane/web...
+      - run: pnpm exec tsc -p apps/web/tsconfig.json
+      - run: pnpm --filter @agenticpane/web build
+      - run: pnpm --filter @agenticpane/cloud bundle

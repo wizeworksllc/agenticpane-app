@@ -16,6 +16,10 @@ export default defineConfig({
         find: /^@agenticpane\/protocol$/,
         replacement: fileURLToPath(new URL('../../packages/protocol/src/web.ts', import.meta.url)),
       },
+      {
+        find: /^@agenticpane\/protocol\/resize$/,
+        replacement: fileURLToPath(new URL('../../packages/protocol/src/resize.ts', import.meta.url)),
+      },
     ],
     // The desktop screens live in another folder. They must use the same copy of these, or React breaks.
     // The server image installs only the web app, so they must also come from here.
