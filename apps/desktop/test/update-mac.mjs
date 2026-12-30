@@ -116,6 +116,15 @@ try {
     console.log(`--- ${path.basename(file)} ${args.join(' ')}\n${r.stdout}${r.stderr}`.slice(0, 3000));
   };
   show('/bin/ls', '-la', root);
+  // Where does the damage start: in the build, or when it is unpacked?
+  const by = path.join(root, 'by-ditto');
+  show('/usr/bin/ditto', '-x', '-k', zip, by);
+  for (const a of [
+    oldApp,
+    path.join(path.dirname(zip), 'mac-arm64', 'AgenticPane.app'),
+    path.join(by, 'AgenticPane.app'),
+  ])
+    show('/usr/bin/codesign', '--verify', '--deep', '--strict', '--verbose=4', a);
   show('/usr/bin/plutil', '-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Contents', 'Info.plist'));
   show('/usr/bin/pgrep', '-fl', 'AgenticPane|codesign|ditto|/usr/bin/open');
   process.exitCode = 1;

@@ -67,8 +67,10 @@ export function unpack(
     if (info('CFBundleIdentifier') !== APP_ID || info('CFBundleShortVersionString') !== version)
       throw new Error('The download is not the version that was published.');
     // Also a build for tests has a seal. It shows that no file is missing or changed.
-    if (!run('/usr/bin/codesign', ['--verify', '--deep', '--strict', next]).ok)
-      throw new Error('The new version is damaged. It was not installed.');
+    const seal = run('/usr/bin/codesign', ['--verify', '--deep', '--strict', next]);
+    // The first line says what is wrong. It names our own folder, which says nothing to the person.
+    const why = (seal.err.split('\n')[0] ?? '').replaceAll(`${staging}${path.sep}`, '');
+    if (!seal.ok) throw new Error(`The new version is damaged. It was not installed. (${why})`);
     if (mustSign && !signed(next))
       throw new Error(`The new version is not signed by ${PUBLISHER}. It was not installed.`);
     return next;
