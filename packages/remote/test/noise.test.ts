@@ -215,6 +215,7 @@ describe('rights', () => {
       type: false,
       start: false,
       stop: false,
+      manage: false,
     });
   });
 });

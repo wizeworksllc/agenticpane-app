@@ -204,7 +204,7 @@ export interface CopyCheck {
 }
 
 /** What a browser may do on this computer. Each right also needs `see`. */
-export type RemoteRights = Record<'see' | 'answer' | 'type' | 'start' | 'stop', boolean>;
+export type RemoteRights = Record<'see' | 'answer' | 'type' | 'start' | 'stop' | 'manage', boolean>;
 
 /** A browser that the person allowed. Its key is its public key, in hex. */
 export interface RemoteBrowser {

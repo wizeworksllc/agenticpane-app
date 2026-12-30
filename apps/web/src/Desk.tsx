@@ -5,17 +5,13 @@
 import { Badge, Button } from '@wizeworks/silicaui-react';
 import { Check, LockKeyhole, LogOut, Monitor, X } from 'lucide-react';
 import { type FC, useEffect, useState } from 'react';
+import { RIGHTS } from '../../desktop/src/renderer/src/Rights.tsx';
 import { go, signOut, user } from './api.ts';
 import { makeBridge, reveal } from './bridge.ts';
 import { conn } from './connect.ts';
+import { Devices, ManageDialogs } from './Manage.tsx';
 
-const RIGHTS = [
-  { id: 'see', name: 'See', help: 'See the agents and their terminals.' },
-  { id: 'answer', name: 'Answer', help: 'Click Yes or No on a question of an agent.' },
-  { id: 'type', name: 'Type', help: 'Type anything into a terminal.' },
-  { id: 'start', name: 'Start', help: 'Start new agents, and resume them.' },
-  { id: 'stop', name: 'Stop', help: 'Stop agents.' },
-] as const;
+const ALL = [{ id: 'see', name: 'See', help: 'See the agents and their terminals.' }, ...RIGHTS] as const;
 
 function Row({ name, help, children }: { name: string; help?: string; children: React.ReactNode }) {
   return (
@@ -57,7 +53,7 @@ function BrowserPage() {
           You change this on {name}: Settings, Remote access. The change is here at once.
         </p>
         <ul className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2" data-rights>
-          {RIGHTS.map((r) => {
+          {ALL.map((r) => {
             const on = !!rights?.[r.id];
             return (
               <li key={r.id} className="flex items-start gap-2.5" data-right={r.id} data-on={on}>
@@ -77,6 +73,7 @@ function BrowserPage() {
           })}
         </ul>
       </div>
+      <Devices />
       <Row
         name="Secret from the server"
         help="The line to the computer is end-to-end encrypted. agenticpane.com passes it on, and cannot read it."
@@ -117,6 +114,7 @@ function load(): Promise<FC> {
     return () => (
       <ToastProvider>
         <App />
+        <ManageDialogs />
       </ToastProvider>
     );
   })();

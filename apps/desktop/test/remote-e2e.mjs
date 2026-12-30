@@ -116,7 +116,8 @@ const step = async (name, f) => {
 };
 
 const port = await freePort();
-const publicUrl = `http://127.0.0.1:${port}`;
+// A name, not a number: a passkey does not work on an address of numbers.
+const publicUrl = `http://localhost:${port}`;
 const cloudLog = [];
 const cloud = await startCloud({
   database: 'memory',
@@ -328,6 +329,66 @@ try {
     );
     await main.screenshot({ path: path.join(shots, '9-desktop-browsers.png') });
   });
+
+  await step(
+    'the phone becomes a manager, and allows a second browser with a passkey, not at the computer',
+    async () => {
+      const cdp = await phone.newCDPSession(page);
+      await cdp.send('WebAuthn.enable');
+      const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: {
+          protocol: 'ctap2',
+          transport: 'internal',
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      await main.locator('[data-browser]').first().getByRole('switch', { name: 'Manage' }).click();
+      const setup = page.locator('[data-manage-setup]');
+      await setup.waitFor();
+      await sleep(300);
+      await page.screenshot({ path: path.join(shots, '9b-phone-manager-setup.png') });
+      await setup.getByRole('button', { name: 'Set up' }).click();
+      await setup.waitFor({ state: 'detached' });
+
+      const laptop = await browser.newContext({ storageState: { cookies: await phone.cookies(), origins: [] } });
+      const two = await laptop.newPage();
+      watch(two, 'second browser');
+      two.setDefaultTimeout(10_000);
+      await two.goto(publicUrl);
+      await two.locator('[data-computer]').first().click();
+      await two.getByRole('button', { name: /^Ask .* for access$/ }).click();
+      const theirs = await two.locator('[data-pair-code] [data-code]').textContent();
+      const q = page.locator('[data-manage-question]');
+      await q.waitFor();
+      assert.equal(await q.locator('[data-code]').textContent(), theirs, 'the same code on both browsers');
+      await sleep(300);
+      await page.screenshot({ path: path.join(shots, '9c-phone-allows.png') });
+      // The device does not know the person: nothing may happen.
+      await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+      await q.getByRole('button', { name: 'Allow' }).click();
+      await q.getByText('It was not confirmed').waitFor();
+      assert.equal((await call('remote.status')).browsers.length, 1, 'nobody new came in');
+      await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
+      await q.getByRole('button', { name: 'Allow' }).click();
+      await q.waitFor({ state: 'detached' });
+      await main.locator('[data-pair-question]').waitFor({ state: 'detached' });
+      await until(async () => (await call('remote.status')).browsers.length === 2, 'the second browser is in');
+      await two.locator('[data-pair-code]').waitFor({ state: 'detached' });
+      const mine = (await call('remote.status')).browsers;
+      assert.deepEqual(
+        mine.map((b) => b.rights.manage),
+        [true, false],
+        'only the phone manages',
+      );
+      await laptop.close();
+      await call('remote.forget', { key: mine[1].key });
+      // Back to how the next steps know the phone.
+      await call('remote.rights', { key: mine[0].key, rights: { ...mine[0].rights, manage: false } });
+    },
+  );
 
   let second;
   await step(

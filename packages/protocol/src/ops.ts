@@ -33,6 +33,7 @@ const remoteRights = z.object({
   type: z.boolean(),
   start: z.boolean(),
   stop: z.boolean(),
+  manage: z.boolean(),
 });
 
 /** All that a view may ask of the daemon. Every message is checked against this before it is used. */

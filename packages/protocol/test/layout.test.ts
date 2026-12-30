@@ -121,7 +121,7 @@ describe('wheel turns only', () => {
 
   it('a browser that may only read may scroll, but not type', async () => {
     const { allowed } = await import('../../remote/src/messages.ts');
-    const look = { see: true, answer: false, type: false, start: false, stop: false };
+    const look = { see: true, answer: false, type: false, start: false, stop: false, manage: false };
     expect(allowed(look, 'term.scroll')).toBe(true);
     expect(allowed(look, 'term.write')).toBe(false);
   });
@@ -130,7 +130,7 @@ describe('wheel turns only', () => {
 describe('the size of a terminal', () => {
   it('only a browser that may type changes it, or gives it back', async () => {
     const { allowed } = await import('../../remote/src/messages.ts');
-    const look = { see: true, answer: true, type: false, start: false, stop: false };
+    const look = { see: true, answer: true, type: false, start: false, stop: false, manage: false };
     expect(allowed(look, 'term.resize')).toBe(false);
     expect(allowed(look, 'term.release')).toBe(false);
     expect(allowed({ ...look, type: true }, 'term.resize')).toBe(true);

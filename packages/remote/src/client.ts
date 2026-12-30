@@ -3,7 +3,7 @@
  * WebSocket and a static key.
  */
 import { Line } from './line.ts';
-import type { Rights, ToBrowser, ToComputer } from './messages.ts';
+import type { ManageStatus, Rights, ToBrowser, ToComputer } from './messages.ts';
 import { fromHex, Initiator, type StaticKey, toHex } from './noise.ts';
 import { codeOf, commitOf, newNonce } from './pair.ts';
 import { CLOSE } from './relay.ts';
@@ -48,6 +48,8 @@ export class ComputerLine {
   status: LineStatus = 'connecting';
   computerName: string | null = null;
   rights: Rights | null = null;
+  /** Only for a manager. */
+  manage: ManageStatus | null = null;
   /** While pairing: the six digits that the computer shows too. */
   code: string | null = null;
   /** Why it closed or was refused, in words for the person. */
@@ -78,6 +80,8 @@ export class ComputerLine {
     const i = new Initiator(this.o.key, this.o.computerKey);
     return new Promise<void>((done, fail) => {
       let shaken = false;
+      /** Messages that came while we still read the answer of the handshake. */
+      let early: Uint8Array[] | null = [];
       ws.onopen = () => {
         void i.first().then(
           (m) => ws.send(m),
@@ -100,13 +104,21 @@ export class ComputerLine {
           shaken = true;
           void i.second(data).then(
             (r) => {
+              if (this.status === 'closed') return;
               this.line = new Line(r);
               const hello = JSON.parse(dec.decode(r.payload)) as ToBrowser;
-              if (hello.t !== 'hello' || hello.v !== 1) throw new Error('This computer runs another version.');
+              if (hello.t !== 'hello' || hello.v !== 1) {
+                this.reason = 'This computer runs another version of AgenticPane.';
+                ws.close(1002, 'another version');
+                return fail(new Error(this.reason));
+              }
               this.computerName = hello.computer;
               this.rights = hello.rights;
               this.set(hello.paired ? 'ready' : 'unpaired');
               done();
+              const waited = early ?? [];
+              early = null;
+              for (const m of waited) read(m);
             },
             (err) => {
               // The computer key from the account server did not match. Stop at once.
@@ -117,6 +129,10 @@ export class ComputerLine {
           );
           return;
         }
+        if (early) early.push(data);
+        else read(data);
+      };
+      const read = (data: Uint8Array) => {
         let m: ToBrowser | undefined;
         try {
           m = this.line!.open(data) as ToBrowser | undefined;
@@ -139,6 +155,9 @@ export class ComputerLine {
     } else if (m.t === 'event') this.o.onEvent?.(m.ev);
     else if (m.t === 'rights') {
       this.rights = m.rights;
+      this.o.onChange?.();
+    } else if (m.t === 'manage') {
+      this.manage = m.status;
       this.o.onChange?.();
     } else if (m.t === 'paired') {
       this.rights = m.rights;
