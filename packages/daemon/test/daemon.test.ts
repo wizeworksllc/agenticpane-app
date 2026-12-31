@@ -1,5 +1,5 @@
 /** Runs the real daemon and the real terminal host as separate programs, with shells and a fake Claude Code. */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,6 +50,12 @@ console.log('ARGS ' + args.filter((a) => /^--(resume|session-id)$/.test(a)).join
   await call({ hook_event_name: 'Stop', last_assistant_message: 'I added **ws**.' }).catch(() => {}); title('✳ Adding a package');
 })();
 `;
+
+/** The folder of git on Windows. It holds only git. Elsewhere git is in a folder of the system. */
+const GIT_CMD =
+  process.platform === 'win32'
+    ? path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'cmd')
+    : '';
 
 function startDaemon() {
   const rt = runtimeHere();
@@ -119,7 +125,7 @@ beforeEach(() => {
   // Only our own folder and the system: the real CLIs of the person who runs this test must not be used.
   const system =
     process.platform === 'win32'
-      ? [path.dirname(process.execPath), `${process.env.SystemRoot}\\System32`]
+      ? [path.dirname(process.execPath), GIT_CMD, `${process.env.SystemRoot}\\System32`]
       : ['/usr/local/bin', '/usr/bin', '/bin'];
   env = { ...process.env, AGENTICPANE_USAGE_HOME: root, PATH: [bin, ...system].join(path.delimiter) };
   if (process.platform === 'win32')
