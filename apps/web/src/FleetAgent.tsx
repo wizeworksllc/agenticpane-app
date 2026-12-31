@@ -14,9 +14,8 @@ import { moved, steady, useMoves } from './steady.ts';
 import { Notice } from './ui.tsx';
 
 const FleetTerm = lazy(() => import('./FleetTerm.tsx'));
-const Chat = lazy(() => import('./Chat.tsx'));
 
-const TABS = { chat: 'Chat', live: 'Terminal', changes: 'Changes' };
+const TABS = { live: 'Terminal', changes: 'Changes' };
 type Tab = keyof typeof TABS;
 
 async function answer(link: Link, a: Agent, yes: boolean) {
@@ -172,7 +171,8 @@ user.watch(() => {
   if (!user.get()) drafts.clear();
 });
 
-async function say(c: Conn, id: string, text: string) {
+/** Gives an agent a message. */
+export async function say(c: Conn, id: string, text: string) {
   await c.link.call('agent.say', { id, text }).catch((e: Error) => {
     // An older AgenticPane does not know this message, and says it so.
     if (c.rights?.type && /not allowed to do that/.test(e.message))
@@ -281,11 +281,7 @@ function MessageBox({ c, a, tool }: { c: Conn; a: Agent; tool: string }) {
 // ---------- the pane
 
 export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.ReactNode }) {
-  const [picked, setTab] = useState<Tab | null>(null);
-  // The computer runs an AgenticPane from before the chat.
-  const [old, setOld] = useState(false);
-  const talks = a.cli === 'claude' && !old;
-  const tab = picked && (picked !== 'chat' || talks) ? picked : talks ? 'chat' : 'live';
+  const [tab, setTab] = useState<Tab>('live');
   const d = useDo();
   const w = c.state?.workspaces.find((x) => x.id === a.workspaceId);
   const tool = c.state?.clis.find((x) => x.id === a.cli)?.label ?? a.cli;
@@ -314,7 +310,7 @@ export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.React
             className="flex rounded-field bg-base-300 p-0.5 max-sm:order-last max-sm:w-full"
             aria-label="What to show"
           >
-            {(talks ? (['chat', 'live', 'changes'] as const) : (['live', 'changes'] as const)).map((t) => (
+            {(['live', 'changes'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -367,18 +363,7 @@ export function AgentPane({ c, a, back }: { c: Conn; a: Agent; back: React.React
           <QuestionBox key={a.question?.id} c={c} a={a} />
         </div>
       )}
-      {old && (
-        <p className="shrink-0 bg-base-200 px-3 py-2 text-sm" role="status">
-          Update AgenticPane on this computer to see the chat here.
-        </p>
-      )}
-      {tab === 'chat' ? (
-        <div className="min-h-0 flex-1">
-          <Suspense>
-            <Chat link={c.link} a={a} up={up} onOld={() => setOld(true)} />
-          </Suspense>
-        </div>
-      ) : tab === 'live' ? (
+      {tab === 'live' ? (
         <div className="relative min-h-0 flex-1" style={{ background: 'var(--terminal-background)' }}>
           <Suspense>
             <FleetTerm link={c.link} id={a.id} up={up} running={isRunning(a.status)} />

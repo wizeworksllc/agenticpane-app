@@ -28,16 +28,6 @@ const blue = (t) => `\x1b[94m${t}\x1b[0m`;
 const ok = (t) => `\x1b[32m✓\x1b[0m ${t}`;
 const prompt = () => process.stdout.write('\r\n\x1b[90m❯\x1b[0m ');
 
-/** The conversation, in the file where Claude Code writes it. */
-function talk(type, content, more = {}) {
-  const home = process.env.TEST_HOME;
-  if (!home) return;
-  const session = args[args.findIndex((a) => a === '--session-id' || a === '--resume') + 1];
-  const file = path.join(home, '.claude', 'projects', 'test', `${session}.jsonl`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const o = { type, uuid: crypto.randomUUID(), timestamp: new Date().toISOString(), message: { content }, ...more };
-  fs.appendFileSync(file, `${JSON.stringify(o)}\n`);
-}
 const ANSWER = `I read your message. **Two things** changed:
 
 - \`src/app.ts\` has the new date
@@ -86,9 +76,9 @@ if (log)
 let typed = '';
 process.stdin.on('data', (d) => {
   if (String(d) === '\r' && typed) {
-    talk('user', typed.replaceAll('\x1b[200~', '').replaceAll('\x1b[201~', ''));
-    talk('assistant', [{ type: 'text', text: ANSWER }]);
+    const prompt = typed.replaceAll('\x1b[200~', '').replaceAll('\x1b[201~', '');
     typed = '';
+    void hook('UserPromptSubmit', { prompt }).then(() => hook('Stop', { last_assistant_message: ANSWER }));
   } else typed += d;
   if (log) fs.appendFileSync(log, `${JSON.stringify(d.toString('latin1'))}\n`);
   if (d.includes(3)) process.exit(0);
@@ -109,11 +99,7 @@ if (task) {
   const wait = /\bwait-for (\S+)/.exec(task)?.[1];
   while (wait && !fs.existsSync(path.join(process.env.TEST_HOME, wait))) await sleep(50);
   console.log(`\x1b[90m❯\x1b[0m ${task}\r\n`);
-  talk('user', task);
-  talk('assistant', [{ type: 'thinking', thinking: 'a secret thought' }]);
-  talk('assistant', [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'src/workspace/store.ts' } }]);
-  talk('user', [{ type: 'tool_result', tool_use_id: 't1', content: 'a secret result' }]);
-  await hook('UserPromptSubmit');
+  await hook('UserPromptSubmit', { prompt: task });
   title(`◐ ${task}`);
   console.log(blue('Reading the workspace state ...'));
   console.log(ok('Updated src/workspace/store.ts'));
@@ -148,7 +134,7 @@ if (task) {
   }
   await count(48_200);
   console.log('\r\nDone.');
-  await hook('Stop');
+  await hook('Stop', { last_assistant_message: 'Done.' });
   title(`✳ ${task}`);
 }
 prompt();

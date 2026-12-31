@@ -15,7 +15,15 @@ import net from 'node:net';
 import { type Peer, sameSecret, serve } from '@agenticpane/wire';
 import WebSocket, { type RawData, WebSocketServer } from 'ws';
 import type { HookEvent } from './claude.ts';
-import { BRIDGE_ENV, type BridgeConfig, type BridgeEvent, codexQuestion, codexStep } from './codex.ts';
+import {
+  BRIDGE_ENV,
+  type BridgeConfig,
+  type BridgeEvent,
+  type BridgeSaid,
+  codexQuestion,
+  codexStep,
+  codexWords,
+} from './codex.ts';
 
 const TOO_BIG = 8 * 1024 * 1024;
 const cfg = JSON.parse(process.env[BRIDGE_ENV] ?? '') as BridgeConfig;
@@ -56,11 +64,24 @@ function tell() {
   for (const d of daemons) d.send(s);
 }
 
+/** Codex says many things in one turn. The last one is its answer. */
+let answer = '';
+const say = (kind: BridgeSaid['kind'], text: string) => {
+  for (const d of daemons) d.send({ ev: 'said', kind, text } satisfies BridgeSaid);
+};
+
 /** Each id that the screen used, and what it asked for. This is how we know what a reply belongs to. */
 const asked = new Map<string | number, string>();
 
 function fromServer(m: Rpc, server: WebSocket) {
   step = codexStep(m, threadId) ?? step;
+  const words = codexWords(m, threadId);
+  if (words?.kind === 'you') say('you', words.text);
+  if (words?.kind === 'agent') answer = words.text;
+  if (m.method === 'turn/completed' && m.params?.threadId === threadId) {
+    if (answer) say('agent', answer);
+    answer = '';
+  }
   if (m.id !== undefined && !m.method) {
     const method = asked.get(m.id);
     asked.delete(m.id);

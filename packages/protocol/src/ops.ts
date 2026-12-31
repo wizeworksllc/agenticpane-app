@@ -10,9 +10,11 @@ import {
   type FolderStatus,
   type LandPlan,
   type Machine,
+  type ProjectPlaces,
   type RemoteStatus,
   type Review,
-  type Talk,
+  type RoomItem,
+  type RoomPage,
   type TokenCount,
   type UsageReport,
   WHEEL_ONLY,
@@ -42,6 +44,19 @@ export const OPS = {
   state: z.object({}),
   'workspace.add': z.object({ path: z.string().min(1).max(4000) }),
   'workspace.remove': z.object({ id }),
+  /** Where a new project can go. */
+  'project.places': z.object({}),
+  /** A new project, also from a browser. `place` and `folder` must be some that `project.places` gave. */
+  'project.add': z.discriminatedUnion('how', [
+    z.object({ how: z.literal('new'), place: z.string().max(4096), name: z.string().min(1).max(100) }),
+    z.object({
+      how: z.literal('clone'),
+      place: z.string().max(4096),
+      address: z.string().min(1).max(2000),
+      name: z.string().max(100).default(''),
+    }),
+    z.object({ how: z.literal('folder'), folder: z.string().max(4096) }),
+  ]),
   /** Another place in the list. The index is the place before which it lands, counted with itself still there. */
   'workspace.move': z.object({ id, index: z.number().int().min(0) }),
   'workspace.branches': z.object({ id, folder: z.string().max(4096).optional() }),
@@ -65,8 +80,8 @@ export const OPS = {
   'agent.answer': z.object({ id, questionId: z.string(), yes: z.boolean() }),
   /** A message for the agent, and Enter. Refused while it asks something, so that the words cannot answer that. */
   'agent.say': z.object({ id, text: z.string().min(1).max(100_000) }),
-  /** The newest part of the conversation, or null when it is still the one with the tag `have`. */
-  'agent.talk': z.object({ id, have: z.string().max(100).nullable().default(null) }),
+  /** The newest messages with a higher number than `after`. New ones also come as an event. */
+  'room.read': z.object({ after: z.number().int().min(0).default(0) }),
   'layout.apply': z.object({
     change: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('show'), workspaceId: id }),
@@ -159,7 +174,9 @@ interface OpResults {
   'workspace.branches': Branch[];
   'folder.status': FolderStatus | null;
   'agent.start': Agent;
-  'agent.talk': Talk | null;
+  'room.read': RoomPage;
+  'project.places': ProjectPlaces;
+  'project.add': Workspace;
   'review.files': Review;
   'review.file': FileDiff;
   'worktree.plan': LandPlan;
@@ -181,6 +198,8 @@ export interface WindowsPty {
 }
 export type DaemonEvent =
   | { ev: 'state'; state: AppState }
+  /** Somebody said something. */
+  | { ev: 'said'; item: RoomItem }
   /** There are new token numbers. */
   | { ev: 'usage' }
   /** Only to the desktop: the link to the web changed, or a browser asks for access. */

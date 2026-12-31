@@ -1,9 +1,9 @@
 /** Runs the real daemon and the real terminal host as separate programs, with shells and a fake Claude Code. */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Agent, AppState } from '@agenticpane/protocol';
+import type { Agent, AppState, RoomItem } from '@agenticpane/protocol';
 import { Client, pipePath, readOrMakeSecret } from '@agenticpane/wire';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runtimeHere } from '../src/runtime.ts';
@@ -23,17 +23,39 @@ const h = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8
 const call = (e) => fetch(h.url, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.AGENTICPANE_HOOK_TOKEN }, body: JSON.stringify(e) }).then((r) => r.json());
 const title = (t) => process.stdout.write('\\x1b]0;' + t + '\\x07');
 process.stdin.setRawMode(true);
-process.stdin.on('data', (d) => { if (d.includes(3)) process.exit(0); });
+let menu = null;
+process.stdin.on('data', (d) => {
+  if (d.includes(3)) process.exit(0);
+  if (!menu) return;
+  if (String(d) === '\\x1b[B') menu.draw(1);
+  if (String(d) === '\\r') menu.done();
+});
+const trust = () => new Promise((ok) => {
+  let at = 0;
+  menu = {
+    draw(n) { at = n; process.stdout.write('\\x1b[2J\\x1b[HTrust this repository?\\r\\n' + ['No, exit', 'Yes, I trust this repository'].map((t, i) => (i === at ? '❯ ' : '  ') + t + '\\r\\n').join('')); },
+    done() { menu = null; process.stdout.write('\\x1b[2J\\x1b[H'); if (at === 1) ok(); else process.exit(1); },
+  };
+  menu.draw(0);
+});
 console.log('ARGS ' + args.filter((a) => /^--(resume|session-id)$/.test(a)).join() + ' TASK ' + args.at(-1));
 (async () => {
+  if (/^trust/.test(args.at(-1))) await trust();
   title('✳ Claude Code'); await new Promise((r) => setTimeout(r, 1000));
   if (!args.includes('--')) return;
-  await call({ hook_event_name: 'UserPromptSubmit' }); title('◐ Adding a package');
+  await call({ hook_event_name: 'UserPromptSubmit', prompt: args.at(-1) }); title('◐ Adding a package');
   const r = await call({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'pnpm add ws' } }).catch(() => ({}));
   console.log('ANSWER ' + (r.hookSpecificOutput?.decision.behavior ?? 'none'));
-  await call({ hook_event_name: 'Stop' }).catch(() => {}); title('✳ Adding a package');
+  await call({ hook_event_name: 'SubagentStop', agent_id: 'helper', last_assistant_message: 'not for the person' }).catch(() => {});
+  await call({ hook_event_name: 'Stop', last_assistant_message: 'I added **ws**.' }).catch(() => {}); title('✳ Adding a package');
 })();
 `;
+
+/** The folder of git on Windows. It holds only git. Elsewhere git is in a folder of the system. */
+const GIT_CMD =
+  process.platform === 'win32'
+    ? path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'cmd')
+    : '';
 
 function startDaemon() {
   const rt = runtimeHere();
@@ -103,7 +125,7 @@ beforeEach(() => {
   // Only our own folder and the system: the real CLIs of the person who runs this test must not be used.
   const system =
     process.platform === 'win32'
-      ? [path.dirname(process.execPath), `${process.env.SystemRoot}\\System32`]
+      ? [path.dirname(process.execPath), GIT_CMD, `${process.env.SystemRoot}\\System32`]
       : ['/usr/local/bin', '/usr/bin', '/bin'];
   env = { ...process.env, AGENTICPANE_USAGE_HOME: root, PATH: [bin, ...system].join(path.delimiter) };
   if (process.platform === 'win32')
@@ -216,6 +238,44 @@ describe('daemon', () => {
     await sleep(800);
     expect(seen.filter((x) => x === 'starting')).toHaveLength(1);
     expect(s.text).toContain('ARGS --resume');
+  });
+
+  it('makes a project, trusts its folder from outside, and writes down what was said', async () => {
+    startDaemon();
+    const c = await connect();
+    await c.call('workspace.add', { path: project });
+    const { places } = await c.call('project.places');
+    expect(places).toEqual([root]);
+    const elsewhere = path.dirname(root);
+    await expect(c.call('project.add', { how: 'new', place: elsewhere, name: 'x' })).rejects.toThrow('not offer');
+    await expect(c.call('project.add', { how: 'folder', folder: elsewhere })).rejects.toThrow('not offer');
+    const w = await c.call('project.add', { how: 'new', place: root, name: 'lab' });
+    expect(w).toMatchObject({ name: 'lab', path: path.join(root, 'lab'), branch: 'main' });
+
+    const said: RoomItem[] = [];
+    c.on('event', (m) => m.ev === 'said' && said.push(m.item as RoomItem));
+    const task = 'trust and add ws';
+    const { id } = await c.call<Agent>('agent.start', { workspaceId: w.id, cli: 'claude', task, place: 'worktree' });
+    const asks = await reach(c, id, 'needs');
+    expect(asks.question).toMatchObject({ id: 'trust', title: 'Do you trust this folder?', answerable: true });
+    expect(asks.question!.detail).toBe(w.path);
+    await c.call('agent.answer', { id, questionId: 'trust', yes: true });
+    const next = await until(async () => {
+      const a = await agentIn(c, id);
+      return a.question?.detail === 'pnpm add ws' && a;
+    }, 'it goes on after the trust');
+    await c.call('agent.answer', { id, questionId: next.question!.id, yes: true });
+    await reach(c, id, 'done');
+    const page = await c.call('room.read', {});
+    expect(page.items.map((i: RoomItem) => [i.kind, i.text])).toEqual([
+      ['you', task],
+      ['answer', `Yes: Do you trust this folder?\n${w.path}`],
+      ['answer', 'Yes: Run this command?\npnpm add ws'],
+      ['agent', 'I added **ws**.'],
+    ]);
+    expect(said).toEqual(page.items);
+    await c.call('agent.remove', { id });
+    expect((await c.call('room.read', {})).items).toEqual([]);
   });
 
   it('follows Copilot: a question, a yes in the terminal, the end, a restart, and Escape', async () => {

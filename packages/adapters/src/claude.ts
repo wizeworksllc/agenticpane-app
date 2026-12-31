@@ -18,6 +18,10 @@ export interface HookEvent {
   tool_input?: Record<string, unknown>;
   notification_type?: string;
   message?: string;
+  /** What the person wrote, in `UserPromptSubmit`. */
+  prompt?: string;
+  /** The final words of the turn, in `Stop`. */
+  last_assistant_message?: string;
   rate_limits?: unknown;
   /** The folder of the CLI. Claude Code and Copilot send it with each event. */
   cwd?: string;

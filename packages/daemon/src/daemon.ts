@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   type BridgeConfig,
   type BridgeEvent,
+  type BridgeSaid,
   ClaudeTracker,
   COPILOT_ENV,
   CopilotTracker,
@@ -57,10 +58,11 @@ import { Client, connectOrStart, type Msg, type Peer, pipePath, readOrMakeSecret
 import { activityOf } from './activity.ts';
 import { branchesOf, branchOf, gitRootOf, placeOf, samePath, statusOf } from './git.ts';
 import { startHookServer } from './hooks.ts';
+import { cloneProject, makeProject, offer } from './projects.ts';
 import { RemoteLink, RemoteView } from './remote.ts';
+import { Room } from './room.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
 import { type AgentRow, Store } from './store.ts';
-import { Talks } from './talk.ts';
 import { Usage } from './usage.ts';
 import {
   type CopyRecord,
@@ -85,9 +87,11 @@ const ALONE_MS = 60_000;
 /** For a CLI that we follow by its screen: after each change we look this often, with this much time between. */
 const LOOKS = 5;
 const LOOK_MS = 600;
+/** We can answer this one from outside, by the marks on the screen. A new project always asks it. */
+const TRUST = 'Do you trust this folder?';
 /** What a CLI can ask before it starts, and how we say it. */
 const START_QUESTIONS: [RegExp, string][] = [
-  [/trust this folder|do you trust the/i, 'Do you trust this folder?'],
+  [/trust this (folder|repository|project|workspace|directory)\?|do you trust the/i, TRUST],
   [/update available[\s\S]*enter continue/i, 'Do you want to update it first?'],
   [/select login method|sign in with/i, 'Please sign in.'],
 ];
@@ -145,8 +149,8 @@ export class Daemon {
   private statuses = new Map<string, { at: number; answer: Promise<FolderStatus | null> }>();
   private restarting = new Set<string>();
   private usage: Usage;
-  // Tests use another home folder, so that they do not read the real files.
-  private talks = new Talks(process.env.AGENTICPANE_USAGE_HOME ?? os.homedir());
+  /** The one chat with all agents. */
+  private room: Room;
   private layout: Layout;
   private clis: CliInfo[] = [];
   private programs = new Map<CliId, Program>();
@@ -166,6 +170,9 @@ export class Daemon {
     this.runtime = o.runtime ?? runtimeHere();
     this.secret = readOrMakeSecret(o.dataDir);
     this.store = new Store(o.dataDir);
+    this.room = new Room(this.store, (item) => {
+      for (const p of this.everyView()) p.send({ ev: 'said', item });
+    });
     this.workspaces = this.store.workspaces().map((w) => ({ ...w, branch: branchOf(w.path) }));
     for (const a of this.store.agents()) this.agents.set(a.id, a);
     this.copies = this.store.get<CopyRecord[]>('worktrees') ?? [];
@@ -215,6 +222,7 @@ export class Daemon {
           // `/clear` starts a new conversation with a new name.
           if (e.session_id && e.session_id !== d!.agents.get(id)?.session) d!.change(id, { session: e.session_id });
           tracker.onHook(e, reply);
+          d!.hear(id, e);
           d!.learn(id, e);
           d!.look(id);
         },
@@ -413,7 +421,13 @@ export class Daemon {
     if (!live) return;
     live.told = t;
     if (t.status === 'starting' && live.screenAsks) {
-      const question = { id: 'screen', title: live.screenAsks, detail: '', answerable: false };
+      const trust = live.screenAsks === TRUST;
+      const row = this.agents.get(id);
+      // The same object each time, or every look at the screen would be news.
+      const old = row?.question?.title === live.screenAsks ? row.question : null;
+      // Claude Code asks about the project, also for an agent in its own copy.
+      const detail = trust && row ? this.folderOf(row) : '';
+      const question = old ?? { id: trust ? 'trust' : 'screen', title: live.screenAsks, detail, answerable: trust };
       this.change(id, { status: 'needs', question });
     } else this.change(id, { status: t.status, question: t.question });
   }
@@ -462,6 +476,31 @@ export class Daemon {
     const p: Place = { folder: null, branch: null, activity: null };
     this.places.set(id, p);
     return p;
+  }
+
+  /** What was said, for the chat. The words of a subagent are not for the person. */
+  private hear(id: string, e: HookEvent) {
+    if (e.agent_id) return;
+    if (e.hook_event_name === 'UserPromptSubmit') this.room.heard(id, e.prompt ?? '');
+    if (e.hook_event_name !== 'Stop') return;
+    if (e.last_assistant_message) this.room.add(id, 'agent', e.last_assistant_message);
+    // Not every version of every CLI tells us its words.
+    else if (this.agents.get(id)?.cli !== 'claude')
+      this.room.add(id, 'note', 'It is done. Its answer is in the terminal.');
+  }
+
+  /** Presses the arrow until the mark is on the right line, and only then Enter. */
+  private async answerTrust(id: string, yes: boolean) {
+    const want = yes ? /^yes\b|^trust\b/i : /^no\b/i;
+    for (let i = 0; i < 8; i++) {
+      const text = await this.host.call<string>('screen', { id });
+      if (!START_QUESTIONS[0]![0].test(text)) throw new Error('This question is already closed.');
+      const line = /^\s*[❯›>]\s*(?:\d+[.)]\s*)?(\S.*)$/m.exec(text)?.[1] ?? '';
+      await this.host.call('write', { id, data: want.test(line) ? '\r' : '\x1b[B' });
+      if (want.test(line)) return;
+      await sleep(300);
+    }
+    throw new Error('Answer this one in the terminal.');
   }
 
   /** Where the agent works, and what it does. Each event of its CLI tells a bit. */
@@ -591,6 +630,7 @@ export class Daemon {
     this.store.saveAgent(a);
     this.layout = showWorkspace(this.layout, a.workspaceId);
     this.saveLayout();
+    if (a.cli !== 'shell') this.room.sent(a.id, task);
     await this.launch(a, task);
     return this.shown(a);
   }
@@ -764,7 +804,12 @@ export class Daemon {
       throw new Error('This agent was stopped.');
     }
     live.bridge = c;
-    const use = (s: BridgeEvent) => {
+    const use = (s: BridgeEvent | BridgeSaid) => {
+      if (s.ev === 'said') {
+        if (s.kind === 'you') this.room.heard(a.id, s.text);
+        else this.room.add(a.id, 'agent', s.text);
+        return;
+      }
       if (s.threadId) this.change(a.id, { session: s.threadId });
       if (s.status === 'working' || s.status === 'done') this.change(a.id, { resumable: true });
       this.tell(a.id, { status: s.status, question: s.question });
@@ -786,6 +831,7 @@ export class Daemon {
     fs.rmSync(path.join(this.o.dataDir, `claude-${id}.json`), { force: true });
     fs.rmSync(this.copilotDir(id), { recursive: true, force: true });
     this.change(id, { status, note, question: null });
+    if (status === 'failed') this.room.add(id, 'note', note ?? 'It ended.');
   }
 
   /** Ask politely first, so that the CLI can save its work. */
@@ -977,11 +1023,29 @@ export class Daemon {
       if ((op === 'agent.start' && a.cli === 'shell') || (again && this.agent(a.id).cli === 'shell'))
         throw new Error('This browser is not allowed to do that.');
     }
+    // A repository can bring a setup command and hooks, which run when an agent starts in it. So that is typing too.
+    if (op === 'project.add' && a.how === 'clone' && peer instanceof RemoteView && !peer.may('term.write'))
+      throw new Error('To copy a repository, this browser needs the right to type too.');
     switch (op as OpName) {
       case 'state':
         return this.state();
       case 'workspace.add':
         return this.addWorkspace(a.path);
+      case 'project.places':
+        return this.projectPlaces();
+      case 'project.add': {
+        const { places, folders } = this.projectPlaces();
+        const isOne = (list: string[], p: string) => {
+          const found = list.find((x) => samePath(x, p));
+          if (!found) throw new Error('This computer does not offer this folder.');
+          return found;
+        };
+        if (a.how === 'folder') return this.addWorkspace(isOne(folders, a.folder));
+        const place = isOne(places, a.place);
+        return this.addWorkspace(
+          a.how === 'new' ? await makeProject(place, a.name) : await cloneProject(place, a.address, a.name),
+        );
+      }
       case 'workspace.branches': {
         const w = this.workspaces.find((x) => x.id === a.id);
         if (!w) return [];
@@ -1037,11 +1101,24 @@ export class Daemon {
         this.change(a.id, { title: a.title.trim(), autoTitle: false });
         return null;
       case 'agent.answer': {
-        const live = this.live.get(this.agent(a.id).id);
+        const row = this.agent(a.id);
+        const live = this.live.get(row.id);
+        const q = row.question;
+        if (q && q.id !== a.questionId) throw new Error('This question is already closed.');
+        const said = () => {
+          if (q)
+            this.room.add(row.id, 'answer', `${a.yes ? 'Yes' : 'No'}: ${q.title}${q.detail ? `\n${q.detail}` : ''}`);
+        };
+        if (a.questionId === 'trust') {
+          await this.answerTrust(row.id, a.yes);
+          said();
+          return null;
+        }
         const ok = live?.tracker
           ? live.tracker.answer(a.questionId, a.yes)
           : await live?.bridge?.call('answer', { questionId: a.questionId, yes: a.yes });
         if (!ok) throw new Error('This question is already closed.');
+        said();
         return null;
       }
       case 'layout.apply':
@@ -1095,11 +1172,8 @@ export class Daemon {
       case 'term.detach':
         await (await this.lineFor(peer)).call('detach', { id: a.id });
         return null;
-      case 'agent.talk': {
-        const { cli, session } = this.agent(a.id);
-        if (cli !== 'claude') throw new Error('Only Claude Code has a chat for now.');
-        return this.talks.read(session ?? '', a.have);
-      }
+      case 'room.read':
+        return this.room.read(a.after);
       case 'agent.say': {
         const free = (words: string) => {
           const { status } = this.agent(a.id);
@@ -1116,6 +1190,8 @@ export class Daemon {
         await sleep(150);
         // Enter would say yes to a question that came up just now.
         free('It asked something just now, so your message was not sent. It may still be in its text box.');
+        // Before Enter, because the CLI repeats the words to us at once.
+        this.room.sent(a.id, text);
         await this.host.call('write', { id: a.id, data: '\r' });
         return null;
       }
@@ -1170,6 +1246,14 @@ export class Daemon {
         this.remote.forget(a.key);
         return null;
     }
+  }
+
+  private projectPlaces() {
+    // Tests use another home folder.
+    return offer(
+      this.workspaces.map((w) => w.path),
+      process.env.AGENTICPANE_USAGE_HOME ?? os.homedir(),
+    );
   }
 
   private addWorkspace(given: string): Workspace {
@@ -1288,6 +1372,7 @@ export class Daemon {
     await this.host.call('remove', { id }).catch(() => {});
     this.agents.delete(id);
     this.store.removeAgent(id);
+    this.room.forget(id);
     this.push();
   }
 

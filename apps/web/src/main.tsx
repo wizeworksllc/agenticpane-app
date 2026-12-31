@@ -31,9 +31,10 @@ function App() {
   const computer = /^\/c\/([^/]+)$/.exec(path);
   // The same screen for both. An address with an agent shows that agent in its pane.
   const place = agent ?? computer;
+  const list = path === '/list';
   const fleet = /^\/(?:m\/([^/]+)(?:\/a\/([^/]+))?)?$/.exec(path);
   // The desk holds one line, and the Fleet screen holds all. Every other page holds none.
-  const lines = !u ? 'none' : place ? 'desk' : fleet ? 'fleet' : 'none';
+  const lines = !u ? 'none' : place ? 'desk' : fleet || list ? 'fleet' : 'none';
   useEffect(() => {
     if (lines === 'none') closeAll();
     else if (lines === 'fleet') close();
@@ -48,7 +49,7 @@ function App() {
   }
   if (path === '/computers') return <ComputersScreen />;
   const part = (i: number) => (fleet?.[i] ? decodeURIComponent(fleet[i]) : null);
-  return <FleetScreen machine={part(1)} agent={part(2)} />;
+  return <FleetScreen machine={part(1)} agent={part(2)} list={list} />;
 }
 
 void loadUser();

@@ -4,8 +4,8 @@
  */
 import type { Agent, AppState } from '@agenticpane/protocol';
 import { Button, Input } from '@wizeworks/silicaui-react';
-import { ArrowLeft, ChevronRight, Monitor, Plus, Settings2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, ChevronRight, MessagesSquare, Monitor, PanelLeft, Plus, Settings2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AgentBadge, StateLine } from '../../desktop/src/renderer/src/status.tsx';
 import { ApiError, type Computer, computers, go, signOut, user } from './api.ts';
 import { list } from './Computers.tsx';
@@ -14,10 +14,14 @@ import { DownloadCards } from './Download.tsx';
 import { Approvals, AskAccess, SetUpCard } from './FleetAccess.tsx';
 import { AgentPane, deskOf, QuestionBox } from './FleetAgent.tsx';
 import { NewAgent, whyNot } from './FleetNew.tsx';
+import { NewProject } from './FleetProject.tsx';
 import { Devices } from './Manage.tsx';
+import { follow } from './room.ts';
 import { useMoves } from './steady.ts';
 import { ago, Logo, Notice } from './ui.tsx';
 import { Verify } from './Verify.tsx';
+
+const Chat = lazy(() => import('./Chat.tsx'));
 
 interface Machine {
   computer: Computer;
@@ -110,7 +114,24 @@ function MachineGroup({ m, sel, agent }: { m: Machine; sel: boolean; agent: stri
   );
 }
 
-function MachinePane({ m, back, start }: { m: Machine; back: React.ReactNode; start: () => void }) {
+/** Follows the chat of one computer while its line is open. */
+function Follow({ c }: { c: Conn }) {
+  const { link } = c;
+  useEffect(() => follow(c), [link]);
+  return null;
+}
+
+function MachinePane({
+  m,
+  back,
+  start,
+  newProject,
+}: {
+  m: Machine;
+  back: React.ReactNode;
+  start: () => void;
+  newProject: () => void;
+}) {
   const { c } = m;
   const s = c?.state;
   const inside = c?.status === 'ready' && !!s;
@@ -161,7 +182,14 @@ function MachinePane({ m, back, start }: { m: Machine; back: React.ReactNode; st
                 )}
               </div>
               <div>
-                <h2 className="mb-1 text-lg font-bold">Projects</h2>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold">Projects</h2>
+                  {inside && !whyNot(c) && (
+                    <Button size="sm" variant="outline" color="neutral" onClick={newProject}>
+                      New project
+                    </Button>
+                  )}
+                </div>
                 {s.workspaces.length ? (
                   <ul className="divide-y divide-base-300">
                     {s.workspaces.map((w) => (
@@ -172,7 +200,7 @@ function MachinePane({ m, back, start }: { m: Machine; back: React.ReactNode; st
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm ink-idle">Add a project in AgenticPane on that computer first.</p>
+                  <p className="text-sm ink-idle">No projects on this computer.</p>
                 )}
               </div>
               {inside && <Devices c={c} />}
@@ -184,11 +212,21 @@ function MachinePane({ m, back, start }: { m: Machine; back: React.ReactNode; st
   );
 }
 
-export function FleetScreen({ machine, agent }: { machine: string | null; agent: string | null }) {
+/** On a phone the list and the rest take turns. `list` is the address of the list. */
+export function FleetScreen({
+  machine,
+  agent,
+  list: wantsList,
+}: {
+  machine: string | null;
+  agent: string | null;
+  list: boolean;
+}) {
   const [rows, setRows] = useState<Computer[] | null>(list.now.length ? list.now : null);
   const [error, setError] = useState<string | null>(null);
   const [find, setFind] = useState('');
-  const [starting, setStarting] = useState<{ first: string | null } | null>(null);
+  const [starting, setStarting] = useState<{ first: string | null; project: string | null } | null>(null);
+  const [making, setMaking] = useState<{ first: string | null } | null>(null);
   const all = conns.use();
   useEffect(() => {
     let live = true;
@@ -246,12 +284,17 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
       variant="ghost"
       color="neutral"
       aria-label="Back to the list"
-      onClick={() => go('/')}
+      onClick={() => go('/list')}
     >
       <ArrowLeft className="size-5" aria-hidden />
     </Button>
   );
   const linked = machines.flatMap((x) => (x.c ? [x.c] : []));
+  const NEW = ['unpaired', 'asking', 'refused', 'unverified'];
+  // Before the first computer is ready there is nobody to talk to, and the list says what to do.
+  const setUp = !!rows && !linked.some((c) => !NEW.includes(c.status));
+  const showList = !machine && (wantsList || setUp);
+  const news = needs.length + linked.filter((c) => NEW.includes(c.status) || c.manage?.canSetUp).length;
   // Everything that can push the questions up or down.
   useMoves(
     [
@@ -265,6 +308,25 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
   return (
     <div className="flex h-full flex-col" data-fleet>
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-base-300 bg-base-200 px-3">
+        {!machine && (
+          <Button
+            className="md:hidden"
+            shape="square"
+            variant="ghost"
+            color="neutral"
+            aria-label={showList ? 'Chat' : `Computers and agents${news ? `, ${news} need you` : ''}`}
+            onClick={() => go(showList ? '/' : '/list')}
+          >
+            {showList ? (
+              <MessagesSquare className="size-5" aria-hidden />
+            ) : (
+              <span className="relative">
+                <PanelLeft className="size-5" aria-hidden />
+                {news > 0 && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-attention" />}
+              </span>
+            )}
+          </Button>
+        )}
         <Logo />
         <span className="flex-1" />
         <Button
@@ -291,7 +353,7 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
           color="primary"
           disabled={!linked.length}
           iconStart={<Plus className="size-4" aria-hidden />}
-          onClick={() => setStarting({ first: machine })}
+          onClick={() => setStarting({ first: machine, project: null })}
         >
           New agent
         </Button>
@@ -299,7 +361,7 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label="Computers and agents"
-          className={`w-full shrink-0 flex-col gap-2 overflow-y-auto bg-base-200 p-3 md:flex md:w-80 md:border-r md:border-base-300 lg:w-96 ${machine ? 'hidden' : 'flex'}`}
+          className={`w-full shrink-0 flex-col gap-2 overflow-y-auto bg-base-200 p-3 md:flex md:w-80 md:border-r md:border-base-300 lg:w-96 ${showList ? 'flex' : 'hidden'}`}
         >
           {error && <Notice tone="error">{error}</Notice>}
           {rows?.length === 0 && (
@@ -314,6 +376,17 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
               </div>
               <DownloadCards />
             </>
+          )}
+          {machines.length > 0 && (
+            <button
+              type="button"
+              aria-current={!machine}
+              className={`flex min-h-12 w-full shrink-0 items-center gap-2.5 rounded-field px-2 text-left font-bold ${machine ? 'hover:bg-base-300' : 'bg-primary/25 max-md:bg-base-300'}`}
+              onClick={() => go('/')}
+            >
+              <MessagesSquare className="size-4 shrink-0" aria-hidden />
+              Chat with all agents
+            </button>
           )}
           {machines.length > 0 && (
             <Input
@@ -365,23 +438,59 @@ export function FleetScreen({ machine, agent }: { machine: string | null; agent:
             </>
           )}
         </nav>
-        <main className={`min-w-0 flex-1 md:flex ${machine ? 'flex' : 'hidden'}`}>
+        <main className={`min-w-0 flex-1 md:flex ${showList ? 'hidden' : 'flex'}`}>
           {a && m?.c ? (
             <AgentPane key={`${m.computer.id} ${a.id}`} c={m.c} a={a} back={back} />
           ) : m ? (
-            <MachinePane m={m} back={back} start={() => setStarting({ first: m.computer.id })} />
+            <MachinePane
+              m={m}
+              back={back}
+              start={() => setStarting({ first: m.computer.id, project: null })}
+              newProject={() => setMaking({ first: m.computer.id })}
+            />
+          ) : !machine ? (
+            <Suspense>
+              <Chat all={linked} start={() => setStarting({ first: null, project: null })} />
+            </Suspense>
           ) : (
             <div className="grid flex-1 place-items-center p-6 text-center ink-idle">
               <div>
-                {machine && rows ? back : null}
+                {back}
                 <Monitor className="mx-auto mb-3 size-10" aria-hidden />
-                {machine && rows ? 'This computer is not in your account.' : 'Pick a computer or an agent.'}
+                {rows ? 'This computer is not in your account.' : 'Loading…'}
               </div>
             </div>
           )}
         </main>
       </div>
-      {starting && <NewAgent all={linked} first={starting.first} close={() => setStarting(null)} />}
+      {linked
+        .filter((c) => c.status === 'ready')
+        .map((c) => (
+          <Follow key={c.computer.id} c={c} />
+        ))}
+      {starting && (
+        <NewAgent
+          all={linked}
+          first={starting.first}
+          firstProject={starting.project}
+          close={() => setStarting(null)}
+          newProject={(first) => {
+            setStarting(null);
+            setMaking({ first });
+          }}
+        />
+      )}
+      {making && (
+        <NewProject
+          all={linked}
+          first={making.first}
+          close={() => setMaking(null)}
+          done={(first, project) => {
+            setMaking(null);
+            setStarting({ first, project });
+          }}
+        />
+      )}
       <Approvals all={linked} />
     </div>
   );

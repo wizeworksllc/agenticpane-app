@@ -25,6 +25,13 @@ export interface BridgeEvent extends Tracked {
   step?: HookEvent | null;
 }
 
+/** Something that was said in the conversation. */
+export interface BridgeSaid {
+  ev: 'said';
+  kind: 'you' | 'agent';
+  text: string;
+}
+
 export function codexArgs(o: { port: number; resume: string | null; task: string }): string[] {
   const remote = ['--remote', `ws://127.0.0.1:${o.port}`, '--remote-auth-token-env', CODEX_TOKEN_ENV];
   if (o.resume) return ['resume', ...remote, o.resume];
@@ -66,6 +73,17 @@ export function plainCommand(c: string): string {
 
 // biome-ignore lint/suspicious/noExplicitAny: messages from Codex, read with care
 type Rpc = any;
+
+/** The words in one finished item of the user's conversation. */
+export function codexWords(m: Rpc, threadId: string | null): Omit<BridgeSaid, 'ev'> | null {
+  const p = m?.params;
+  if (m?.method !== 'item/completed' || !threadId || p?.threadId !== threadId) return null;
+  const { item } = p;
+  if (item?.type === 'agentMessage' && typeof item.text === 'string') return { kind: 'agent', text: item.text };
+  if (item?.type !== 'userMessage' || !Array.isArray(item.content)) return null;
+  const words = item.content.filter((c: Rpc) => c?.type === 'text' && typeof c.text === 'string');
+  return { kind: 'you', text: words.map((c: Rpc) => c.text).join('\n') };
+}
 
 /**
  * What Codex does, as the same kind of event that Claude Code sends to its hooks.
