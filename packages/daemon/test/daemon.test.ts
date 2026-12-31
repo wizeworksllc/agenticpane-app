@@ -46,7 +46,7 @@ console.log('ARGS ' + args.filter((a) => /^--(resume|session-id)$/.test(a)).join
   await call({ hook_event_name: 'UserPromptSubmit', prompt: args.at(-1) }); title('◐ Adding a package');
   const r = await call({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'pnpm add ws' } }).catch(() => ({}));
   console.log('ANSWER ' + (r.hookSpecificOutput?.decision.behavior ?? 'none'));
-  await call({ hook_event_name: 'Stop', agent_id: 'helper', last_assistant_message: 'not for the person' }).catch(() => {});
+  await call({ hook_event_name: 'SubagentStop', agent_id: 'helper', last_assistant_message: 'not for the person' }).catch(() => {});
   await call({ hook_event_name: 'Stop', last_assistant_message: 'I added **ws**.' }).catch(() => {}); title('✳ Adding a package');
 })();
 `;
