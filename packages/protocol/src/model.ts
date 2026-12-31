@@ -46,22 +46,29 @@ export interface Agent {
   worktree?: Worktree | null;
 }
 
-/** One thing in the conversation with an agent. */
-export interface TalkItem {
-  id: string;
-  kind: 'you' | 'agent' | 'tool' | 'note';
-  /** For a tool only a few words, such as `Runs pnpm test`. The words of the agent are Markdown. */
+/** One message in the chat with all agents. It never changes. */
+export interface RoomItem {
+  /** Its number on that computer. A later one is higher. */
+  n: number;
+  agentId: string;
+  /** `answer`: what the person said to a question. The words of the agent are Markdown. */
+  kind: 'you' | 'agent' | 'answer' | 'note';
   text: string;
   at: number;
-  /** The tool gave an error. */
-  failed?: boolean;
 }
-export interface Talk {
-  /** Send it back with the next look. When nothing changed, the answer is null. */
-  tag: string;
-  items: TalkItem[];
-  /** There is more before the first item. */
+export interface RoomPage {
+  /** The oldest first. */
+  items: RoomItem[];
+  /** There are older ones that are not here. */
   more: boolean;
+  /** The clock of that computer, to put the messages of all computers in order. */
+  now: number;
+}
+
+/** Where a new project can go, and the git projects there that AgenticPane does not have yet. All are full paths. */
+export interface ProjectPlaces {
+  places: string[];
+  folders: string[];
 }
 
 /** A git worktree that AgenticPane made: a separate folder on its own branch. */

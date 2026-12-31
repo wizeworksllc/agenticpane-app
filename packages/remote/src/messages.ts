@@ -78,7 +78,7 @@ export const REMOTE_OPS: Record<string, Right> = {
   'review.file': 'see',
   'usage.read': 'see',
   // The same words are in the terminal, which this right shows too.
-  'agent.talk': 'see',
+  'room.read': 'see',
   'usage.agents': 'see',
   'term.attach': 'see',
   'term.detach': 'see',
@@ -96,6 +96,9 @@ export const REMOTE_OPS: Record<string, Right> = {
   'agent.say': 'type',
   'term.image': 'type',
   'agent.start': 'start',
+  /** Only in the places that the computer offers. */
+  'project.places': 'start',
+  'project.add': 'start',
   'agent.resume': 'start',
   'agent.restart': 'start',
   'agent.stop': 'stop',

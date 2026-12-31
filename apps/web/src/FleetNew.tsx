@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  Input,
   SelectableCard,
   Switch,
   Textarea,
@@ -13,6 +14,7 @@ import { useState } from 'react';
 import { go } from './api.ts';
 import type { Conn } from './connect.ts';
 import { useDo } from './Manage.tsx';
+import { addressTo } from './room.ts';
 import { Notice } from './ui.tsx';
 
 /** Why no agent can start there, or null. */
@@ -21,22 +23,36 @@ export function whyNot(c: Conn): string | null {
   if (c.status === 'unverified') return 'Not checked yet';
   if (c.status !== 'ready' || !c.state) return 'Not connected';
   if (!c.rights?.start) return 'Not allowed to start';
-  if (!c.state.workspaces.length) return 'No projects yet';
   return null;
 }
 
-export function NewAgent({ all, first, close }: { all: Conn[]; first: string | null; close: () => void }) {
+export function NewAgent({
+  all,
+  first,
+  firstProject,
+  close,
+  newProject,
+}: {
+  all: Conn[];
+  first: string | null;
+  firstProject: string | null;
+  close: () => void;
+  newProject: (computer: string) => void;
+}) {
   const [machine, setMachine] = useState(
     () =>
       all.find((c) => c.computer.id === first && !whyNot(c))?.computer.id ?? all.find((c) => !whyNot(c))?.computer.id,
   );
-  const [project, setProject] = useState<string | null>(null);
+  const [project, setProject] = useState(firstProject);
+  const [name, setName] = useState('');
   const [cli, setCli] = useState<CliId | null>(null);
   const [task, setTask] = useState('');
   const [own, setOwn] = useState(true);
   const d = useDo();
   const c = all.find((x) => x.computer.id === machine && !whyNot(x));
-  const w = c?.state?.workspaces.find((x) => x.id === project) ?? c?.state?.workspaces[0];
+  const projects = c?.state?.workspaces ?? [];
+  // Never another project than the picked one: a new one comes a moment later.
+  const w = project ? projects.find((x) => x.id === project) : projects[0];
   // A browser starts only the agent tools, never a plain terminal.
   const tools = (c?.state?.clis ?? []).filter((x) => x.id !== 'shell');
   const tool = tools.find((x) => x.id === cli && x.found) ?? tools.find((x) => x.found);
@@ -46,10 +62,12 @@ export function NewAgent({ all, first, close }: { all: Conn[]; first: string | n
       workspaceId: w.id,
       cli: tool.id,
       task: task.trim(),
+      title: name.trim(),
       place: own && w.branch ? 'worktree' : 'project',
     });
     close();
-    go(`/m/${encodeURIComponent(c.computer.id)}/a/${encodeURIComponent(a.id)}`);
+    addressTo.set({ computer: c.computer.id, agent: a.id });
+    go('/');
   };
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
@@ -88,24 +106,43 @@ export function NewAgent({ all, first, close }: { all: Conn[]; first: string | n
               })}
             </div>
           </fieldset>
-          {c && w && (
-            <>
-              <label htmlFor="fleet-project">
-                <span className="mb-1.5 block font-semibold">Project</span>
+          {c && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="fleet-project" className="font-semibold">
+                  Project
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  color="neutral"
+                  onClick={() => newProject(c.computer.id)}
+                >
+                  New project
+                </Button>
+              </div>
+              {projects.length > 0 ? (
                 <select
                   id="fleet-project"
                   className="h-11 w-full rounded-field border border-base-300 bg-base-100 px-3 text-base"
-                  value={w.id}
+                  value={w?.id ?? ''}
                   onChange={(e) => setProject(e.target.value)}
                 >
-                  {c.state!.workspaces.map((x) => (
+                  {projects.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
                       {x.branch ? ` (${x.branch})` : ''}
                     </option>
                   ))}
                 </select>
-              </label>
+              ) : (
+                <Notice>This computer has no projects yet. Make the first one.</Notice>
+              )}
+            </div>
+          )}
+          {c && w && (
+            <>
               <fieldset>
                 <legend className="mb-1.5 font-semibold">Tool</legend>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -136,6 +173,17 @@ export function NewAgent({ all, first, close }: { all: Conn[]; first: string | n
                   placeholder="What should it do?"
                   value={task}
                   onChange={(e) => setTask(e.target.value)}
+                />
+              </label>
+              <label htmlFor="fleet-name">
+                <span className="mb-1.5 block font-semibold">Name (optional)</span>
+                <Input
+                  id="fleet-name"
+                  className="w-full text-base"
+                  placeholder="You tag the agent by this name"
+                  maxLength={60}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
               </label>
               {w.branch && (

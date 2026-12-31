@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Agent, Workspace } from '@agenticpane/protocol';
+import type { Agent, RoomItem, Workspace } from '@agenticpane/protocol';
 
 export type WorkspaceRow = Omit<Workspace, 'branch'>;
 
@@ -25,7 +25,13 @@ const MIGRATIONS = [
    CREATE TABLE agents (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
      at INTEGER NOT NULL, data TEXT NOT NULL);
    CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  `CREATE TABLE said (n INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, kind TEXT NOT NULL,
+     text TEXT NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX said_agent ON said (agent_id);`,
 ];
+
+/** The chat keeps this many messages. */
+const SAID_MAX = 5000;
 
 export class Store {
   private db: DatabaseSync;
@@ -68,6 +74,21 @@ export class Store {
   }
   removeAgent(id: string) {
     this.db.prepare('DELETE FROM agents WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM said WHERE agent_id = ?').run(id);
+  }
+
+  addSaid(i: Omit<RoomItem, 'n'>): number {
+    const r = this.db
+      .prepare('INSERT INTO said (agent_id, kind, text, at) VALUES (?, ?, ?, ?)')
+      .run(i.agentId, i.kind, i.text, i.at);
+    const n = Number(r.lastInsertRowid);
+    this.db.prepare('DELETE FROM said WHERE n <= ?').run(n - SAID_MAX);
+    return n;
+  }
+  said(after: number, max: number): RoomItem[] {
+    return this.db
+      .prepare('SELECT n, agent_id AS agentId, kind, text, at FROM said WHERE n > ? ORDER BY n DESC LIMIT ?')
+      .all(after, max) as unknown as RoomItem[];
   }
 
   get<T>(key: string): T | null {

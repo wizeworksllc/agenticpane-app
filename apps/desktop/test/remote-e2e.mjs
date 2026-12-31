@@ -14,6 +14,7 @@ import { _electron, chromium } from 'playwright-core';
 import { RemoteLink } from '../../../packages/daemon/src/remote.ts';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
 import { startCloud } from '../../cloud/src/server.ts';
+import { targetsOf } from '../../web/src/tags.ts';
 import { keepLinks } from './keep-links.mjs';
 
 keepLinks();
@@ -168,6 +169,13 @@ try {
 
   let agent;
   let w;
+  /** Every byte that reached the agent. */
+  const typedIn = () =>
+    fs
+      .readFileSync(stdinLog, 'utf8')
+      .split('\n')
+      .filter((l) => l && !l.includes('resize'))
+      .map((l) => JSON.parse(l));
   await step('an agent asks a question on the computer', async () => {
     w = await call('workspace.add', { path: project });
     agent = await call('agent.start', {
@@ -766,8 +774,9 @@ try {
     );
     assert.deepEqual(out, [], `${what}: these hang off the side`);
     const logo = await page.locator('[data-fleet] > header a').evaluate((a) => {
-      const next = a.parentElement.querySelector('button').getBoundingClientRect();
-      return a.lastElementChild.getBoundingClientRect().right <= next.left;
+      const mine = a.lastElementChild.getBoundingClientRect();
+      const row = [...a.parentElement.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
+      return row.every((r) => !r.width || r.left >= mine.right || r.right <= a.getBoundingClientRect().left);
     });
     assert.ok(logo, `${what}: the logo does not run into the buttons`);
   };
@@ -817,7 +826,7 @@ try {
       handle: async (op, args) => {
         if (op === 'state') return miniState;
         // What an AgenticPane from before the chat says.
-        if (op === 'agent.talk') throw new Error('This browser is not allowed to do that.');
+        if (/^(room|project)\./.test(op)) throw new Error('This browser is not allowed to do that.');
         if (op === 'agent.answer') answered.push(args);
         if (op === 'agent.start') {
           started.push(args);
@@ -951,54 +960,125 @@ try {
     await page.getByRole('searchbox', { name: 'Find an agent or project' }).fill('add ws');
     await page.locator(`[data-fleet-row="${agent.id}"]`).click();
     const pane = page.locator(`[data-fleet-agent="${agent.id}"]`);
-    const chat = pane.locator('[data-chat-box]');
-    await chat.locator('[data-chat="you"]').getByText('ask for the ws package').waitFor();
-    await chat.locator('[data-chat="tool"]').getByText('Reads store.ts').waitFor();
-    assert.ok(
-      !(await chat.innerText()).includes('secret'),
-      'its thoughts and what its tools read stay on the computer',
-    );
+    const rows = pane.locator('.xterm-rows');
+    await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the live terminal');
     fs.writeFileSync(stdinLog, '');
     await pane.getByRole('textbox', { name: 'Message' }).fill('first line\nsecond line');
     await page.screenshot({ path: path.join(shots, '24-fleet-agent.png') });
     await allFits('a tablet held tall');
     await pane.getByRole('button', { name: 'Send' }).click();
-    const got = () =>
-      fs
-        .readFileSync(stdinLog, 'utf8')
-        .split('\n')
-        .filter((l) => l && !l.includes('resize'))
-        .map((l) => JSON.parse(l));
-    await until(() => got().at(-1) === '\r', 'Enter comes last');
-    assert.equal(got().join(''), '\x1b[200~first line\nsecond line\x1b[201~\r');
+    await until(() => typedIn().at(-1) === '\r', 'Enter comes last');
+    assert.equal(typedIn().join(''), '\x1b[200~first line\nsecond line\x1b[201~\r');
     assert.equal(await pane.getByRole('textbox', { name: 'Message' }).inputValue(), '', 'the box is empty again');
-    await chat.locator('[data-chat="you"]').getByText('second line').waitFor();
-    const words = chat.locator('[data-chat="agent"]').last();
-    await words.locator('strong').getByText('Two things').waitFor();
-    assert.equal(await words.locator('table').count(), 1);
-    assert.equal(await words.locator('img').count(), 0, 'no picture is loaded');
-    assert.equal(await words.locator('a[href^="javascript"]').count(), 0);
-    assert.equal(await page.evaluate(() => window.hacked), undefined);
-    await until(
-      () => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4),
-      'the newest words are in view',
-    );
-    await page.screenshot({ path: path.join(shots, '24b-fleet-chat.png') });
-    await allFits('the chat on a tablet');
-    const tablet = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 780 });
-    await sleep(300);
-    await page.screenshot({ path: path.join(shots, '24c-fleet-chat-phone.png') });
-    await allFits('the chat on a phone');
-    await page.setViewportSize(tablet);
-    await pane.getByRole('button', { name: 'Terminal', exact: true }).click();
-    const rows = pane.locator('.xterm-rows');
-    await until(async () => (await rows.textContent())?.includes('You said: allow'), 'the live terminal');
     await pane.getByRole('button', { name: 'Changes' }).click();
     await pane.locator('[data-fleet-file="notes.md"]').getByText('two').waitFor();
     await page.screenshot({ path: path.join(shots, '25-fleet-changes.png') });
     assert.equal(await size(), before, 'Fleet never changes the size on the computer');
     await page.getByRole('searchbox', { name: 'Find an agent or project' }).fill('');
+  });
+
+  await step('Chat: tag an agent with help, write to it, and read its answer', async () => {
+    await page.getByRole('button', { name: 'Chat with all agents' }).click();
+    const chat = page.locator('[data-chat-page]');
+    const box = chat.getByRole('combobox', { name: 'Message' });
+    await chat.locator('[data-chat="you"]').getByText('second line').waitFor();
+    await chat.getByText('Update AgenticPane on Mini 2 to see its messages here.').waitFor();
+    assert.ok((await chat.locator('[data-chat="answer"]').first().innerText()).includes('You said Yes'));
+    const all = targetsOf([{ id: 'here', name: os.hostname(), state: await call('state') }]);
+    const { tag } = all.find((t) => t.agent.id === agent.id);
+    const other = all.find((t) => t.agent.title === 'Add ws again').tag;
+
+    // Nothing goes out without a tag.
+    await box.fill('hello');
+    assert.ok(await chat.getByRole('button', { name: 'Send' }).isDisabled(), 'it needs somebody to send to');
+    await box.fill('');
+    await box.pressSequentially('@add-ws');
+    const list = chat.getByRole('listbox');
+    await list.getByRole('option').first().waitFor();
+    await sleep(200);
+    await page.screenshot({ path: path.join(shots, '24b-chat-suggestions.png') });
+    await box.press('Escape');
+    assert.equal(await list.count(), 0);
+    await box.fill('');
+    await box.pressSequentially(`@${tag.split(':')[1]}`);
+    await list.locator(`[data-hint="${tag}"]`).waitFor();
+    while ((await list.locator('[aria-selected="true"]').getAttribute('data-hint')) !== tag)
+      await box.press('ArrowDown');
+    await box.press('Enter');
+    assert.equal(await box.inputValue(), `@${tag} `);
+    fs.writeFileSync(stdinLog, '');
+    await box.pressSequentially('tell me the time');
+    await box.press('Enter');
+    await until(() => typedIn().at(-1) === '\r', 'it reaches the agent');
+    assert.equal(typedIn().join(''), 'tell me the time\r', 'without the tag');
+    await chat.locator('[data-chat="you"]').getByText('tell me the time').waitFor();
+    assert.equal(await box.inputValue(), `@${tag} `, 'the next message goes to the same agent');
+    const answer = chat.locator(`[data-chat-from="${tag}"]`).last();
+    await answer.locator('strong').getByText('Two things').waitFor();
+    assert.equal(await answer.locator('table').count(), 1);
+    assert.equal(await answer.locator('img').count(), 0, 'no picture is loaded');
+    assert.equal(await answer.locator('a[href^="javascript"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.hacked), undefined);
+    await until(
+      () => chat.locator('[data-chat-box]').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4),
+      'the newest words are in view',
+    );
+    await page.screenshot({ path: path.join(shots, '24c-chat.png') });
+    await allFits('the chat on a tablet');
+
+    // One message to two agents is one message in the chat.
+    await box.fill(`@${tag} @${other} both of you`);
+    await chat.getByRole('button', { name: 'Send' }).click();
+    const both = chat.locator('[data-chat="you"]').filter({ hasText: 'both of you' });
+    await until(
+      async () => (await both.count()) === 1 && (await both.getByRole('button').count()) === 2,
+      'one message to two',
+    );
+    // An agent that asks something gets no message, and the words stay in the box.
+    await box.fill('@Mini-2:speed-up-checkout wait');
+    await box.press('Escape');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await chat.getByRole('alert').getByText('Answer that first').waitFor();
+    assert.equal(await box.inputValue(), '@Mini-2:speed-up-checkout wait');
+    await box.fill('');
+    const tablet = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 780 });
+    await box.pressSequentially('@');
+    await list.getByRole('option').first().waitFor();
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '24d-chat-phone.png') });
+    await allFits('the chat on a phone');
+    await list.locator(`[data-hint="${tag}"]`).tap();
+    assert.equal(await box.inputValue(), `@${tag} `, 'a finger picks one too');
+    await box.fill('');
+    await page.setViewportSize(tablet);
+  });
+
+  await step('Fleet: make a project on a computer from the browser', async () => {
+    const name = (await call('remote.status')).computerName ?? os.hostname();
+    const group = page
+      .locator('[data-fleet-machine]')
+      .filter({ hasNot: page.locator('[data-fleet-row="m1"]') })
+      .first();
+    await group.getByRole('button').first().click();
+    await page.locator('[data-fleet-machine-page]').getByRole('button', { name: 'New project' }).click();
+    const d = page.locator('[data-fleet-project]');
+    await d.locator('#project-place').waitFor();
+    await d.locator('#project-name').fill('lab');
+    await sleep(300);
+    await page.screenshot({ path: path.join(shots, '25b-new-project.png') });
+    await allFits('the window for a new project');
+    await d.getByRole('button', { name: 'Create' }).click();
+    const made = await until(async () => (await call('state')).workspaces.find((x) => x.name === 'lab'), `on ${name}`);
+    assert.equal(made.branch, 'main');
+    // It goes on to the first agent in the new project.
+    const start = page.locator('[data-fleet-new]');
+    await until(
+      async () => (await start.locator('#fleet-project').inputValue()) === made.id,
+      'the new project is picked',
+    );
+    await start.getByRole('button', { name: 'Cancel' }).click();
+    await call('workspace.remove', { id: made.id });
   });
 
   await step('Fleet: start an agent on the other computer', async () => {
@@ -1011,10 +1091,16 @@ try {
     await page.screenshot({ path: path.join(shots, '26-fleet-new.png') });
     await d.getByRole('button', { name: 'Start' }).click();
     await d.waitFor({ state: 'detached' });
-    assert.deepEqual(started, [{ workspaceId: 'mw', cli: 'claude', task: 'Make checkout faster', place: 'worktree' }]);
-    await page.locator('[data-fleet-agent="m1"]').waitFor();
-    // This computer acts like an older AgenticPane, which has no chat.
-    await page.getByText('Update AgenticPane on this computer to see the chat here.').waitFor();
+    assert.deepEqual(started, [
+      { workspaceId: 'mw', cli: 'claude', task: 'Make checkout faster', title: '', place: 'worktree' },
+    ]);
+    const box = page.locator('[data-chat-page]').getByRole('combobox', { name: 'Message' });
+    await until(
+      async () => (await box.inputValue()) === '@Mini-2:speed-up-checkout ',
+      'the chat writes to the new agent',
+    );
+    await box.fill('');
+    await page.locator('[data-fleet-row="m1"]').click();
     await page.locator('[data-fleet-agent="m1"] .xterm-rows').waitFor();
   });
 
