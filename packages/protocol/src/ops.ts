@@ -10,6 +10,7 @@ import {
   type FolderStatus,
   type LandPlan,
   type Machine,
+  type ProjectImage,
   type ProjectPlaces,
   type RemoteStatus,
   type Review,
@@ -57,6 +58,27 @@ export const OPS = {
     }),
     z.object({ how: z.literal('folder'), folder: z.string().max(4096) }),
   ]),
+  /** The name and the look. Without `image` the picture stays as it is. */
+  'project.edit': z.object({
+    id,
+    name: z.string().trim().min(1).max(60),
+    look: z.object({
+      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      pattern: z.number().int().min(0).max(7),
+      kind: z.enum(['letters', 'icon', 'image']),
+      text: z.string().max(4),
+      icon: z.string().regex(/^[a-z-]{0,20}$/),
+    }),
+    image: z
+      .object({
+        type: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+        data: z.base64().min(1).max(200_000),
+      })
+      .optional(),
+  }),
+  'project.image': z.object({ id }),
+  /** The person moved or renamed the folder of a project. This moves no files. */
+  'project.folder': z.object({ id, folder: z.string().trim().min(1).max(4096) }),
   /** Another place in the list. The index is the place before which it lands, counted with itself still there. */
   'workspace.move': z.object({ id, index: z.number().int().min(0) }),
   'workspace.branches': z.object({ id, folder: z.string().max(4096).optional() }),
@@ -177,6 +199,9 @@ interface OpResults {
   'room.read': RoomPage;
   'project.places': ProjectPlaces;
   'project.add': Workspace;
+  'project.edit': Workspace;
+  'project.folder': Workspace;
+  'project.image': ProjectImage | null;
   'review.files': Review;
   'review.file': FileDiff;
   'worktree.plan': LandPlan;

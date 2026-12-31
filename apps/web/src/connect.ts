@@ -1,6 +1,6 @@
 /**
  * The open lines to your computers, each with its state. A line connects again when it breaks.
- * The Fleet screen holds a line to every computer. The desk shows one of them: `conn` is that one.
+ * The grid of the web app holds a line to every computer. The desk shows one of them: `conn` is that one.
  */
 import type { AppState, DaemonEvent } from '@agenticpane/protocol';
 import { ComputerLine, fromHex, type ManageStatus, RELAY_PATHS, type Rights, type Socket } from '@agenticpane/remote';
@@ -199,7 +199,11 @@ export class Link {
 // ---------- every open line
 
 const pool = new Map<string, Link>();
-/** All open lines, for the Fleet screen. */
+/** Its own name counts only after the person said that this computer is theirs. */
+export const nameOfConn = (c: Pick<Conn, 'rights' | 'line' | 'computer'>) =>
+  (c.rights && c.line?.computerName) || c.computer.name;
+
+/** All open lines, for the grid of the web app. */
 export const conns = cell<Conn[]>([]);
 const tell = () => conns.set([...pool.values()].map((l) => l.now.get()));
 
@@ -263,7 +267,7 @@ export function open(computer: Computer) {
   show();
 }
 
-/** Leaves the desk. The Fleet screen can go on with the same line. */
+/** Leaves the desk. The grid of the web app can go on with the same line. */
 export const close = () => leave?.();
 export const closeAll = () => {
   close();

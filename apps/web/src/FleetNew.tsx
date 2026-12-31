@@ -12,9 +12,8 @@ import {
 } from '@wizeworks/silicaui-react';
 import { useState } from 'react';
 import { go } from './api.ts';
-import type { Conn } from './connect.ts';
+import { type Conn, nameOfConn } from './connect.ts';
 import { useDo } from './Manage.tsx';
-import { addressTo } from './room.ts';
 import { Notice } from './ui.tsx';
 
 /** Why no agent can start there, or null. */
@@ -66,8 +65,7 @@ export function NewAgent({
       place: own && w.branch ? 'worktree' : 'project',
     });
     close();
-    addressTo.set({ computer: c.computer.id, agent: a.id });
-    go('/');
+    go(`/m/${encodeURIComponent(c.computer.id)}/a/${encodeURIComponent(a.id)}`);
   };
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
@@ -99,7 +97,7 @@ export function NewAgent({
                     }}
                     className={`px-3 py-2.5 ${no ? 'opacity-60' : ''}`}
                   >
-                    <strong className="block truncate">{x.line?.computerName ?? x.computer.name}</strong>
+                    <strong className="block truncate">{nameOfConn(x)}</strong>
                     <span className="text-sm ink-idle">{no ?? (busy ? `${busy} active` : 'Free')}</span>
                   </SelectableCard>
                 );
@@ -180,7 +178,7 @@ export function NewAgent({
                 <Input
                   id="fleet-name"
                   className="w-full text-base"
-                  placeholder="You tag the agent by this name"
+                  placeholder="A short name for its card"
                   maxLength={60}
                   value={name}
                   onChange={(e) => setName(e.target.value)}

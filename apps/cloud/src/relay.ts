@@ -18,7 +18,7 @@ const CHECK_MS = 60_000;
 /** Messages a browser may send before its computer joins: the hello, and not much more. */
 const EARLY_MAX = 8;
 const HIGH_WATER = 4 * 1024 * 1024;
-/** The Fleet screen opens one for each computer, on each device of the person. */
+/** The grid of the web app opens one for each computer, on each device of the person. */
 const CHANNELS_PER_USER = 100;
 
 interface Computer {

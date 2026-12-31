@@ -1,5 +1,5 @@
 /**
- * What you and the agents of this computer said to each other, for the one chat of the web app.
+ * What you and the agents of this computer said to each other, for the cards of the web app.
  * It is a record: each message is written down when it is said, and never changes. So going back in a conversation of
  * Claude Code does not change it. Only the words of the person and the last answer of each turn are kept: never the
  * thinking, and never what a tool reads. The words of an agent go when the agent is removed.

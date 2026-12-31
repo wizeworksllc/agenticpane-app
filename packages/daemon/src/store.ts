@@ -28,7 +28,11 @@ const MIGRATIONS = [
   `CREATE TABLE said (n INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, kind TEXT NOT NULL,
      text TEXT NOT NULL, at INTEGER NOT NULL);
    CREATE INDEX said_agent ON said (agent_id);`,
+  'ALTER TABLE workspaces ADD COLUMN look TEXT;',
 ];
+
+/** The picture of a project. */
+export const imageKey = (workspaceId: string) => `project-image:${workspaceId}`;
 
 /** The chat keeps this many messages. */
 const SAID_MAX = 5000;
@@ -45,12 +49,23 @@ export class Store {
   }
 
   workspaces(): WorkspaceRow[] {
-    return this.db.prepare('SELECT id, name, path FROM workspaces ORDER BY at, id').all() as unknown as WorkspaceRow[];
+    const rows = this.db.prepare('SELECT id, name, path, look FROM workspaces ORDER BY at, id').all() as {
+      id: string;
+      name: string;
+      path: string;
+      look: string | null;
+    }[];
+    return rows.map((r) => ({ ...r, look: r.look ? JSON.parse(r.look) : null }));
   }
   saveWorkspace(w: WorkspaceRow) {
     this.db
       .prepare('INSERT INTO workspaces (id, name, path, at) VALUES (?, ?, ?, ?)')
       .run(w.id, w.name, w.path, Date.now());
+  }
+  changeWorkspace(w: WorkspaceRow) {
+    this.db
+      .prepare('UPDATE workspaces SET name = ?, path = ?, look = ? WHERE id = ?')
+      .run(w.name, w.path, w.look ? JSON.stringify(w.look) : null, w.id);
   }
   /** New workspaces get the time as their place, so they always come after these. */
   orderWorkspaces(ids: string[]) {
@@ -59,6 +74,7 @@ export class Store {
   }
   removeWorkspace(id: string) {
     this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM kv WHERE key = ?').run(imageKey(id));
   }
 
   agents(): AgentRow[] {

@@ -71,6 +71,15 @@ export function ComputersScreen() {
               </span>
             </button>
             <Button
+              size="sm"
+              variant="ghost"
+              color="neutral"
+              aria-label={`Details of ${c.name}`}
+              onClick={() => go(`/m/${encodeURIComponent(c.id)}`)}
+            >
+              Details
+            </Button>
+            <Button
               className="mr-2"
               size="sm"
               shape="square"

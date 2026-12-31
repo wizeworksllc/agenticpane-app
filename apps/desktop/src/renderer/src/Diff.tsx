@@ -1,4 +1,4 @@
-/** The changed lines of a file, in one column. The review of the desktop app and the Fleet screen both show them. */
+/** The changed lines of a file, in one column. The review of the desktop app and the grid of the web app both show them. */
 import type { ChangedFile, DiffLine, FileDiff } from '@agenticpane/protocol';
 
 export const KIND: Record<ChangedFile['kind'], { mark: string; word: string; ink: string }> = {

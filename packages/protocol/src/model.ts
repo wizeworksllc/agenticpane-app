@@ -16,10 +16,31 @@ export interface Question {
 
 export interface Workspace {
   id: string;
+  /** Starts as the name of the folder. The person can change it, and the folder keeps its own name. */
   name: string;
   path: string;
   /** The git branch, or null when the folder is not in git. */
   branch: string | null;
+  /** Null until the person changes it. Then the look comes from the name. */
+  look?: ProjectLook | null;
+}
+
+/** How a project looks in a list. */
+export interface ProjectLook {
+  /** As `#rrggbb`. */
+  color: string;
+  /** One of the patterns behind the letters or the icon. */
+  pattern: number;
+  kind: 'letters' | 'icon' | 'image';
+  text: string;
+  icon: string;
+  /** Names the picture, so that a view asks for it only once (`project.image`). */
+  image: string | null;
+}
+export interface ProjectImage {
+  type: 'image/png' | 'image/jpeg' | 'image/webp';
+  /** Base64. */
+  data: string;
 }
 
 export interface Agent {
@@ -93,7 +114,10 @@ export interface Machine {
   id: string;
   name: string;
   here: boolean;
+  /** What it looks like, for its picture. Missing until the computer knows. */
+  kind?: MachineKind;
 }
+export type MachineKind = 'mini' | 'desktop' | 'laptop';
 
 export interface Branch {
   name: string;

@@ -278,6 +278,72 @@ describe('daemon', () => {
     expect((await c.call('room.read', {})).items).toEqual([]);
   });
 
+  it('changes the name, the look and the folder of a project, and the copies of agents go with it', async () => {
+    startDaemon();
+    const c = await connect();
+    // The computer offers the folder around a project that it knows.
+    await c.call('workspace.add', { path: project });
+    const made = await c.call('project.add', { how: 'new', place: root, name: 'profiler' });
+    const other = await c.call('project.add', { how: 'new', place: root, name: 'other' });
+    const { id } = await c.call<Agent>('agent.start', {
+      workspaceId: made.id,
+      cli: 'claude',
+      task: 'add ws',
+      place: 'worktree',
+    });
+    const look = { color: '#1864ab', pattern: 3, kind: 'image' as const, text: 'WL', icon: 'lens' };
+    const image = { type: 'image/png' as const, data: 'iVBORw0KGgo=' };
+    const named = await c.call('project.edit', { id: made.id, name: ' WizeLens ', look, image });
+    expect(named).toMatchObject({ name: 'WizeLens', path: made.path, look });
+    expect(named.look!.image).toMatch(/^[0-9a-f]{16}$/);
+    // Without a new picture the old one stays.
+    const again = await c.call('project.edit', { id: made.id, name: 'WizeLens', look: { ...look, kind: 'icon' } });
+    expect(again.look!.image).toBe(named.look!.image);
+    expect(await c.call('project.image', { id: made.id })).toEqual(image);
+    await expect(c.call('project.edit', { id: made.id, name: 'x', look: { ...look, color: 'red' } })).rejects.toThrow();
+
+    const next = path.join(path.dirname(made.path), 'wizelens');
+    await expect(c.call('project.folder', { id: made.id, folder: next })).rejects.toThrow('Move or rename the folder');
+    await expect(c.call('project.folder', { id: made.id, folder: 'wizelens' })).rejects.toThrow('whole path');
+    await expect(c.call('project.folder', { id: made.id, folder: other.path })).rejects.toThrow('already uses');
+    await c.call('workspace.remove', { id: other.id });
+    await expect(c.call('project.folder', { id: made.id, folder: other.path })).rejects.toThrow('another project');
+    // Windows does not let anybody rename a folder while a program works in it. The copy is another folder.
+    const copy = (await agentIn(c, id)).worktree!;
+    const link = () => fs.readFileSync(path.join(copy.folder, '.git'), 'utf8');
+    const before = link();
+    fs.cpSync(made.path, next, { recursive: true });
+    await expect(c.call('project.folder', { id: made.id, folder: next })).rejects.toThrow('do not copy it');
+    expect(link()).toBe(before);
+    fs.rmSync(next, { recursive: true });
+    fs.renameSync(made.path, next);
+    const moved = await c.call('project.folder', { id: made.id, folder: next });
+    expect(moved).toMatchObject({ name: 'WizeLens', path: next, branch: 'main', look: again.look });
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    expect(git(copy.folder, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(copy.branch);
+    expect((await c.call('worktree.plan', { id })).project).toBe(next);
+
+    // It is all still there after the service starts again.
+    await c.call('shutdown', { stopAgents: true });
+    await sleep(400);
+    startDaemon();
+    const later = await connect();
+    const saved = (await later.call<AppState>('state')).workspaces.find((x) => x.id === made.id);
+    expect(saved).toMatchObject({ name: 'WizeLens', path: next, look: again.look });
+    expect(await later.call('project.image', { id: made.id })).toEqual(image);
+
+    // The project and its copies move together, as when the folder around them gets another name.
+    const far = path.join(root, 'far', 'wizelens');
+    fs.mkdirSync(path.dirname(far));
+    fs.renameSync(next, far);
+    fs.renameSync(path.dirname(copy.folder), `${far}.worktrees`);
+    await later.call('project.folder', { id: made.id, folder: far });
+    const there = path.join(`${far}.worktrees`, path.basename(copy.folder));
+    expect((await agentIn(later, id)).worktree!.folder).toBe(there);
+    expect(git(there, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(copy.branch);
+    expect((await later.call('worktree.plan', { id })).project).toBe(far);
+  });
+
   it('follows Copilot: a question, a yes in the terminal, the end, a restart, and Escape', async () => {
     startDaemon();
     const c = await connect();
