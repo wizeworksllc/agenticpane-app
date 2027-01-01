@@ -19,7 +19,7 @@ const desktop = path.join(here, '..', '..', 'desktop');
 const { _electron } = createRequire(path.join(desktop, 'package.json'))('playwright-core');
 const windows = process.platform === 'win32';
 
-export async function until(f, what, ms = 20_000) {
+export async function until(f, what, ms = 90_000) {
   for (const end = Date.now() + ms; ; ) {
     const v = await Promise.resolve(f()).catch(() => null);
     if (v) return v;

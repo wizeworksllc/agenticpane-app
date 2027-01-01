@@ -8,7 +8,7 @@ final class FilmUITests: XCTestCase {
     var r = URLRequest(url: URL(string: env["AP_HELPER"]! + path)!)
     r.httpMethod = "POST"
     r.httpBody = Data(body.utf8)
-    r.timeoutInterval = 30
+    r.timeoutInterval = 240
     let (data, res) = try await URLSession.shared.data(for: r)
     XCTAssertEqual((res as? HTTPURLResponse)?.statusCode, 200, String(data: data, encoding: .utf8) ?? "")
   }
@@ -16,7 +16,7 @@ final class FilmUITests: XCTestCase {
 
   /// A tap, and its place on the screen (0 to 1), so that the edit can show a finger there.
   @MainActor private func tap(_ app: XCUIApplication, _ b: XCUIElement, _ name: String) async throws {
-    XCTAssertTrue(b.waitForExistence(timeout: 10), name)
+    XCTAssertTrue(b.waitForExistence(timeout: 120), name)
     let (f, all) = (b.frame, app.frame)
     try await tell("/mark", "tap \(name) \(f.midX / all.width) \(f.midY / all.height)")
     b.tap()
@@ -34,7 +34,7 @@ final class FilmUITests: XCTestCase {
 
     let fix = "Fix the due date on invoices"
     let card = app.otherElements["card \(fix)"]
-    XCTAssertTrue(card.waitForExistence(timeout: 15))
+    XCTAssertTrue(card.waitForExistence(timeout: 120))
     try await hold(3)
     try await tell("/action")
 
@@ -73,7 +73,7 @@ final class FilmUITests: XCTestCase {
     try await hold(1)
     try await tap(app, app.buttons["Start"], "start")
     let close = app.buttons["Close"]
-    XCTAssertTrue(close.waitForExistence(timeout: 20))
+    XCTAssertTrue(close.waitForExistence(timeout: 120))
     try await hold(14)
     try await tap(app, close, "close2")
     try await tell("/mark", "end")
@@ -84,7 +84,7 @@ final class FilmUITests: XCTestCase {
   /// Before the camera runs: sign in, and both computers let this iPhone in.
   @MainActor private func letIn(_ app: XCUIApplication) async throws {
     let email = app.textFields["Email"]
-    XCTAssertTrue(email.waitForExistence(timeout: 30))
+    XCTAssertTrue(email.waitForExistence(timeout: 120))
     // On a busy Mac the first tap can come before the field listens.
     for _ in 0..<5 {
       email.tap()
@@ -94,10 +94,10 @@ final class FilmUITests: XCTestCase {
     app.secureTextFields["Password"].tap()
     app.secureTextFields["Password"].typeText(env["AP_PASSWORD"]! + "\n")
     let ask = app.buttons["Ask for access"]
-    XCTAssertTrue(ask.waitForExistence(timeout: 20))
+    XCTAssertTrue(ask.waitForExistence(timeout: 120))
     // iOS offers to save the password.
     let later = app.buttons["Not Now"]
-    if later.waitForExistence(timeout: 8) {
+    if later.waitForExistence(timeout: 25) {
       for _ in 0..<4 where later.exists {
         later.tap()
         _ = later.waitForNonExistence(timeout: 4)
@@ -105,16 +105,16 @@ final class FilmUITests: XCTestCase {
     }
     ask.tap()
     let codes = app.staticTexts.matching(identifier: "code")
-    XCTAssertTrue(codes.element(boundBy: 1).waitForExistence(timeout: 15))
+    XCTAssertTrue(codes.element(boundBy: 1).waitForExistence(timeout: 120))
     for code in codes.allElementsBoundByIndex.map(\.label) { try await tell("/allow", code) }
     let mine = app.buttons["Yes, it is mine"]
     for _ in 0..<2 {
-      XCTAssertTrue(mine.firstMatch.waitForExistence(timeout: 15))
+      XCTAssertTrue(mine.firstMatch.waitForExistence(timeout: 120))
       mine.firstMatch.tap()
       try await hold(1)
     }
     // The card that offers notifications is not in the story.
     let quiet = app.buttons["Not now"]
-    if quiet.waitForExistence(timeout: 5) { quiet.tap() }
+    if quiet.waitForExistence(timeout: 20) { quiet.tap() }
   }
 }

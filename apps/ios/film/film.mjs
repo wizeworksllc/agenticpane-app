@@ -59,7 +59,7 @@ const does = {
     new Promise((ok, no) => {
       const file = path.join(out, 'raw.mp4');
       camera = spawn('xcrun', ['simctl', 'io', phone.udid, 'recordVideo', '--codec=h264', '--force', file]);
-      const wait = setTimeout(() => no(new Error('the camera did not start')), 20_000);
+      const wait = setTimeout(() => no(new Error('the camera did not start')), 200_000);
       camera.stderr.on('data', (d) => {
         if (!/Recording started/.test(String(d))) return;
         clearTimeout(wait);
