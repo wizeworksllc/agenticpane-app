@@ -84,6 +84,14 @@ public final class Account: Sendable {
     _ = try? await api("/api/auth/sign-out", .object([:]))
     forgetSession()
   }
+  /// Deletes the account and all that the server keeps for it.
+  public func delete(password: String) async throws {
+    do { try await api("/api/auth/delete-user", .object(["password": .string(password)])) } catch let e as AccountError
+      where e.message.localizedCaseInsensitiveContains("invalid password")
+    {
+      throw AccountError(status: e.status, message: "This password is not right.")
+    }
+  }
   public func forgetSession() { try? vault.write("session", nil) }
 
   public func computers() async throws -> [Computer] {

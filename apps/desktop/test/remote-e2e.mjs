@@ -1468,6 +1468,26 @@ try {
   });
 
   assert.deepEqual(problems, [], 'the pages reported problems');
+
+  // Last, because it ends everything: the browsers say so in their logs.
+  await step('delete the account: a wrong password does nothing, the right one signs every device out', async () => {
+    await page.goto(new URL('/computers', signInUrl).href);
+    await page.getByRole('button', { name: 'Delete account' }).click();
+    const form = page.locator('[data-delete-account]');
+    await form.getByLabel('Your password').fill('not my password 1');
+    await form.getByRole('button', { name: 'Delete account' }).click();
+    await form.getByText('This password is not right.').waitFor();
+    await page.screenshot({ path: path.join(shots, '40-delete-account.png') });
+    await form.getByLabel('Your password').fill('a long test password 1');
+    await form.getByRole('button', { name: 'Delete account' }).click();
+    await page.getByText('Your account is deleted.').waitFor();
+    await page.screenshot({ path: path.join(shots, '41-account-deleted.png') });
+    await main.getByText('Signed in as').waitFor({ state: 'detached', timeout: 20_000 });
+    await page.locator('#email').fill('ada@example.com');
+    await page.locator('#password').fill('a long test password 1');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByText('Invalid email or password').waitFor();
+  });
 } catch (e) {
   failed = e;
   for (const [i, w] of (app?.windows() ?? []).entries())

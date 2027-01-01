@@ -129,6 +129,9 @@ try {
     .getSetCookie()
     .map((c) => c.split(';')[0])
     .join('; ');
+  // Each device deletes an account of its own. The other one still needs Ada.
+  for (const d of ['iphone', 'ipad'])
+    await post('/api/auth/sign-up/email', { name: 'Gone', ...person, email: `gone-${d}@example.com` });
   const { userCode } = (await call('remote.signIn', { server })).signIn;
   await post(`/api/auth/device?user_code=${userCode}`, null, cookie);
   await post('/api/auth/device/approve', { userCode }, cookie);

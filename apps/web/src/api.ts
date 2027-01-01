@@ -95,6 +95,17 @@ export async function signOut() {
   user.set(null);
 }
 
+/** Deletes the account and all that the cloud keeps for it. */
+export async function deleteAccount(password: string) {
+  await api('/api/auth/delete-user', { body: { password } }).catch((e) => {
+    if (e instanceof ApiError && /invalid password/i.test(e.message))
+      throw new ApiError(400, 'This password is not right.');
+    throw e;
+  });
+  go('/?deleted', true);
+  user.set(null);
+}
+
 export const computers = () => api<Computer[]>('/api/computers');
 export const removeComputer = (id: string) => api(`/api/computers/${encodeURIComponent(id)}`, { method: 'DELETE' });
 

@@ -170,7 +170,7 @@ Code: `apps/web/src/Grid.tsx`, `agents.ts`, `AgentWindow.tsx`, `FleetTerm.tsx`, 
 1. **The grid:** every agent on every computer. See above.
 2. **The window of an agent:** its live terminal, and what it changed. On a touch screen, keys such as Esc, Tab and the arrows sit above the text box.
 3. **The terminals of one computer:** the same panes and workspaces as on the computer itself. The switch at the top, **Terminals** and **Fleet**, goes between this and the grid. It opens the computer that you saw last, and a list beside it picks another one. Code: `ViewSwitch.tsx`, `Computers.tsx` (`terminalsAt`).
-4. **Your computers:** the list, the downloads, and Sign out.
+4. **Your computers:** the list, the downloads, Sign out, and Delete account. Deleting needs the password. It removes the user, sign-ins, computers and push tokens from the database, and closes every open connection of that person at once. The iPhone and iPad app has it too, under Your computers.
 
 ## Fleet in the desktop app
 

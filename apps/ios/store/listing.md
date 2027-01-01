@@ -62,8 +62,8 @@ The first version, for iPhone, iPad and Apple Watch.
 - **Copyright:** 2027 WizeWorks LLC
 - **Price:** free
 - **Marketing URL:** https://agenticpane.com
-- **Support URL:** https://agenticpane.com/support (does not exist yet)
-- **Privacy policy URL:** https://agenticpane.com/privacy (does not exist yet)
+- **Support URL:** https://agenticpane.com/support
+- **Privacy policy URL:** https://agenticpane.com/privacy
 - **Age rating:** no to every question about content. The app has no web browser, no ads and no messages between people.
 
 ## App privacy answers

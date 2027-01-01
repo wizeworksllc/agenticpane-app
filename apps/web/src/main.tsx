@@ -44,7 +44,15 @@ function App() {
   }, [lines]);
   if (path === '/reset-password') return <ResetScreen />;
   if (u === undefined) return null;
-  if (!u) return <AuthScreen why={path === '/device' ? 'Sign in to let your computer use your account.' : undefined} />;
+  if (!u) {
+    const why =
+      at === '/?deleted'
+        ? 'Your account is deleted.'
+        : path === '/device'
+          ? 'Sign in to let your computer use your account.'
+          : undefined;
+    return <AuthScreen why={why} />;
+  }
   if (path === '/device') return <DeviceScreen />;
   if (place) {
     const id = decodeURIComponent(place[1]!);

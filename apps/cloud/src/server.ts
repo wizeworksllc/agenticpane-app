@@ -114,7 +114,7 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
   const ao = { db, publicUrl, secret: o.secret, mailer, rateLimit: o.rateLimit, ipHeader: o.ipHeader };
   // The tables first: Better Auth checks them when it starts.
   await (await getMigrations(authOptions(ao))).runMigrations();
-  const auth = makeAuth(ao);
+  const auth = makeAuth({ ...ao, onDeleted: (id) => relay.dropUser(id) });
   await db.exec(SCHEMA);
   const push = new Push(o.push?.key && o.push.keyId && o.push.teamId ? o.push : null, db, log);
   const relay = new Relay({ db, auth, publicUrl, push, log });

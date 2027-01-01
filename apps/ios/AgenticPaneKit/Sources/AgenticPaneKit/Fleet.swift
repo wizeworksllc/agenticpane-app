@@ -31,6 +31,11 @@ public final class Fleet {
     ended()
     await account.signOut()
   }
+  /// Nothing changes here when the server says no.
+  public func deleteAccount(password: String) async throws {
+    try await account.delete(password: password)
+    ended()
+  }
   private func ended() {
     stop()
     links = []

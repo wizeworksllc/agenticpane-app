@@ -514,6 +514,78 @@ describe('control from the web', () => {
     expect(apple.got.length - before - 1).toBeLessThanOrEqual(10);
   }, 30_000);
 
+  it('deletes an account with its password only, and cuts its computers and browsers off at once', async () => {
+    const up = await call('/api/auth/sign-up/email', {
+      body: { name: 'Gone', email: 'gone@example.com', password: 'a long test password 1' },
+    });
+    const me = up.cookies.map((x) => x.split(';')[0]).join('; ');
+    const id = up.json.user.id as string;
+    const code = await call('/api/auth/device/code', { body: { client_id: 'agenticpane-desktop' } });
+    await call(`/api/auth/device?user_code=${code.json.user_code}`, { cookie: me });
+    await call('/api/auth/device/approve', { body: { userCode: code.json.user_code }, cookie: me });
+    const tok = await call('/api/auth/device/token', {
+      body: {
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        device_code: code.json.device_code,
+        client_id: 'agenticpane-desktop',
+      },
+    });
+    const bearer = { authorization: `Bearer ${tok.json.access_token}` };
+    const made = await fetch(`${cloud.url}/api/computer`, {
+      method: 'POST',
+      headers: { ...bearer, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Old PC', publicKey: Buffer.from(newKey().publicKey).toString('hex') }),
+    });
+    expect(made.status).toBe(200);
+    const pc = (await made.json()) as { id: string };
+    expect((await call('/api/push', { body: { token: '56'.repeat(32) }, cookie: me })).status).toBe(200);
+    // A code that was approved and not used yet.
+    const spare = await call('/api/auth/device/code', { body: { client_id: 'agenticpane-desktop' } });
+    await call(`/api/auth/device?user_code=${spare.json.user_code}`, { cookie: me });
+    await call('/api/auth/device/approve', { body: { userCode: spare.json.user_code }, cookie: me });
+
+    const ws = cloud.url.replace('http', 'ws');
+    const ended = (s: WebSocket) => new Promise<number>((ok) => s.once('close', (c) => ok(c)));
+    const open = (s: WebSocket) => new Promise((ok, no) => s.once('open', ok).once('error', no));
+    const computer = new WebSocket(ws + RELAY_PATHS.computer, { headers: bearer });
+    const computerEnd = ended(computer);
+    await open(computer);
+    const page = new WebSocket(ws + RELAY_PATHS.browser(pc.id), { headers: { cookie: me, origin: ORIGIN } });
+    const pageEnd = ended(page);
+    await open(page);
+
+    const rows = async () => {
+      const n: Record<string, number> = {};
+      for (const [t, col] of [
+        ['user', 'id'],
+        ['session', 'userId'],
+        ['account', 'userId'],
+        ['deviceCode', 'userId'],
+        ['computer', 'user_id'],
+        ['push', 'user_id'],
+      ] as const)
+        n[t] = (await cloud.db.query(`SELECT 1 FROM "${t}" WHERE "${col}" = $1`, [id])).length;
+      return n;
+    };
+    const before = await rows();
+    for (const n of Object.values(before)) expect(n).toBeGreaterThan(0);
+
+    const remove = (body: unknown, who?: string) => call('/api/auth/delete-user', { body, cookie: who });
+    expect((await remove({ password: 'a long test password 1' })).status).toBe(401);
+    expect((await remove({}, me)).status).toBe(400);
+    expect((await remove({ password: 'not the password' }, me)).status).toBe(400);
+    expect(await rows()).toEqual(before);
+
+    expect((await remove({ password: 'a long test password 1' }, me)).status).toBe(200);
+    expect(await computerEnd).toBe(CLOSE.signedOut);
+    expect(await pageEnd).toBe(CLOSE.signedOut);
+    expect(await rows()).toEqual({ user: 0, session: 0, account: 0, deviceCode: 0, computer: 0, push: 0 });
+    expect((await call('/api/computers', { cookie: me })).status).toBe(401);
+    expect((await fetch(`${cloud.url}/api/computer`, { headers: bearer })).status).toBe(401);
+    // Everybody else stays.
+    expect((await call('/api/computers', { cookie })).status).toBe(200);
+  }, 30_000);
+
   it('never lets more than three browsers ask at the same time', async () => {
     const all = await Promise.all(
       Array.from({ length: 6 }, async () => {

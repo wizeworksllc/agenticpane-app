@@ -1,4 +1,5 @@
 import { type BetterAuthOptions, betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { deviceAuthorization } from 'better-auth/plugins';
 import type { Db } from './db.ts';
 import type { Mailer } from './mail.ts';
@@ -18,6 +19,8 @@ export interface AuthOptions {
   rateLimit?: boolean;
   /** The one header that holds the visitor's address, set by our own proxy (Caddy sets X-Client-IP). */
   ipHeader?: string;
+  /** The account is gone from the database. Its open connections must end. */
+  onDeleted?: (userId: string) => void;
 }
 
 export function authOptions(o: AuthOptions) {
@@ -31,7 +34,14 @@ export function authOptions(o: AuthOptions) {
     telemetry: { enabled: false },
     database: o.db.authDatabase,
     // We have no social sign-in yet, and the computer token must not reach the account routes.
-    disabledPaths: ['/sign-in/social', '/link-social', '/get-access-token', '/refresh-token', '/account-info'],
+    disabledPaths: [
+      '/sign-in/social',
+      '/link-social',
+      '/get-access-token',
+      '/refresh-token',
+      '/account-info',
+      '/delete-user/callback',
+    ],
     emailAndPassword: {
       enabled: true,
       // Without a real sender there is nothing to confirm with. On this computer the link goes to the log.
@@ -48,6 +58,23 @@ export function authOptions(o: AuthOptions) {
           text: 'Open this link to choose a new password. It works for 30 minutes.',
           link: link('reset-password', token),
         }),
+    },
+    user: {
+      deleteUser: {
+        enabled: true,
+        // Sessions, computers and push tokens go with the user. A sign-in code for a computer has no such link.
+        afterDelete: async (user) => {
+          await o.db.query('DELETE FROM "deviceCode" WHERE "userId" = $1', [user.id]);
+          o.onDeleted?.(user.id);
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Better Auth also takes a fresh session alone. Somebody at an open browser must not be able to do this.
+        if (ctx.path === '/delete-user' && !ctx.body?.password)
+          throw new APIError('BAD_REQUEST', { message: 'Type your password to delete the account.' });
+      }),
     },
     emailVerification: {
       sendOnSignUp: o.mailer.live,
@@ -75,6 +102,7 @@ export function authOptions(o: AuthOptions) {
         '/sign-up/email': { window: 60, max: 5 },
         '/request-password-reset': { window: 60, max: 3 },
         '/device/code': { window: 60, max: 10 },
+        '/delete-user': { window: 60, max: 5 },
       },
     },
     advanced: {
