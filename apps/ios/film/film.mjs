@@ -33,6 +33,8 @@ const phone = all.find((d) => d.name === device);
 assert.ok(phone, `No simulator "${device}". There are: ${all.map((d) => d.name).join(', ')}`);
 const to = ['-destination', `platform=iOS Simulator,id=${phone.udid}`, 'ARCHS=arm64'];
 assert.equal(await xcodebuild('build', [...to, 'build-for-testing']), 0, 'the app builds: see film/out/build.log');
+// Before the simulator starts: that takes all of a small Mac for some minutes.
+const set = await stage();
 const ours = phone.state === 'Shutdown';
 if (ours) simctl('boot', phone.udid);
 simctl('bootstatus', phone.udid);
@@ -88,7 +90,6 @@ const helper = http.createServer(async (req, res) => {
   }
 });
 await new Promise((ok) => helper.listen(0, '127.0.0.1', ok));
-const set = await stage();
 let code = 1;
 try {
   const more = {

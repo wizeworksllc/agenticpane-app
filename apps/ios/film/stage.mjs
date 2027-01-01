@@ -172,11 +172,11 @@ export async function stage({ webDir } = {}) {
         ...(windows ? [path.join(gitAt, 'cmd'), `${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
       ].join(path.delimiter);
 
-      const app = await _electron.launch({ env, args: [desktop] });
+      const app = await _electron.launch({ env, args: [desktop], timeout: 180_000 });
       const me = { name: c.name, app, data, home, agents: {} };
       open.push(me);
-      const main = await app.firstWindow();
-      await main.locator('header').first().waitFor();
+      const main = await app.firstWindow({ timeout: 180_000 });
+      await main.locator('header').first().waitFor({ timeout: 180_000 });
       me.call = (op, args = {}) => main.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
       const { userCode } = (await me.call('remote.signIn', { server })).signIn;
       await post(`/api/auth/device?user_code=${userCode}`, null, cookie);

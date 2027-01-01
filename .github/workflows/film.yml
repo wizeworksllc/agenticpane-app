@@ -13,7 +13,8 @@ jobs:
       matrix:
         include:
           - { name: iphone, device: iPhone 17 Pro }
-          - { name: ipad, device: iPad Pro 13-inch (M5) }
+          # Its take is good. Put it back to film it again.
+          # - { name: ipad, device: iPad Pro 13-inch (M5) }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
