@@ -8,28 +8,13 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import { fingerScroll } from './fingerScroll.ts';
+import { stayQuiet } from './quiet.ts';
 import { ap, focused, isMac, linkUp, prefs, remote, setPrefs, touch, wantFocus } from './store.ts';
 
 /** The smallest letters that a browser uses before it scrolls to the side. */
 const MIN_FONT = 6;
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-/**
- * The program in the terminal asks questions, such as "which colors do you have?".
- * The terminal host already answers them. A second answer from here would look like typed text.
- */
-function stayQuiet(t: Terminal) {
-  const yes = () => true;
-  t.parser.registerCsiHandler({ final: 'c' }, yes);
-  t.parser.registerCsiHandler({ prefix: '>', final: 'c' }, yes);
-  t.parser.registerCsiHandler({ final: 'n' }, yes);
-  t.parser.registerCsiHandler({ prefix: '?', final: 'n' }, yes);
-  t.parser.registerCsiHandler({ intermediates: '$', final: 'p' }, yes);
-  t.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, yes);
-  t.parser.registerDcsHandler({ intermediates: '$', final: 'q' }, yes);
-  for (const n of [4, 10, 11, 12]) t.parser.registerOscHandler(n, (d) => d.includes('?'));
-}
 
 function keys(t: Terminal, cli: () => Agent['cli'], write: (d: string) => void) {
   t.attachCustomKeyEventHandler((e) => {

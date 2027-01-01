@@ -39,10 +39,13 @@ import {
   isRunning,
   type Layout,
   type LayoutChange,
+  type MachineKind,
   moveToWindow,
   OPS,
   type OpName,
   type Overlap,
+  type ProjectImage,
+  type ProjectLook,
   type Review,
   type Status,
   setBounds,
@@ -58,11 +61,12 @@ import { Client, connectOrStart, type Msg, type Peer, pipePath, readOrMakeSecret
 import { activityOf } from './activity.ts';
 import { branchesOf, branchOf, gitRootOf, placeOf, samePath, statusOf } from './git.ts';
 import { startHookServer } from './hooks.ts';
+import { machineKind } from './machine.ts';
 import { cloneProject, makeProject, offer } from './projects.ts';
 import { RemoteLink, RemoteView } from './remote.ts';
 import { Room } from './room.ts';
 import { type Runtime, runtimeHere, startDetached } from './runtime.ts';
-import { type AgentRow, Store } from './store.ts';
+import { type AgentRow, imageKey, Store } from './store.ts';
 import { Usage } from './usage.ts';
 import {
   type CopyRecord,
@@ -70,6 +74,7 @@ import {
   checkCopy,
   copyFiles,
   fileDiff,
+  followProject,
   land,
   landPlan,
   makeWorktree,
@@ -149,7 +154,7 @@ export class Daemon {
   private statuses = new Map<string, { at: number; answer: Promise<FolderStatus | null> }>();
   private restarting = new Set<string>();
   private usage: Usage;
-  /** The one chat with all agents. */
+  /** What was said to and by the agents. The web app shows the last words on each card. */
   private room: Room;
   private layout: Layout;
   private clis: CliInfo[] = [];
@@ -162,6 +167,7 @@ export class Daemon {
   private quitting = false;
   /** The copies of projects that AgenticPane made, also after their agent is gone. */
   private copies: CopyRecord[];
+  private kind: MachineKind | null = null;
   /** One git write at a time in each project. */
   private locks = new Map<string, Promise<unknown>>();
 
@@ -247,6 +253,10 @@ export class Daemon {
     // Also when no window is open, because the CLIs delete their old files.
     d.timers.push(setInterval(() => d!.usage.look(d!.server.peers.size ? 15_000 : 300_000), 1_000));
     void d.checkClis();
+    void machineKind().then((k) => {
+      d!.kind = k;
+      d!.push();
+    });
     return d;
   }
 
@@ -941,7 +951,7 @@ export class Daemon {
       agents: [...this.agents.values()].map((a) => this.shown(a)),
       layout: this.layout,
       clis: this.clis,
-      machines: [{ id: 'here', name: os.hostname(), here: true }],
+      machines: [{ id: 'here', name: os.hostname(), here: true, ...(this.kind && { kind: this.kind }) }],
     };
   }
 
@@ -982,6 +992,9 @@ export class Daemon {
 
   /** Per terminal: the size that the computer's own window asked for last. */
   private ownSize = new Map<string, { cols: number; rows: number }>();
+  /** The browser that gave a terminal its size now. Not there: the computer's own window did. */
+  private sizedBy = new Map<string, RemoteView>();
+  private sizers = new WeakSet<RemoteView>();
 
   private lineFor(peer: View): Promise<Client> {
     const old = this.views.get(peer);
@@ -1026,6 +1039,9 @@ export class Daemon {
     // A repository can bring a setup command and hooks, which run when an agent starts in it. So that is typing too.
     if (op === 'project.add' && a.how === 'clone' && peer instanceof RemoteView && !peer.may('term.write'))
       throw new Error('To copy a repository, this browser needs the right to type too.');
+    // The browser gives a path of its own here, and an agent that starts there runs the hooks of that folder.
+    if (op === 'project.folder' && peer instanceof RemoteView && !peer.may('term.write'))
+      throw new Error('To change the folder, this browser needs the right to type too.');
     switch (op as OpName) {
       case 'state':
         return this.state();
@@ -1046,6 +1062,14 @@ export class Daemon {
           a.how === 'new' ? await makeProject(place, a.name) : await cloneProject(place, a.address, a.name),
         );
       }
+      case 'project.edit':
+        return this.editProject(a);
+      case 'project.image': {
+        const i = this.store.get<ProjectImage & { hash: string }>(imageKey(a.id));
+        return i && { type: i.type, data: i.data };
+      }
+      case 'project.folder':
+        return this.moveProject(this.workspace(a.id), a.folder);
       case 'workspace.branches': {
         const w = this.workspaces.find((x) => x.id === a.id);
         if (!w) return [];
@@ -1203,17 +1227,17 @@ export class Daemon {
         return { path: this.keepImage(a.type, a.data) };
       case 'term.resize':
         // The size of the computer's own window, to give back when a browser is done (term.release).
-        if (!(peer instanceof RemoteView)) this.ownSize.set(a.id, { cols: a.cols, rows: a.rows });
+        if (peer instanceof RemoteView) this.takeSize(a.id, peer);
+        else {
+          this.ownSize.set(a.id, { cols: a.cols, rows: a.rows });
+          this.sizedBy.delete(a.id);
+        }
         await this.host.call('resize', a);
         if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
         return null;
-      case 'term.release': {
-        const own = this.ownSize.get(a.id);
-        if (!own) return null;
-        await this.host.call('resize', { id: a.id, ...own });
-        if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
+      case 'term.release':
+        if (peer instanceof RemoteView) await this.giveSizeBack(a.id, peer);
         return null;
-      }
       case 'shutdown':
         await this.quit(a.stopAgents);
         return null;
@@ -1248,12 +1272,91 @@ export class Daemon {
     }
   }
 
+  private takeSize(id: string, view: RemoteView) {
+    this.sizedBy.set(id, view);
+    if (this.sizers.has(view)) return;
+    this.sizers.add(view);
+    // The line can break before the browser says that it is done, and it can lose the right to say it.
+    const all = () => {
+      for (const [x, v] of [...this.sizedBy]) if (v === view) this.giveSizeBack(x, view).catch(() => {});
+    };
+    view.once('close', all);
+    view.on('rights', () => view.may('term.resize') || all());
+  }
+
+  /** The computer's window gets its own size back, unless another screen took the terminal after this browser. */
+  private async giveSizeBack(id: string, view: RemoteView) {
+    if (this.sizedBy.get(id) !== view) return;
+    this.sizedBy.delete(id);
+    const own = this.ownSize.get(id);
+    if (!own) return;
+    await this.host.call('resize', { id, ...own });
+    if (this.live.has(id)) this.live.get(id)!.sizedAt = Date.now();
+  }
+
   private projectPlaces() {
     // Tests use another home folder.
     return offer(
       this.workspaces.map((w) => w.path),
       process.env.AGENTICPANE_USAGE_HOME ?? os.homedir(),
     );
+  }
+
+  private workspace(id: string): Workspace {
+    const w = this.workspaces.find((x) => x.id === id);
+    if (!w) throw new Error('This project is gone.');
+    return w;
+  }
+
+  private changeWorkspace(id: string, p: Partial<Workspace>): Workspace {
+    const next = { ...this.workspace(id), ...p };
+    this.workspaces = this.workspaces.map((w) => (w.id === id ? next : w));
+    this.store.changeWorkspace(next);
+    this.push();
+    return next;
+  }
+
+  private editProject(a: { id: string; name: string; look: Omit<ProjectLook, 'image'>; image?: ProjectImage }) {
+    const w = this.workspace(a.id);
+    let image = w.look?.image ?? null;
+    if (a.image) {
+      image = crypto.createHash('sha256').update(a.image.type).update(a.image.data).digest('hex').slice(0, 16);
+      this.store.set(imageKey(w.id), { ...a.image, hash: image });
+    }
+    return this.changeWorkspace(w.id, { name: a.name, look: { ...a.look, image } });
+  }
+
+  /** The person moved the folder. Agents at work stay where they are; the next ones start in the new folder. */
+  private async moveProject(w: Workspace, given: string): Promise<Workspace> {
+    const home = process.env.AGENTICPANE_USAGE_HOME ?? os.homedir();
+    const full = given.replace(/^~(?=$|[\\/])/, () => home);
+    if (!path.isAbsolute(full)) throw new Error('Write the whole path of the folder.');
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isDirectory())
+      throw new Error(`There is no folder ${full} on this computer. Move or rename the folder first.`);
+    const real = fs.realpathSync.native(full);
+    if (samePath(real, w.path)) return w;
+    const other = this.workspaces.find((x) => x.id !== w.id && samePath(x.path, real));
+    if (other) throw new Error(`"${other.name}" already uses this folder.`);
+    if (this.copies.some((c) => samePath(c.folder, real))) throw new Error('This folder is the copy of an agent.');
+    const mine = this.copies.filter((c) => c.workspaceId === w.id);
+    if (mine.length) {
+      const top = await topOf(real);
+      const folders = await this.inRepo(top, () => followProject(top, mine));
+      for (const [i, c] of mine.entries()) {
+        const folder = folders[i];
+        if (!folder) continue;
+        const owner = this.ownerOf(c);
+        c.project = top;
+        if (samePath(c.folder, folder)) continue;
+        c.folder = folder;
+        if (!owner?.worktree) continue;
+        const place = this.places.get(owner.id);
+        this.places.set(owner.id, { folder, branch: branchOf(folder), activity: place?.activity ?? null });
+        this.change(owner.id, { worktree: { ...owner.worktree, folder } });
+      }
+      this.store.set('worktrees', this.copies);
+    }
+    return this.changeWorkspace(w.id, { path: real, branch: branchOf(real) });
   }
 
   private addWorkspace(given: string): Workspace {

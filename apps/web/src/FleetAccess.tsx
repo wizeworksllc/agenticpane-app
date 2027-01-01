@@ -1,4 +1,4 @@
-/** Access on the Fleet screen: this browser asks all computers at once, and a manager answers for all of them at once. */
+/** Access on the grid: this browser asks all computers at once, and a manager answers for all of them at once. */
 import type { RemoteRights } from '@agenticpane/protocol';
 import {
   AlertDialog,
@@ -10,12 +10,11 @@ import {
 import { KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NEW_RIGHTS, RightSwitches, useQuestion } from '../../desktop/src/renderer/src/Rights.tsx';
-import type { Conn } from './connect.ts';
+import { type Conn, nameOfConn as nameOf } from './connect.ts';
 import { SetUpButtons, useDo } from './Manage.tsx';
 import { manage } from './passkey.ts';
 import { Notice } from './ui.tsx';
 
-const nameOf = (c: Conn) => c.line?.computerName ?? c.computer.name;
 const names = (l: Conn[]) => l.map(nameOf).join(', ');
 const CARD = 'flex flex-col gap-2 rounded-box border border-base-300 bg-base-100 p-3';
 

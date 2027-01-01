@@ -99,6 +99,10 @@ export const REMOTE_OPS: Record<string, Right> = {
   /** Only in the places that the computer offers. */
   'project.places': 'start',
   'project.add': 'start',
+  'project.edit': 'start',
+  'project.image': 'see',
+  /** Also needs the right to type: the browser gives a path of its own, and agents then work there. */
+  'project.folder': 'start',
   'agent.resume': 'start',
   'agent.restart': 'start',
   'agent.stop': 'stop',

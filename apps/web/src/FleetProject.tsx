@@ -2,7 +2,7 @@
 import type { ProjectPlaces, Workspace } from '@agenticpane/protocol';
 import { Button, Dialog, DialogContent, DialogTitle, Input, SelectableCard } from '@wizeworks/silicaui-react';
 import { useEffect, useState } from 'react';
-import type { Conn } from './connect.ts';
+import { type Conn, nameOfConn } from './connect.ts';
 import { whyNot } from './FleetNew.tsx';
 import { useDo } from './Manage.tsx';
 import { Notice } from './ui.tsx';
@@ -97,7 +97,7 @@ export function NewProject({
                   const no = whyNot(x);
                   return (
                     <option key={x.computer.id} value={x.computer.id} disabled={!!no}>
-                      {x.line?.computerName ?? x.computer.name}
+                      {nameOfConn(x)}
                       {no ? ` (${no})` : ''}
                     </option>
                   );

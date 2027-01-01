@@ -1,0 +1,666 @@
+/* The grid of all agents, and the window of one agent over it. The fill of a card is its state. */
+:root {
+  --g-line: #cdd1d6;
+  --g-soft: #4b4f57;
+  --g-run: #2563eb;
+  --g-runbg: #d6e5ff;
+  --g-ok: #157f3c;
+  --g-okbg: #d3f1dc;
+  --g-bad: #c02626;
+  --g-badbg: #ffdcd9;
+  --g-brand: #ffb000;
+}
+:root[data-theme="dark"] {
+  --g-line: #383c43;
+  --g-soft: #b0b3ba;
+  --g-run: #5b9bff;
+  --g-runbg: #152a52;
+  --g-ok: #3ecf72;
+  --g-okbg: #10351f;
+  --g-bad: #ff7a70;
+  --g-badbg: #4a1a18;
+}
+
+.g-btn {
+  display: inline-flex;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+  background: var(--color-base-200);
+  padding: 0 16px;
+  color: var(--color-base-content);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.g-btn:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.g-btn:disabled {
+  opacity: 0.5;
+}
+.g-btn.g-go {
+  border-color: var(--g-brand);
+  background: var(--g-brand);
+  color: #111;
+}
+.g-soft {
+  color: var(--g-soft);
+  font-size: 14px;
+}
+
+/* ---------- the bar */
+.g-top {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  border-bottom: 1px solid var(--g-line);
+  background: var(--color-base-200);
+  padding: 8px 16px;
+}
+.g-top > * {
+  min-width: 0;
+}
+.g-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.g-bar > a {
+  flex: none;
+}
+.g-by {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.g-by select,
+.g-find,
+.g-several textarea {
+  min-height: 44px;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+  background: var(--color-base-100);
+  padding: 9px 12px;
+  font-size: 16px;
+}
+.g-find {
+  width: 210px;
+  min-width: 0;
+}
+.g-gear {
+  padding: 0 11px;
+}
+.g-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
+.g-chip {
+  display: flex;
+  min-height: 42px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid transparent;
+  border-radius: 21px;
+  background: var(--color-base-300);
+  padding: 0 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.g-chip b {
+  font-size: 17px;
+}
+.g-chip[aria-pressed="true"] {
+  border-color: var(--color-base-content);
+}
+.g-gap {
+  width: 1px;
+  flex: none;
+  margin: 4px;
+  background: var(--g-line);
+}
+.g-chip.g-needs {
+  background: var(--g-brand);
+  color: #111;
+}
+.g-chip.g-working {
+  background: var(--g-runbg);
+}
+.g-chip.g-done {
+  background: var(--g-okbg);
+}
+.g-chip.g-failed {
+  background: var(--g-badbg);
+}
+
+/* ---------- the cards */
+.g-grid {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px 40px;
+}
+.g-access {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 480px));
+  align-items: start;
+  gap: 12px;
+}
+.g-access:not(:empty) {
+  margin-bottom: 16px;
+}
+.g-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 222px), 1fr));
+  gap: 9px;
+}
+.g-card {
+  --i2: var(--g-soft);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 148px;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--color-base-200);
+  padding: 10px 11px 8px;
+  /* A card out of view costs nothing to draw, so hundreds of them scroll well. */
+  contain-intrinsic-size: 222px 148px;
+  content-visibility: auto;
+}
+.g-card.g-working {
+  background: var(--g-runbg);
+}
+.g-card.g-done {
+  background: var(--g-okbg);
+}
+.g-card.g-failed {
+  background: var(--g-badbg);
+}
+.g-card.g-needs {
+  --i2: #3d2b00;
+  background: var(--g-brand);
+  color: #111;
+}
+.g-card.g-off {
+  background: repeating-linear-gradient(135deg, var(--color-base-200) 0 9px, var(--color-base-300) 9px 18px);
+}
+.g-card.g-off .g-main {
+  opacity: 0.75;
+}
+.g-card .g-soft {
+  color: var(--i2);
+}
+.g-main {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: start;
+}
+.g-main > * {
+  width: 100%;
+}
+.g-name {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Always two lines high: new words must not push the cards below. */
+.g-say {
+  display: -webkit-box;
+  height: 40px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.g-ask {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  font-size: 14px;
+}
+.g-ask code {
+  display: block;
+  max-height: 84px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #111;
+  padding: 5px 8px;
+  color: #fff;
+  font: 600 13px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.g-ask code.g-long {
+  max-height: 30dvh;
+}
+.g-answers {
+  display: flex;
+  gap: 6px;
+}
+.g-answers .g-btn {
+  flex: 1;
+  border-color: #111;
+  background: #fff;
+  padding: 0 10px;
+  color: #111;
+}
+.g-answers .g-btn.g-yes {
+  background: #111;
+  color: #fff;
+}
+.g-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--i2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.g-at,
+.g-state {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.g-state {
+  flex: none;
+  margin-inline-start: auto;
+}
+.g-open {
+  position: relative;
+  min-height: 36px;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: var(--color-base-content);
+  font-weight: 800;
+}
+.g-needs .g-open {
+  color: #111;
+}
+/* A finger needs more room than the drawing shows. */
+.g-open::before {
+  position: absolute;
+  inset: -4px -8px -8px;
+  content: "";
+}
+.g-open:hover {
+  background: var(--color-base-content);
+  color: var(--color-base-100);
+}
+.g-card.g-working::after {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  height: 4px;
+  background: var(--g-run);
+  animation: g-go 1.9s ease-in-out infinite alternate;
+  content: "";
+}
+@keyframes g-go {
+  to {
+    transform: translateX(164%);
+  }
+}
+
+/* ---------- groups */
+.g-head {
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0 10px;
+  text-align: start;
+}
+.g-head::after {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin-inline-end: 6px;
+  border: solid var(--g-soft);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+.g-head[aria-expanded="false"]::after {
+  transform: rotate(-45deg);
+}
+.g-mix {
+  display: flex;
+  height: 12px;
+  min-width: 24px;
+  flex: 1;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.g-mix i {
+  min-width: 4px;
+  background: var(--g-line);
+}
+.g-mix .g-needs {
+  background: var(--g-brand);
+}
+.g-mix .g-working {
+  background: var(--g-run);
+}
+.g-mix .g-done {
+  background: var(--g-ok);
+}
+.g-mix .g-failed {
+  background: var(--g-bad);
+}
+
+/* ---------- one message to several */
+.g-box {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font-weight: 800;
+  pointer-events: none;
+}
+.g-picked {
+  box-shadow: inset 0 0 0 4px var(--color-base-content);
+}
+.g-picked .g-box {
+  background: var(--color-base-content);
+  color: var(--color-base-100);
+}
+/* The box to tick takes the place of the logo. */
+.g-picking .g-card:not(.g-no) .g-main svg[role="img"],
+.g-picking .g-open,
+.g-picking .g-answers {
+  visibility: hidden;
+}
+.g-no {
+  opacity: 0.4;
+}
+.g-several {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  border-top: 2px solid var(--color-base-content);
+  background: var(--color-base-200);
+  padding: 10px 16px;
+}
+.g-several form {
+  display: flex;
+  gap: 8px;
+}
+.g-several textarea {
+  min-width: 0;
+  flex: 1;
+  resize: none;
+}
+
+/* ---------- the window of one agent */
+.win {
+  display: flex;
+  width: min(1160px, calc(100vw - 40px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 40px));
+  max-height: none;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--g-line);
+  background: var(--terminal-background);
+  padding: 0;
+}
+.win-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  border-bottom: 1px solid var(--g-line);
+  background: var(--color-base-200);
+  padding: 10px 68px 10px 16px;
+  color: var(--color-base-content);
+}
+.win-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--g-soft);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.win[data-kind="needs"] .win-head {
+  background: var(--g-brand);
+  color: #111;
+}
+.win[data-kind="needs"] .win-meta {
+  color: #3d2b00;
+}
+.win[data-kind="needs"] .win-head > .g-btn {
+  border-color: #111;
+  background: #fff;
+  color: #111;
+}
+.win-close {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  padding: 0 11px;
+}
+.win-tabs {
+  display: flex;
+  width: fit-content;
+  border-radius: 8px;
+  background: var(--color-base-300);
+  padding: 3px;
+  color: var(--g-soft);
+}
+.win-tabs button {
+  min-height: 40px;
+  border-radius: 6px;
+  padding: 0 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.win-tabs [aria-pressed="true"] {
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+}
+.win-ask {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  border-bottom: 1px solid #111;
+  background: var(--g-brand);
+  padding: 0 16px 12px;
+  color: #111;
+}
+.win-ask .g-answers .g-btn {
+  max-width: 180px;
+}
+.win-foot {
+  flex: none;
+  border-top: 1px solid var(--g-line);
+  background: var(--color-base-200);
+  padding: 10px 16px;
+  color: var(--color-base-content);
+}
+.win-keys {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: none;
+}
+.win-keys button {
+  display: grid;
+  min-width: 48px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-base-300);
+  padding: 0 12px;
+  font: 600 14px var(--font-mono);
+}
+/* A real keyboard has these keys. */
+@media not (pointer: coarse) {
+  .win-keys-touch {
+    display: none;
+  }
+}
+
+/* ---------- the look of a project */
+.g-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.g-swatches button,
+.g-swatches input {
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--color-base-100);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--g-line);
+}
+.g-swatches [aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--color-base-content);
+}
+.g-file {
+  max-width: 100%;
+  min-height: 44px;
+}
+.g-file::file-selector-button {
+  min-height: 44px;
+  margin-inline-end: 12px;
+  border: 1px solid var(--g-line);
+  border-radius: 8px;
+  background: var(--color-base-200);
+  padding: 0 16px;
+  font-weight: 700;
+}
+.g-path {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .g-top {
+    padding: 8px 10px;
+  }
+  .g-bar {
+    flex-wrap: wrap;
+  }
+  .g-bar .g-btn {
+    padding: 0 12px;
+  }
+  .g-projects {
+    order: 1;
+  }
+  /* The sign is enough, so that everything fits in two rows. */
+  .g-bar > a > span {
+    display: none;
+  }
+  .g-new {
+    order: 2;
+  }
+  .g-gear {
+    order: 0;
+  }
+  .g-find {
+    width: auto;
+    flex: 1 1 100px;
+    order: 3;
+  }
+  .g-by {
+    order: 4;
+  }
+  .g-by select {
+    padding-inline: 8px;
+  }
+  .g-sel {
+    order: 5;
+  }
+  .g-grid {
+    padding: 10px 10px 32px;
+  }
+  .g-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .g-card {
+    padding: 9px;
+  }
+  .g-several form {
+    flex-wrap: wrap;
+  }
+  .g-several textarea {
+    flex: 1 0 100%;
+  }
+  .win {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .win-head {
+    gap: 8px;
+    padding: 8px 62px 8px 10px;
+  }
+  .win-head .win-tabs {
+    flex: 1 0 100%;
+    margin-right: -52px;
+    order: 9;
+  }
+  .win-tabs button {
+    flex: 1;
+  }
+  .g-path {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-card.g-working::after {
+    width: 100%;
+    animation: none;
+  }
+}

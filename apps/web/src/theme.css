@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "@agenticpane/brand/theme.css";
 @import "@xterm/xterm/css/xterm.css";
+@import "./grid.css";
 @source "../node_modules/@wizeworks/silicaui-react/dist";
 /* The desk runs the screens of the desktop app, so their classes must be in this page too. */
 @source "../../desktop/src/renderer/src";
@@ -81,63 +82,4 @@ html.desk body {
   .live-flash {
     animation: none;
   }
-}
-
-/* The words of an agent in the chat. They are Markdown. */
-.chat-words {
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.chat-words > * + * {
-  margin-top: 0.65rem;
-}
-.chat-words :is(h1, h2, h3, h4) {
-  font-weight: 700;
-}
-.chat-words :is(h1, h2) {
-  font-size: 1.125rem;
-}
-.chat-words ul {
-  list-style: disc;
-}
-.chat-words ol {
-  list-style: decimal;
-}
-.chat-words :is(ul, ol) {
-  padding-left: 1.4rem;
-}
-.chat-words ul.contains-task-list {
-  list-style: none;
-  padding-left: 0.2rem;
-}
-.chat-words li + li {
-  margin-top: 0.2rem;
-}
-.chat-words code {
-  border-radius: 0.3rem;
-  background: var(--color-base-300);
-  padding: 0.1rem 0.3rem;
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-}
-.chat-words pre {
-  overflow-x: auto;
-  border-radius: var(--radius-field);
-  background: var(--color-base-200);
-  padding: 0.65rem 0.8rem;
-}
-.chat-words pre code {
-  background: none;
-  padding: 0;
-  overflow-wrap: normal;
-}
-.chat-words blockquote {
-  border-left: 3px solid var(--color-base-300);
-  padding-left: 0.8rem;
-}
-.chat-words :is(th, td) {
-  border: 1px solid var(--color-base-300);
-  padding: 0.3rem 0.6rem;
-  text-align: left;
-  overflow-wrap: normal;
 }

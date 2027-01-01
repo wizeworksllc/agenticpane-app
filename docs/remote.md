@@ -111,7 +111,7 @@ Limits:
 
 ### One confirmation for all computers
 
-On the Fleet screen a new browser asks every computer at once, and the manager sees one question with the code of each computer.
+On the grid a new browser asks every computer at once, and the manager sees one question with the code of each computer.
 
 1. The manager's browser tells each computer what it wants. Each one answers with its own random challenge.
 2. The device signs one hash of all these challenges, after one Face ID, fingerprint or passcode.
@@ -119,28 +119,34 @@ On the Fleet screen a new browser asks every computer at once, and the manager s
 
 So a computer that somebody broke into cannot put a key into the others. It can show a wrong name or code, but only for itself. Compare every code. A signature is of no use later or on another computer: each challenge works once, and only on the line of that manager. Code: `packages/remote/src/many.ts`.
 
-## The Fleet screen
+## The grid
 
-The first page of the web app: all your computers and agents in one list, with what waits for you at the top. It holds one encrypted line to each computer that is online, so nothing about your agents goes through the server in a readable form. Every computer still checks the rights itself.
+The first page of the web app: every agent on every computer, as a grid of cards. It holds one encrypted line to each computer that is online, so nothing about your agents goes through the server in a readable form. Every computer still checks the rights itself.
 
-- **Chat** is one chat with every agent on every computer. You tag who gets a message: `@computer:agent`. Tags at the start say who gets it, and a later tag is only a mention. Each computer writes down what was said to and by its own agents (the `said` table in `state.db`, the newest 5,000), and the browser puts the parts of all computers together. It is a record: going back in a conversation of Claude Code does not change it. Only your words, your answers and the last words of each turn are kept, never the thinking or what a tool reads. They go when the agent is removed. Reading needs the See right, because the terminal shows the same words. The page loads no pictures from an answer and runs no HTML in it, because an agent can repeat words of a stranger. Code: `packages/daemon/src/room.ts`, `apps/web/src/Chat.tsx`, `room.ts` and `tags.ts`.
-- **Terminal** shows the live terminal, to read and scroll. It never changes the size on the computer.
-- **Message** needs the Type right. The daemon refuses it while the agent starts or asks something, and checks once more before it presses Enter, so that your words do not answer a question by accident.
-- **Yes and No** pause for a moment when anything on the screen moved, so that a click does not land on another question.
+- **A card** has the color of its state, the picture of its project, the logo of its tool, and a drawing of its computer. What waits for you comes first. Within a state the order never changes by itself. A card shows the last words of its agent: each computer writes them down (the `said` table in `state.db`, the newest 5,000). Reading them needs the See right, because the terminal shows the same words. They go when the agent is removed.
+- **Yes and No** are on the card and in the window. They pause for a moment when anything on the screen moved, so that a click does not land on another question.
+- **Open** is the only thing on a card that opens the terminal. The window is a full terminal when this browser has the Type right. To look at it changes nothing on the computer. When you type, the terminal takes the size of this window, and the computer gets its own size back when the window closes, the line breaks, or the browser loses the right. The terminal in the window never answers questions of a program by itself, because an answer would look like typing.
+- **The box under the terminal, and Select** (one message to several agents) need the Type right. The daemon refuses a message while the agent starts or asks something, and checks once more before it presses Enter, so that your words do not answer a question by accident.
 - **New agent** needs the Start right.
-- **New project** needs the Start right: an empty git project, or a git project that is already there. A browser never sends a path of its own: the computer offers the folders that hold your projects, and refuses every other one. To copy a repository also needs the Type right, because a repository can bring commands that run when an agent starts in it. Only https and ssh addresses work, and git never waits for a password. Code: `packages/daemon/src/projects.ts`.
+- **New project** needs the Start right: an empty git project, or a git project that is already there. A browser sends no path of its own for this: the computer offers the folders that hold your projects, and refuses every other one. To copy a repository also needs the Type right, because a repository can bring commands that run when an agent starts in it. Only https and ssh addresses work, and git never waits for a password. Code: `packages/daemon/src/projects.ts`.
 - **"Do you trust this folder?"** has a Yes and a No. The computer reads the screen, moves the mark to that line, and presses Enter only when the mark is there.
-- The full terminal and the panes of one computer are one tap away. The list to remove a computer from your account is under "Your computers".
+- **Details** of a computer shows its projects and the browsers that may use it, and opens its desk with all panes. The list to remove a computer from your account is under "Your computers".
 
-Code: `apps/web/src/Fleet*.tsx` and `connect.ts`.
+### Projects
+
+The name of a project starts as the name of its folder, and you can change it. So can its color and its picture: letters, an icon, or an image. Each computer keeps this for its own projects. Projects with the same name on different computers are one project in the grid, and you can choose which computers a change is for.
+
+- **Name and look** need the Start right. The browser makes any image into a small PNG first, so no drawing with a script in it reaches a computer or another browser. A browser shows only PNG, JPEG and WebP.
+- **The folder** needs the Start and the Type right: here a browser does send a path of its own, and an agent that starts there runs the hooks of that folder. AgenticPane moves no files. You move or rename the folder first, and then change it here. Agents at work stay in the old folder until they start again. When agents have copies of the project, the new folder must be the project that moved, not a second copy of it, and git connects the copies to it (`git worktree repair`). Otherwise nothing changes.
+
+Code: `apps/web/src/Grid.tsx`, `agents.ts`, `AgentWindow.tsx`, `FleetTerm.tsx`, `Projects.tsx` and `connect.ts`.
 
 ## What the web app shows
 
-1. **Computers:** your computers, online or not, and how many agents need you on each.
-2. **Needs you:** the list of questions, first. Yes and No buttons for simple ones.
-3. **Agents:** by workspace, with state, work time, branch and the last activity ("Runs pnpm test").
-4. **Agent:** the live terminal, with a bar to answer or type. On a phone, special keys (Esc, Tab, arrows, Ctrl+C) sit above the keyboard.
-5. **New agent:** pick a workspace, a tool and a task.
+1. **The grid:** every agent on every computer. See above.
+2. **The window of an agent:** its live terminal, and what it changed. On a touch screen, keys such as Esc, Tab and the arrows sit above the text box.
+3. **The desk of one computer:** the same panes and workspaces as on the computer itself.
+4. **Your computers:** the list, the downloads, and Sign out.
 
 ## Order of work
 

@@ -7,7 +7,7 @@ import { ComputerScreen } from './Computer.tsx';
 import { ComputersScreen } from './Computers.tsx';
 import { close, closeAll } from './connect.ts';
 import { DeviceScreen } from './Device.tsx';
-import { FleetScreen } from './Fleet.tsx';
+import { GridScreen } from './Grid.tsx';
 
 // The theme is the one that the user picked in the settings of the desk, else the one of the system.
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -31,10 +31,10 @@ function App() {
   const computer = /^\/c\/([^/]+)$/.exec(path);
   // The same screen for both. An address with an agent shows that agent in its pane.
   const place = agent ?? computer;
-  const list = path === '/list';
-  const fleet = /^\/(?:m\/([^/]+)(?:\/a\/([^/]+))?)?$/.exec(path);
-  // The desk holds one line, and the Fleet screen holds all. Every other page holds none.
-  const lines = !u ? 'none' : place ? 'desk' : fleet || list ? 'fleet' : 'none';
+  // `/list` was a page of its own, and can still be on a home screen.
+  const fleet = /^\/(?:list|m\/([^/]+)(?:\/a\/([^/]+))?)?$/.exec(path);
+  // The desk holds one line, and the grid of the web app holds all. Every other page holds none.
+  const lines = !u ? 'none' : place ? 'desk' : fleet ? 'fleet' : 'none';
   useEffect(() => {
     if (lines === 'none') closeAll();
     else if (lines === 'fleet') close();
@@ -49,7 +49,7 @@ function App() {
   }
   if (path === '/computers') return <ComputersScreen />;
   const part = (i: number) => (fleet?.[i] ? decodeURIComponent(fleet[i]) : null);
-  return <FleetScreen machine={part(1)} agent={part(2)} list={list} />;
+  return <GridScreen machine={part(1)} agent={part(2)} />;
 }
 
 void loadUser();

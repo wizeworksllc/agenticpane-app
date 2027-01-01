@@ -155,6 +155,64 @@ export async function makeWorktree(o: MakeOptions): Promise<Worktree & { top: st
   return { folder: fs.realpathSync.native(folder), branch, base, top };
 }
 
+/** The path in a file of git such as `gitdir: /x`. Null without the file. */
+function pathIn(file: string, base: string): string | null {
+  try {
+    const text = fs.readFileSync(file, 'utf8').trim();
+    return text ? path.resolve(base, text.replace(/^gitdir:\s*/, '')) : null;
+  } catch {
+    return null;
+  }
+}
+const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync.native(p) : path.resolve(p));
+const same = (a: string, b: string) => {
+  const [x, y] = [real(a), real(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+
+/**
+ * The project folder moved. Each copy has a file that says where the project is, and the project has one that says
+ * where the copy is. Finds the copies, also when they moved along, and connects both sides again. Gives the folder of
+ * each copy, or null for one that is not there. Changes nothing when the new folder is not the project that moved: an
+ * agent must never go on in another repository without knowing it.
+ */
+export async function followProject(top: string, copies: { folder: string }[]): Promise<(string | null)[]> {
+  const common = path.resolve(top, (await must(top, ['rev-parse', '--git-common-dir'], 'This is not in git')).trim());
+  const linkOf = (folder: string) => pathIn(path.join(folder, '.git'), folder);
+  const connected = (folder: string) => {
+    const link = linkOf(folder);
+    if (!link || !fs.existsSync(link) || !same(path.dirname(path.dirname(link)), common)) return false;
+    const back = pathIn(path.join(link, 'gitdir'), link);
+    return !!back && same(back, path.join(folder, '.git'));
+  };
+  const found = copies.map(
+    (c) =>
+      [c.folder, path.join(copiesFolderOf(top), path.basename(c.folder))].find((x) => fs.existsSync(x) && linkOf(x)) ??
+      null,
+  );
+  const broken: string[] = [];
+  for (const [i, folder] of found.entries()) {
+    if (!folder || connected(folder)) continue;
+    const link = linkOf(folder)!;
+    const entry = path.join(common, 'worktrees', path.basename(link));
+    const back = pathIn(path.join(entry, 'gitdir'), entry);
+    if (!back || ![copies[i]!.folder, folder].some((x) => same(back, path.join(x, '.git'))))
+      throw new Error('Agents have copies of this project, and the new folder is another project.');
+    if (fs.existsSync(link) && !same(path.dirname(path.dirname(link)), common))
+      throw new Error(
+        'The project is still in its old folder too, and agents have copies of that one. Move the folder, do not copy it.',
+      );
+    broken.push(folder);
+  }
+  if (broken.length) {
+    // It also fails for a broken copy that is not ours, so look at our own ones instead of at its answer.
+    const r = await git(top, ['worktree', 'repair', ...broken]);
+    if (!broken.every(connected))
+      throw new Error(`Git could not connect the copies to the new folder: ${firstLines(r.err || r.out)}`);
+  }
+  return found.map((x) => x && fs.realpathSync.native(x));
+}
+
 // ---------- what changed
 
 /** The commit where the branch left its base. Without a base, the last commit. */

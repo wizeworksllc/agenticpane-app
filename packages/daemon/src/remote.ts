@@ -816,6 +816,7 @@ export class RemoteLink {
     for (const v of this.views)
       if (v.key === key && !v.sock.destroyed) {
         v.rights = rights;
+        v.emit('rights');
         v.say({ t: 'rights', rights });
       }
   }
