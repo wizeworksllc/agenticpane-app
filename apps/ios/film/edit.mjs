@@ -31,27 +31,34 @@ const log = fs.readFileSync(path.join(from, 'film.log'), 'utf8').split('\n');
 const time = (l) => Number(/t =\s+([\d.]+)s/.exec(l)?.[1]);
 const yes = time(log.findLast((l) => l.includes('Tap "Yes, Fix the due date')));
 const downs = log.filter((l) => l.includes('Synthesize event')).map((l) => time(l) - yes + at('tap yes'));
+// The clock of the camera can run slow on a busy Mac. seen.json then gives the time in the picture of a tap
+// ("yes", "start"), or the start of a scene ("live", "changes").
+const seenFile = path.join(from, 'seen.json');
+const seen = fs.existsSync(seenFile) ? JSON.parse(fs.readFileSync(seenFile, 'utf8')) : {};
 const taps = marks
   .filter((m) => m.what.startsWith('tap '))
   .map((m) => {
     const [, name, x, y] = m.what.split(' ');
-    return { name, x: Number(x), y: Number(y), at: downs.find((d) => d >= m.at) };
+    return { name, x: Number(x), y: Number(y), at: seen[name] ?? downs.find((d) => d >= m.at) };
   });
 const tap = (name) => taps.findLast((t) => t.name === name).at;
+
+const live = seen.live ?? tap('yes') + 21.4;
+const changes = seen.changes ?? at('tap close') - 3.8;
 
 const scenes = [
   { start: at('needs') - 3.4, end: at('needs') - 0.1, words: 'All your coding agents.<br>One screen.' },
   { start: at('needs') + 0.2, end: at('needs') + 3.4, words: 'See at once<br>which one needs you' },
   { start: tap('yes') - 1, end: tap('yes') + 3.2, words: 'Tap Yes.<br>It goes on.' },
-  { start: at('tap changes') - 4, end: at('tap changes') - 0.4, words: 'Watch it work, live' },
-  { start: at('tap close') - 3.8, end: at('tap close') - 0.3, words: 'Check every change' },
-  { start: at('type'), end: at('tap start') - 0.3, seconds: 3.4, words: 'Start new work<br>from anywhere' },
-  { start: at('tap close2') - 3.2, end: at('tap close2') - 0.3, words: 'Start new work<br>from anywhere' },
+  // The work of this agent ends about 24 seconds after Yes. Show its last seconds and its result.
+  { start: live, end: live + 4.2, words: 'Watch it work, live' },
+  { start: changes, end: changes + (seen.changesFor ?? 3.5), words: 'Check every change' },
+  { start: at('type'), end: tap('start') + 0.6, seconds: 4.4, words: 'Start new work<br>from anywhere' },
   {
     start: at('end') + 0.8,
     end: at('end') + 4.6,
     words: 'AgenticPane',
-    small: 'You need AgenticPane on your computer, and an account.',
+    small: 'You need AgenticPane on your computer,<br> and an account.',
   },
 ];
 
@@ -109,7 +116,7 @@ for (const [n, s] of scenes.entries()) {
   mine.forEach((t, i) => {
     const when = (t.at - s.start) / speed;
     const place = `${Math.round(t.x * W - 80)}:${Math.round(t.y * H - 80)}`;
-    chain += `;[v${i}][2:v]overlay=${place}:enable='between(t,${when - 0.35},${when + 0.25})'[v${i + 1}]`;
+    chain += `;[v${i}][2:v]overlay=${place}:enable='between(t,${when - 0.45},${when + 0.15 / speed})'[v${i + 1}]`;
   });
   chain += `;[v${mine.length}][1:v]overlay=0:0,format=yuv420p[out]`;
   const same = ['-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-r', '30', '-an', file];
@@ -140,7 +147,24 @@ ffmpeg(
     `${parts.length}:a`,
     '-shortest',
   ],
-  ...['-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-b:v', '11M', '-maxrate', '12M', '-bufsize', '12M'],
+  ...[
+    '-c:v',
+    'libx264',
+    '-profile:v',
+    'high',
+    '-level',
+    '4.0',
+    '-b:v',
+    '11M',
+    '-minrate',
+    '11M',
+    '-maxrate',
+    '11M',
+    '-bufsize',
+    '11M',
+  ],
+  // Apple asks for 10 to 12 megabits each second, also when the picture is still.
+  ...['-x264-params', 'nal-hrd=cbr'],
   ...['-r', '30', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', to],
 );
 fs.rmSync(work, { recursive: true, force: true });
