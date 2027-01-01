@@ -1,5 +1,5 @@
 /// How projects, tools, computers and states look. The same as on the web: each kind of thing has its own shape and
-/// color, so a full screen stays easy to read. The pictures in Assets, Looks come from make-looks.mjs.
+/// color, so a full screen stays easy to read. The pictures in Looks.xcassets come from make-looks.mjs.
 import AgenticPaneKit
 import SwiftUI
 
@@ -9,7 +9,11 @@ extension Color {
       red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
   }
   private init(_ light: UInt32, _ dark: UInt32) {
-    self.init(uiColor: UIColor { UIColor(Color(hex: $0.userInterfaceStyle == .dark ? dark : light)) })
+    #if os(watchOS)
+      self.init(hex: dark)  // A Watch is always dark.
+    #else
+      self.init(uiColor: UIColor { UIColor(Color(hex: $0.userInterfaceStyle == .dark ? dark : light)) })
+    #endif
   }
   static let ink = Color(hex: 0x111315)
   static let brand = Color(hex: 0xffb000)
@@ -86,41 +90,16 @@ struct MachineIcon: View {
   }
 }
 
-/// Pictures of projects. They live on the computers, and each is asked for once.
-@MainActor @Observable final class Pictures {
-  private var have: [String: UIImage] = [:]
-  @ObservationIgnored private var asked: Set<String> = []
-
-  func picture(_ hash: String) -> UIImage? { have[hash] }
-  func fetch(_ p: Project, from fleet: Fleet?) async {
-    guard p.look.kind == "image", let hash = p.look.image, have[hash] == nil, !asked.contains(hash) else { return }
-    asked.insert(hash)
-    defer { asked.remove(hash) }
-    for x in p.at where x.workspace.look?.image == hash {
-      guard let link = fleet?.links.first(where: { $0.id == x.machine && $0.status == .ready }),
-        let i = try? await link.call("project.image", ["id": .string(x.workspace.id)], as: ProjectImage?.self),
-        ["image/png", "image/jpeg", "image/webp"].contains(i.type), i.data.count < 4_000_000,
-        let data = Data(base64Encoded: i.data),
-        // Small, whatever the computer sent.
-        let small = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 176, height: 176))
-      else { continue }
-      have[hash] = small
-      return
-    }
-  }
-}
-
-struct ProjectTile: View {
-  let project: Project
+/// The tile of a project: its color and pattern, with letters, an icon or a picture.
+struct TileFace: View {
+  let look: ProjectLook
   var size: CGFloat = 38
-  @Environment(Pictures.self) private var pictures
-  @Environment(\.fleet) private var fleet
-
+  /// Without it, a project with a picture shows its letters.
+  var image: UIImage?
   var body: some View {
-    let look = project.look
     ZStack {
       Color(hex: UInt32(look.color.dropFirst(), radix: 16) ?? 0x4a5060)
-      if look.kind == "image", let image = look.image.flatMap(pictures.picture) {
+      if look.kind == "image", let image {
         Image(uiImage: image).resizable().scaledToFill()
       } else {
         Image("pattern-\((0..<8).contains(look.pattern) ? look.pattern : 0)").resizable().foregroundStyle(.white)
@@ -134,15 +113,20 @@ struct ProjectTile: View {
       }
     }
     .frame(width: size, height: size).clipShape(.rect(cornerRadius: size * 0.22)).accessibilityHidden(true)
-    // Again when its computer comes back.
-    .task(id: "\(look.image ?? "") \(ready)") { await pictures.fetch(project, from: fleet) }
-  }
-  private var ready: Bool {
-    guard project.look.kind == "image" else { return false }
-    return fleet?.links.contains { l in l.status == .ready && project.at.contains { $0.machine == l.id } } ?? false
   }
 }
 
-extension EnvironmentValues {
-  @Entry var fleet: Fleet?
+/// Buttons that stand in a list can move: a question goes away, and the next one takes its place under the finger. So
+/// for a moment after anything moved, and after each answer, no Yes or No works.
+@MainActor @Observable final class Steady {
+  private(set) var still = true
+  @ObservationIgnored private var timer: Task<Void, Never>?
+  func moved() {
+    still = false
+    timer?.cancel()
+    timer = Task {
+      try? await Task.sleep(for: .milliseconds(600))
+      if !Task.isCancelled { still = true }
+    }
+  }
 }

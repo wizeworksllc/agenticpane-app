@@ -35,7 +35,7 @@ public struct Machine: Identifiable, Equatable, Sendable {
 
 /// The state as the grid colors it. `off`: its computer has no line to us now. In the order of the grid: what waits for
 /// the person comes first.
-public enum Kind: Int, CaseIterable, Sendable, Comparable {
+public enum Kind: Int, CaseIterable, Codable, Sendable, Comparable {
   case needs, failed, working, done, stopped, off
   public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
   public var words: String {

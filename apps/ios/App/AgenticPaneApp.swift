@@ -4,8 +4,15 @@ import SwiftUI
 @main
 struct AgenticPaneApp: App {
   @UIApplicationDelegateAdaptor private var system: AppDelegate
-  @State private var fleet = Self.makeFleet()
+  @State private var fleet: Fleet
   @Environment(\.scenePhase) private var phase
+
+  init() {
+    let fleet = Self.makeFleet()
+    _fleet = State(initialValue: fleet)
+    // Here and not on the first screen: for the Watch, the system starts the app without one.
+    PhoneSide.shared.begin(fleet)
+  }
 
   var body: some Scene {
     WindowGroup {
@@ -27,7 +34,7 @@ struct AgenticPaneApp: App {
           Alerts.shared.begin(fleet)
           Task { await Alerts.shared.look() }
         }
-        if phase == .background { fleet.stop() }
+        if phase == .background { PhoneSide.shared.left() }
       }
       // Apple must not pass on anything for somebody who signed out, also when our server did not hear it.
       .onChange(of: fleet.signedIn) { _, now in
@@ -45,10 +52,16 @@ struct AgenticPaneApp: App {
     var service = "com.agenticpane.app"
     #if DEBUG
       // Only the tests use another server. They also start as a new device each time.
-      let env = ProcessInfo.processInfo.environment
+      var env = ProcessInfo.processInfo.environment
+      // The Watch starts this app without these, so its test lets us write them down.
+      if env["AP_KEEP"] != nil { UserDefaults.standard.set(env.filter { $0.key.hasPrefix("AP_") }, forKey: "test") }
+      if env["AP_SERVER"] == nil, let kept = UserDefaults.standard.dictionary(forKey: "test") as? [String: String] {
+        env = kept
+      }
       if let s = env["AP_SERVER"].flatMap(URL.init(string:)) {
         server = s
         service += ".test." + (env["AP_TEST"] ?? "one")
+        if let u = env["AP_RELAY"].flatMap(URL.init(string:)) { PhoneSide.shared.begin(through: u) }
       }
     #endif
     let vault = Keychain(service: service)

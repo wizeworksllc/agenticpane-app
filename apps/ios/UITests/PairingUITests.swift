@@ -28,48 +28,9 @@ final class PairingUITests: XCTestCase {
     app.launchEnvironment = ["AP_SERVER": server, "AP_TEST": UUID().uuidString]
     app.launch()
 
-    let email = app.textFields["Email"]
-    XCTAssertTrue(email.waitForExistence(timeout: 20))
-    picture(app, "1-sign-in")
-    email.tap()
-    email.typeText(env["AP_EMAIL"]!)
-    app.secureTextFields["Password"].tap()
-    app.secureTextFields["Password"].typeText("wrong password 123\n")
-    XCTAssertTrue(app.staticTexts["Invalid email or password"].waitForExistence(timeout: 10))
-    app.secureTextFields["Password"].tap()
-    app.secureTextFields["Password"].typeText(env["AP_PASSWORD"]! + "\n")
-
-    let ask = app.buttons["Ask for access"]
-    XCTAssertTrue(ask.waitForExistence(timeout: 20))
-    XCTAssertFalse(app.staticTexts[title].exists)
-    // iOS offers to save the password. That is not our window.
-    let later = app.buttons["Not Now"]
-    if later.waitForExistence(timeout: 8) {
-      // It takes no tap while it still moves in.
-      for _ in 0..<4 where later.exists {
-        later.tap()
-        _ = later.waitForNonExistence(timeout: 4)
-      }
-      XCTAssertFalse(later.exists)
-    }
-    picture(app, "2-computers")
-    ask.tap()
-    let code = app.staticTexts["code"]
-    XCTAssertTrue(code.waitForExistence(timeout: 10))
-    picture(app, "3-code")
-    try await tell("/allow", code.label)
-
-    let mine = app.buttons["Yes, it is mine"]
-    XCTAssertTrue(mine.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists)
-    picture(app, "4-is-it-yours")
-    mine.tap()
-    // Both devices of a test use the same computer, so each looks only at its own agents.
+    try await signInAndPair(app, title)
+    let ask = app.buttons["Ask for access"], email = app.textFields["Email"]
     let first = app.otherElements["card \(title)"]
-    XCTAssertTrue(first.waitForExistence(timeout: 10))
-    XCTAssertTrue(says(first, "Needs you"))
-    picture(app, "5-grid")
-
     try await alerts(app, title)
 
     // The session, the key and "it is mine" stay after the app starts again.
@@ -142,6 +103,65 @@ final class PairingUITests: XCTestCase {
     app.buttons["Sign out"].firstMatch.tap()
     app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
     XCTAssertTrue(email.waitForExistence(timeout: 10))
+  }
+
+  /// The first half of the test of the Watch: an iPhone that is let in, and not on the screen.
+  @MainActor func testLeaveItForTheWatch() async throws {
+    continueAfterFailure = false
+    guard let server = env["AP_SERVER"], env["AP_KEEP"] != nil else { throw XCTSkip("Only for the Watch") }
+    let app = XCUIApplication()
+    app.launchEnvironment = ["AP_SERVER": server, "AP_TEST": UUID().uuidString, "AP_KEEP": "1", "AP_RELAY": env["AP_HELPER"]!]
+    app.launch()
+    try await signInAndPair(app, env["AP_AGENT"]!)
+    XCUIDevice.shared.press(.home)
+  }
+
+  @MainActor private func signInAndPair(_ app: XCUIApplication, _ title: String) async throws {
+    let email = app.textFields["Email"]
+    XCTAssertTrue(email.waitForExistence(timeout: 20))
+    picture(app, "1-sign-in")
+    // On a busy Mac the first tap can come before the field listens.
+    for _ in 0..<5 {
+      email.tap()
+      if app.keyboards.firstMatch.waitForExistence(timeout: 3) { break }
+    }
+    email.typeText(env["AP_EMAIL"]!)
+    app.secureTextFields["Password"].tap()
+    app.secureTextFields["Password"].typeText("wrong password 123\n")
+    XCTAssertTrue(app.staticTexts["Invalid email or password"].waitForExistence(timeout: 10))
+    app.secureTextFields["Password"].tap()
+    app.secureTextFields["Password"].typeText(env["AP_PASSWORD"]! + "\n")
+
+    let ask = app.buttons["Ask for access"]
+    XCTAssertTrue(ask.waitForExistence(timeout: 20))
+    XCTAssertFalse(app.staticTexts[title].exists)
+    // iOS offers to save the password. That is not our window.
+    let later = app.buttons["Not Now"]
+    if later.waitForExistence(timeout: 8) {
+      // It takes no tap while it still moves in.
+      for _ in 0..<4 where later.exists {
+        later.tap()
+        _ = later.waitForNonExistence(timeout: 4)
+      }
+      XCTAssertFalse(later.exists)
+    }
+    picture(app, "2-computers")
+    ask.tap()
+    let code = app.staticTexts["code"]
+    XCTAssertTrue(code.waitForExistence(timeout: 10))
+    picture(app, "3-code")
+    try await tell("/allow", code.label)
+
+    let mine = app.buttons["Yes, it is mine"]
+    XCTAssertTrue(mine.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists)
+    picture(app, "4-is-it-yours")
+    mine.tap()
+    // Both devices of a test use the same computer, so each looks only at its own agents.
+    let first = app.otherElements["card \(title)"]
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    XCTAssertTrue(says(first, "Needs you"))
+    picture(app, "5-grid")
   }
 
   /// Watch, then type, then a project, an agent, and one message for two agents.

@@ -3,6 +3,8 @@
  * app, and the app in a simulator. This script plays the person at the computer.
  * Usage: pnpm build && node apps/ios/test/e2e.mjs ["iPhone 18 Pro" "iPad Pro 11-inch (M5)"]
  * The devices run at the same time, so give at most one iPhone and one iPad.
+ * With `watch` instead: a pair of an iPhone and a Watch. The iPhone is let in, then the Watch answers
+ * through it. The simulator has no working WatchConnectivity (see WatchSide.swift), so this script carries the messages.
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -22,7 +24,12 @@ const desktop = path.join(ios, '..', 'desktop');
 const { _electron } = createRequire(path.join(desktop, 'package.json'))('playwright-core');
 // ONLY=testName runs one test.
 const only = process.env.ONLY ? [`-only-testing:UITests/PairingUITests/${process.env.ONLY}`] : [];
-const devices = process.argv.length > 2 ? process.argv.slice(2) : ['iPhone 18 Pro', 'iPad Pro 11-inch (M5)'];
+const watch = process.argv[2] === 'watch' && { phone: 'iPhone Air', name: 'Apple Watch Series 12 (42mm)' };
+const devices = watch
+  ? []
+  : process.argv.length > 2
+    ? process.argv.slice(2)
+    : ['iPhone 18 Pro', 'iPad Pro 11-inch (M5)'];
 const results = path.join(ios, 'test-results');
 fs.rmSync(results, { recursive: true, force: true });
 fs.mkdirSync(results, { recursive: true });
@@ -69,16 +76,21 @@ const freePort = () =>
     });
   });
 
-function xcodebuild(logFile, args, more = {}) {
+function xcodebuild(logFile, args, more = {}, scheme = 'AgenticPane') {
   const log = fs.createWriteStream(logFile);
-  const all = ['-project', 'AgenticPane.xcodeproj', '-scheme', 'AgenticPane', '-derivedDataPath', 'build', ...args];
+  const all = ['-project', 'AgenticPane.xcodeproj', '-scheme', scheme, '-derivedDataPath', 'build', ...args];
   const p = spawn('xcodebuild', all, { cwd: ios, env: { ...process.env, ...more } });
   p.stdout.pipe(log);
   p.stderr.pipe(log);
   return new Promise((ok) => p.on('close', ok));
 }
 const anyDevice = ['-destination', 'generic/platform=iOS Simulator', 'ARCHS=arm64'];
-const building = xcodebuild(path.join(results, 'build.log'), [...anyDevice, 'build-for-testing']);
+const anyWatch = ['-destination', 'generic/platform=watchOS Simulator', 'ARCHS=arm64'];
+const building = xcodebuild(path.join(results, 'build.log'), [...anyDevice, 'build-for-testing']).then(async (code) =>
+  code || !watch
+    ? code
+    : xcodebuild(path.join(results, 'build-watch.log'), [...anyWatch, 'build-for-testing'], {}, 'Watch'),
+);
 
 const port = await freePort();
 const server = `http://localhost:${port}`;
@@ -202,9 +214,24 @@ try {
       await call('remote.forget', { key: browsers.get(title.split(' ')[0]) });
     },
   };
+  // Questions of the Watch that the iPhone did not take yet, and the ones that wait for its answer.
+  const asks = [];
+  const waiting = new Map();
+  let n = 0;
   helper = http.createServer(async (req, res) => {
     let body = '';
     for await (const c of req) body += c;
+    if (req.url === '/watch-ask') {
+      waiting.set(String(++n), res);
+      return asks.push(`${n}\n${body}`);
+    }
+    if (req.url === '/watch-next') return res.end(asks.shift() ?? '');
+    if (req.url === '/watch-reply') {
+      const i = body.indexOf('\n');
+      waiting.get(body.slice(0, i))?.end(body.slice(i + 1));
+      waiting.delete(body.slice(0, i));
+      return res.end();
+    }
     try {
       await does[req.url](body);
       res.end('ok');
@@ -217,6 +244,41 @@ try {
 
   const code = await building;
   assert.equal(code, 0, 'the app builds');
+  const simctl = (...args) => spawnSync('xcrun', ['simctl', ...args]).stdout.toString();
+  const onTheWatch = async () => {
+    const all = Object.values(JSON.parse(simctl('list', 'devices', 'available', '-j')).devices).flat();
+    const [phone, wrist] = [watch.phone, watch.name].map((n) => all.find((d) => d.name === n));
+    const ours = [phone, wrist].filter((d) => d.state === 'Shutdown');
+    for (const d of ours) simctl('boot', d.udid);
+    for (const d of ours) simctl('bootstatus', d.udid);
+    const title = 'Wrist adds ws';
+    await start(title);
+    const more = { TEST_RUNNER_AP_SERVER: server, TEST_RUNNER_AP_KEEP: '1', TEST_RUNNER_AP_AGENT: title };
+    more.TEST_RUNNER_AP_HELPER = `http://127.0.0.1:${helper.address().port}`;
+    more.TEST_RUNNER_AP_EMAIL = person.email;
+    more.TEST_RUNNER_AP_PASSWORD = person.password;
+    const test = async (name, platform, d, scheme, which) => {
+      const t = Date.now();
+      const out = path.join(results, name);
+      const to = ['-destination', `platform=${platform},id=${d.udid}`, '-resultBundlePath', `${out}.xcresult`];
+      const code = await xcodebuild(
+        `${out}.log`,
+        [...to, `-only-testing:${which}`, 'test-without-building'],
+        more,
+        scheme,
+      );
+      spawnSync('xcrun', ['xcresulttool', 'export', 'attachments', '--path', `${out}.xcresult`, '--output-path', out]);
+      console.log(`${code === 0 ? 'ok  ' : 'FAIL'} ${name} (${Date.now() - t} ms)`);
+      if (code !== 0) failed++;
+      return code === 0;
+    };
+    if (await test('phone', 'iOS Simulator', phone, 'AgenticPane', 'UITests/PairingUITests/testLeaveItForTheWatch')) {
+      // The test ended the app. It starts again as the same device.
+      simctl('launch', phone.udid, 'com.agenticpane.app');
+      await test('wrist', 'watchOS Simulator', wrist, 'Watch', 'WatchUITests/WatchUITests/testAnswerFromTheWrist');
+    }
+    for (const d of ours) simctl('shutdown', d.udid);
+  };
   const run = async (name) => {
     const title = `${name.split(' ')[0]} adds ws`;
     await start(title);
@@ -240,6 +302,7 @@ try {
     if (exit !== 0) failed++;
   };
   await Promise.all(devices.map(run));
+  if (watch) await onTheWatch();
 } catch (e) {
   failed++;
   console.error(e);

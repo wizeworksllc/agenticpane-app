@@ -9,7 +9,7 @@
       "!**/release",
       "!**/runtime",
       "!**/dist",
-      "!**/Assets.xcassets",
+      "!**/*.xcassets",
       "!apps/ios/App/Web",
       "!apps/ios/build",
       "!apps/ios/AgenticPaneKit/.build",
