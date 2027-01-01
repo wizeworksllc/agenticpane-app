@@ -19,6 +19,8 @@ import { startCloud } from '../../cloud/src/server.ts';
 const ios = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktop = path.join(ios, '..', 'desktop');
 const { _electron } = createRequire(path.join(desktop, 'package.json'))('playwright-core');
+// ONLY=testName runs one test.
+const only = process.env.ONLY ? [`-only-testing:UITests/PairingUITests/${process.env.ONLY}`] : [];
 const devices = process.argv.length > 2 ? process.argv.slice(2) : ['iPhone 18 Pro', 'iPad Pro 11-inch (M5)'];
 const results = path.join(ios, 'test-results');
 fs.rmSync(results, { recursive: true, force: true });
@@ -30,6 +32,10 @@ const home = path.join(root, 'home');
 const project = path.join(root, 'AgenticPane');
 for (const d of [bin, home, project]) fs.mkdirSync(d);
 spawnSync('git', ['-C', project, 'init', '-q', '-b', 'main']);
+fs.writeFileSync(path.join(project, 'notes.md'), 'one\ntwo\nthree\n');
+spawnSync('git', ['-C', project, 'add', '.']);
+spawnSync('git', ['-C', project, '-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit', '-qm', 'first']);
+fs.writeFileSync(path.join(project, 'notes.md'), 'one\nTWO\nthree\nfour\n');
 fs.copyFileSync(path.join(desktop, 'test', 'fake-claude.mjs'), path.join(bin, 'claude.mjs'));
 fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.mjs" "$@"\n`, {
   mode: 0o755,
@@ -134,12 +140,29 @@ try {
       assert.match(r.name, /^AgenticPane on (iPhone|iPad)$/);
       await call('remote.allow', {
         id: r.id,
-        rights: { see: true, answer: true, type: false, start: false, stop: false, manage: false },
+        rights: { see: true, answer: true, type: false, start: true, stop: true, manage: false },
       });
       const b = await until(async () => (await status()).browsers.find((x) => x.name === r.name), 'it is allowed');
       browsers.set(r.name.split(' ').at(-1), b.key);
     },
     '/start': (title) => start(title),
+    // The person lets this device type.
+    '/type': async (device) => {
+      const rights = { see: true, answer: true, type: true, start: true, stop: true, manage: false };
+      await call('remote.rights', { key: browsers.get(device), rights });
+    },
+    '/project': (name) => until(() => fs.existsSync(path.join(root, name, '.git')), 'the project is there'),
+    // The agents of these names all got the words.
+    '/said': async (what) => {
+      const [text, ...titles] = what.split('|');
+      const ids = (await call('state')).agents.filter((a) => titles.includes(a.title)).map((a) => a.id);
+      assert.equal(ids.length, titles.length);
+      const all = async () => {
+        const { items } = await call('room.read');
+        return ids.every((id) => items.some((i) => i.agentId === id && i.text === text));
+      };
+      await until(all, 'every agent gets the message');
+    },
     // What the computer wrote down about our answer.
     '/got': async (what) => {
       const [title, word] = what.split('|');
@@ -177,7 +200,7 @@ try {
       '-resultBundlePath',
       `${out}.xcresult`,
     ];
-    const exit = await xcodebuild(`${out}.log`, [...to, 'test-without-building'], {
+    const exit = await xcodebuild(`${out}.log`, [...to, ...only, 'test-without-building'], {
       TEST_RUNNER_AP_SERVER: server,
       TEST_RUNNER_AP_HELPER: `http://127.0.0.1:${helper.address().port}`,
       TEST_RUNNER_AP_EMAIL: person.email,

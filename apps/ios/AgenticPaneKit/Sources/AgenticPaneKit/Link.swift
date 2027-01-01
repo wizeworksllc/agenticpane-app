@@ -151,8 +151,21 @@ public final class Link: Identifiable {
     // A computer that nobody checked shows nothing here.
     guard known else { return }
     if ev == "state", let s = try? JSONDecoder().decode(StateEvent.self, from: body) { state = s.ev.state }
+    if ev.hasPrefix("term."), !terminals.isEmpty, let t = try? JSONDecoder().decode(TermEvent.self, from: body) {
+      let text = String(decoding: body, as: UTF8.self)
+      for w in terminals.values where w.agent == t.ev.id { w.take(text) }
+    }
     if ev == "said", let s = try? JSONDecoder().decode(SaidEvent.self, from: body) { take([s.ev.item]) }
   }
+
+  /// Gets the events of the terminal of one agent, as the JSON that the computer sent.
+  @ObservationIgnored private var terminals: [UUID: (agent: String, take: (String) -> Void)] = [:]
+  public func watchTerminal(_ agent: String, _ take: @escaping (String) -> Void) -> UUID {
+    let id = UUID()
+    terminals[id] = (agent, take)
+    return id
+  }
+  public func unwatchTerminal(_ id: UUID) { terminals[id] = nil }
 
   private func take(_ items: [Said]) {
     var next = words
@@ -211,6 +224,12 @@ public final class Link: Identifiable {
   public func call<T: Decodable & Sendable>(_ op: String, _ args: [String: JSON] = [:], as: T.Type = T.self) async throws -> T {
     guard status == .ready, let line else { throw LineError("The computer is not connected.") }
     return try await line.call(op, args)
+  }
+
+  /// The same, for what has no result.
+  public func tell(_ op: String, _ args: [String: JSON]) async throws {
+    guard status == .ready, let line else { throw LineError("The computer is not connected.") }
+    try await line.tell(op, args)
   }
 
   /// Yes or no to the question that the person saw, and to no other one.

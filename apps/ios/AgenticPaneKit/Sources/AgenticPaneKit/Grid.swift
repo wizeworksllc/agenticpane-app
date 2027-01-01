@@ -22,6 +22,15 @@ public struct Machine: Identifiable, Equatable, Sendable {
     self.words = words
   }
   public var kind: MachineKind { state?.machines?.first?.kind ?? .desktop }
+  /// Why no agent can start there, or nil.
+  public var noStart: String? {
+    switch status {
+    case .unpaired, .asking, .refused: "Needs access"
+    case .unverified: "Not checked yet"
+    case .ready where state != nil: rights?.start == true ? nil : "Not allowed to start"
+    default: "Not connected"
+    }
+  }
 }
 
 /// The state as the grid colors it. `off`: its computer has no line to us now. In the order of the grid: what waits for
@@ -58,7 +67,21 @@ public struct Item: Identifiable, Equatable, Sendable {
   public let kind: Kind
   public let project: Project
   public let words: String
-  public let mayAnswer: Bool
+  /// What this device may do there. Nil without a line.
+  public let rights: Rights?
+  public var mayAnswer: Bool { rights?.answer == true }
+  public var mayType: Bool { rights?.type == true }
+  public var running: Bool { ![.stopped, .failed, .unknown].contains(agent.status) }
+  /// Why this agent cannot get a message now, or nil.
+  public var noMessage: String? {
+    if kind == .off { return "\(machineName) is offline." }
+    if !mayType { return "This device may not type on \(machineName)." }
+    if agent.cli == "shell" { return "\(name) is a plain terminal, not an agent." }
+    if kind == .needs { return "\(name) waits for an answer. Answer it first." }
+    if !running { return "\(name) is not running." }
+    if agent.status == .starting { return "\(name) is still starting." }
+    return nil
+  }
   public var name: String { agent.title.isEmpty ? toolName(agent.cli) : agent.title }
   /// How many sub-agents work for it: a number, or a dash when nobody knows.
   public var helpers: (n: String, words: String) {
@@ -129,7 +152,7 @@ public enum Grid {
         items.append(
           Item(
             id: "\(m.id) \(a.id)", machine: m.id, machineName: m.name, machineKind: m.kind, agent: a, kind: kind,
-            project: p, words: words(a, kind, m.words[a.id]), mayAnswer: m.status == .ready && m.rights?.answer == true))
+            project: p, words: words(a, kind, m.words[a.id]), rights: m.status == .ready ? m.rights : nil))
       }
     }
     // Within a state the order never changes by itself, so a card does not jump while you look at it.
@@ -218,7 +241,7 @@ public enum Grid {
 }
 
 extension ProjectLook {
-  private static let hues = [
+  public static let hues = [
     "#c2255c", "#6741d9", "#0b7285", "#8a5a2b", "#4a5060", "#9c36b5", "#a33a1c", "#5a7410",
   ]
   /// The look of a project that nobody changed. The same name gives the same look on every device.
@@ -231,7 +254,7 @@ extension ProjectLook {
     return ProjectLook(
       color: hues[Int(h % 8)], pattern: Int((h >> 8) % 8), kind: "letters", text: letters(name), icon: "cart", image: nil)
   }
-  static func letters(_ name: String) -> String {
+  public static func letters(_ name: String) -> String {
     let w = name.split(whereSeparator: { $0.isWhitespace || "_.-".contains($0) })
     func first(_ s: some StringProtocol, _ n: Int) -> String {
       var u = String.UnicodeScalarView()

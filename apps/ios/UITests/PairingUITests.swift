@@ -95,6 +95,8 @@ final class PairingUITests: XCTestCase {
     try await tell("/got", "\(other)|No")
     picture(app, "6-answered")
 
+    try await useTheTerminal(app, title, other)
+
     // Groups, filters and words.
     // An earlier run on this simulator can have left another choice.
     let by = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Group by'")).firstMatch
@@ -105,11 +107,19 @@ final class PairingUITests: XCTestCase {
     }
     let head = app.buttons.matching(NSPredicate(format: "label CONTAINS ' agents'")).firstMatch
     XCTAssertTrue(head.waitForExistence(timeout: 5))
+    // Picking cards can have left the list scrolled, with this head under the filters.
+    for _ in 0..<4 where head.frame.midY < app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Needs you'"))
+      .firstMatch.frame.maxY + 20 {
+      app.swipeDown()
+    }
     picture(app, "7-groups")
-    head.tap()
+    // Its words change when the other device of this test starts an agent, so tap its place.
+    let at = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: head.frame.midY))
+    at.tap()
     XCTAssertTrue(first.waitForNonExistence(timeout: 5))
-    head.tap()
-    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    at.tap()
+    XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'card '")).firstMatch
+      .waitForExistence(timeout: 5))
     let find = app.searchFields["Find an agent"]
     find.tap()
     find.typeText(other)
@@ -132,6 +142,91 @@ final class PairingUITests: XCTestCase {
     XCTAssertTrue(email.waitForExistence(timeout: 10))
   }
 
+  /// Watch, then type, then a project, an agent, and one message for two agents.
+  @MainActor private func useTheTerminal(_ app: XCUIApplication, _ title: String, _ other: String) async throws {
+    let device = String(title.split(separator: " ")[0])
+    let close = app.buttons["Close"]
+    // Only the button opens the terminal.
+    app.otherElements["card \(title)"].staticTexts[title].tap()
+    XCTAssertFalse(close.waitForExistence(timeout: 1.5))
+    app.buttons["Open \(title)"].tap()
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    let watch = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'This device can watch'")).firstMatch
+    XCTAssertTrue(watch.waitForExistence(timeout: 5))
+    let page = app.webViews.firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 10))
+    try await Task.sleep(for: .seconds(1.5))
+    page.tap()
+    XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5))
+    picture(app, "c-watch")
+
+    // The right to type comes while the window is open.
+    try await tell("/type", device)
+    XCTAssertTrue(app.buttons["Esc"].waitForExistence(timeout: 10))
+    page.tap()
+    let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+    picture(app, "c-tapped")
+    XCTAssertTrue(keyboard)
+    let word = "hello-from-\(device.lowercased())"
+    for k in word { app.typeText(String(k)) }
+    picture(app, "d-typed")
+    app.buttons["Enter"].tap()
+    // Every letter, and the key from our own bar, reached this agent.
+    try await tell("/said", "\(word)|\(title)")
+    app.buttons["Changes"].tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Compared with'")).firstMatch
+      .waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["four"].waitForExistence(timeout: 10))
+    picture(app, "e-changes")
+    close.tap()
+
+    // A new project, and an agent in it. The window of the new agent opens by itself.
+    app.buttons["New agent"].tap()
+    app.buttons["New project"].tap()
+    let name = app.textFields["Name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.tap()
+    name.typeText("made-on-\(device.lowercased())")
+    picture(app, "f-project")
+    app.buttons["Create"].tap()
+    try await tell("/project", "made-on-\(device.lowercased())")
+    let task = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Task' AND (elementType == 49 OR elementType == 52)")).firstMatch
+    for _ in 0..<4 where !(task.exists && task.isHittable) { app.swipeUp() }
+    task.tap()
+    task.typeText("ask for the ws package")
+    picture(app, "g-agent")
+    app.buttons["Start"].tap()
+    XCTAssertTrue(app.buttons["Yes"].waitForExistence(timeout: 20))
+    picture(app, "h-question")
+    press(app.buttons["Yes"])
+    close.tap()
+
+    // One message for two.
+    app.buttons["Select"].tap()
+    for t in [title, other] {
+      let b = app.buttons["Pick \(t)"]
+      // A card can be below the message box, and the other device can push it away during the tap.
+      for _ in 0..<6 where !b.isSelected {
+        if b.exists, b.frame.minY + 40 < app.buttons["Pick all shown"].frame.minY {
+          b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        } else {
+          app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        }
+      }
+      XCTAssertTrue(b.isSelected)
+    }
+    XCTAssertTrue(app.staticTexts["2 agents picked"].waitForExistence(timeout: 5))
+    let box = app.descendants(matching: .any)["Message to the picked agents"].firstMatch
+    box.tap()
+    let words = "how is it going on \(device)"
+    box.typeText(words)
+    picture(app, "i-several")
+    app.buttons["Send"].tap()
+    try await tell("/said", "\(words)|\(title)|\(other)")
+    XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 10))
+  }
+
   @MainActor private func says(_ card: XCUIElement, _ word: String, _ timeout: TimeInterval = 5) -> Bool {
     card.descendants(matching: .any).matching(NSPredicate(format: "label == %@", word)).firstMatch
       .waitForExistence(timeout: timeout)
@@ -139,9 +234,15 @@ final class PairingUITests: XCTestCase {
   @MainActor private func answer(_ app: XCUIApplication, _ word: String, _ title: String) async throws {
     let b = app.buttons["\(word), \(title)"]
     XCTAssertTrue(b.waitForExistence(timeout: 10))
-    // No button works for a moment after something moved.
-    await fulfillment(of: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: b)], timeout: 5)
-    b.tap()
+    press(b)
+  }
+  @MainActor private func press(_ b: XCUIElement) {
+    // No button works for a moment after something moved, and the other device of this test moves things too.
+    for _ in 0..<8 where b.exists {
+      if b.isEnabled { b.tap() }
+      if b.waitForNonExistence(timeout: 1.5) { break }
+    }
+    XCTAssertFalse(b.exists)
   }
 
   /// 120 agents: the grid must still scroll, and the way out must be there.
@@ -155,7 +256,7 @@ final class PairingUITests: XCTestCase {
     for _ in 0..<4 { app.swipeUp(velocity: .fast) }
     picture(app, "b-scrolled")
     app.buttons["Needs you, 10"].tap()
-    XCTAssertTrue(app.staticTexts["Answer this one on the web, or on the computer."].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Open it to pick an answer."].firstMatch.waitForExistence(timeout: 5))
     app.buttons["Your computers"].tap()
     XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 5))
     app.buttons["Done"].tap()

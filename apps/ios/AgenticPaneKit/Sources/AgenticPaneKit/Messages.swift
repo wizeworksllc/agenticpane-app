@@ -98,12 +98,20 @@ public struct Agent: Decodable, Identifiable, Equatable, Sendable {
   }
 }
 public struct ProjectLook: Decodable, Equatable, Sendable {
-  public let color: String
-  public let pattern: Int
+  public var color: String
+  public var pattern: Int
   /// `letters`, `icon` or `image`.
-  public let kind, text, icon: String
+  public var kind, text, icon: String
   /// Names the picture, so that we ask for it only once.
-  public let image: String?
+  public var image: String?
+  public init(color: String, pattern: Int, kind: String, text: String, icon: String, image: String?) {
+    self.color = color
+    self.pattern = pattern
+    self.kind = kind
+    self.text = text
+    self.icon = icon
+    self.image = image
+  }
 }
 public struct ProjectImage: Decodable, Sendable {
   public let type, data: String
@@ -111,6 +119,8 @@ public struct ProjectImage: Decodable, Sendable {
 public struct Workspace: Decodable, Identifiable, Equatable, Sendable {
   public let id, name: String
   public let path: String?
+  /// Nil when the folder is not in git.
+  public let branch: String?
   /// Nil until the person changes it. Then the look comes from the name.
   public let look: ProjectLook?
 }
@@ -127,7 +137,44 @@ public struct ComputerState: Decodable, Equatable, Sendable {
   public let workspaces: [Workspace]
   /// The first one is the computer itself.
   public let machines: [Body]?
+  public let clis: [CliInfo]?
 }
+public struct CliInfo: Decodable, Identifiable, Equatable, Sendable {
+  public let id, label: String
+  public let found: Bool
+  /// Nil when the computer could not find out.
+  public let signedIn: Bool?
+}
+
+/// What an agent changed in its folder.
+public struct Review: Decodable, Sendable {
+  public let base: String
+  public let files: [ChangedFile]
+}
+public struct ChangedFile: Decodable, Identifiable, Equatable, Sendable {
+  public let path: String
+  /// `added`, `changed`, `deleted` or `renamed`.
+  public let kind: String
+  public let added, removed: Int
+  public let binary: Bool
+  public var id: String { path }
+}
+public struct FileDiff: Decodable, Sendable {
+  public struct Line: Decodable, Sendable {
+    /// `same`, `add` or `del`.
+    public let kind: String
+    public let old, new: Int?
+    public let text: String
+  }
+  public struct Hunk: Decodable, Sendable {
+    public let header: String
+    public let lines: [Line]
+  }
+  public let binary, tooBig: Bool
+  public let hunks: [Hunk]
+}
+/// Where a new project can go, and the git projects that are there already.
+public struct ProjectPlaces: Decodable, Sendable { public let places, folders: [String] }
 
 /// What an agent said, from the chat that the computer writes down.
 struct Said: Decodable, Sendable {
@@ -137,5 +184,9 @@ struct Said: Decodable, Sendable {
 struct SaidPage: Decodable, Sendable { let items: [Said] }
 struct SaidEvent: Decodable {
   struct Body: Decodable { let item: Said }
+  let ev: Body
+}
+struct TermEvent: Decodable {
+  struct Body: Decodable { let id: String }
   let ev: Body
 }

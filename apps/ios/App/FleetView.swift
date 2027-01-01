@@ -10,7 +10,9 @@ struct FleetView: View {
   @AppStorage("grid-by") private var by = GroupBy.none
   @State private var filter = Filter()
   @State private var folded: Set<String> = []
-  @State private var computers = false
+  @State private var over: Over?
+  @State private var picked: Set<String>?
+  @State private var hint: String?
   @State private var pictures = Pictures()
   @State private var steady = Steady()
   @Environment(\.horizontalSizeClass) private var width
@@ -52,7 +54,16 @@ struct FleetView: View {
       .searchable(text: $filter.words, prompt: "Find an agent")
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
-          Button("Your computers", systemImage: "desktopcomputer") { computers = true }
+          Button("Your computers", systemImage: "desktopcomputer") { over = .computers }
+        }
+        ToolbarItem(placement: .topBarLeading) {
+          Button(picked == nil ? "Select" : "Stop selecting", systemImage: picked == nil ? "checkmark.circle" : "xmark") {
+            picked = picked == nil ? [] : nil
+            hint = nil
+          }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Projects", systemImage: "folder") { over = .projects }
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
@@ -62,8 +73,28 @@ struct FleetView: View {
           }
           .accessibilityLabel("Group by, \(by.words)")
         }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("New agent", systemImage: "plus") { over = .start(machine: nil, project: nil) }
+            .buttonStyle(.borderedProminent).tint(.brand).foregroundStyle(Color.ink)
+        }
       }
-      .sheet(isPresented: $computers) { ComputersView(fleet: fleet) }
+      .safeAreaInset(edge: .bottom) {
+        if let picked {
+          // Only what can get a message now. An agent that began to ask falls out by itself.
+          SeveralView(targets: items.filter { picked.contains($0.id) && $0.noMessage == nil }, hint: hint, fleet: fleet) {
+            hint = nil
+            self.picked = picked.union(shown.filter { $0.noMessage == nil }.map(\.id))
+          } keep: {
+            self.picked = Set($0)
+          } close: {
+            self.picked = nil
+          }
+        }
+      }
+      .sheet(item: $over) { o in
+        sheet(o, machines, items).environment(pictures).environment(steady)
+          .environment(\.fleet, sample == nil ? fleet : nil)
+      }
     }
     .environment(pictures).environment(steady).environment(\.fleet, sample == nil ? fleet : nil)
     .onChange(of: by) { folded = [] }
@@ -71,6 +102,23 @@ struct FleetView: View {
     .onChange(of: places(groups, shown)) { steady.moved() }
     // The person walks to the computer with the code. The screen must not go dark and cut the line.
     .onChange(of: asking) { UIApplication.shared.isIdleTimerDisabled = asking }
+  }
+
+  @ViewBuilder private func sheet(_ o: Over, _ machines: [Machine], _ items: [Item]) -> some View {
+    switch o {
+    case .computers: ComputersView(fleet: fleet)
+    case .agent(let id):
+      AgentView(
+        item: items.first { $0.id == id }, waiting: items.filter { $0.kind == .needs && $0.id != id },
+        machines: machines
+      ) { over = .agent($0) }
+    case .start(let m, let p):
+      NewAgentView(machines: machines, machine: m, project: p) { over = .agent($0) } make: { over = .make(machine: $0) }
+    case .make(let m):
+      NewProjectView(machines: machines, machine: m) { over = .start(machine: $0, project: $1) }
+    case .projects:
+      ProjectsView(machines: machines, items: items) { over = .make(machine: nil) }
+    }
   }
 
   private var edge: CGFloat { width == .compact ? 10 : 16 }
@@ -83,14 +131,22 @@ struct FleetView: View {
       phone
       ? Array(repeating: GridItem(.flexible(), spacing: 9), count: type.isAccessibilitySize ? 1 : 2)
       : [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 340 : 222), spacing: 9)]
-    return LazyVGrid(columns: columns, spacing: 9) { ForEach(items) { CardView(i: $0) } }
+    return LazyVGrid(columns: columns, spacing: 9) { ForEach(items) { i in
+        CardView(i: i, picked: picked.map { $0.contains(i.id) }) {
+          over = .agent(i.id)
+        } pick: {
+          hint = i.noMessage
+          guard hint == nil || picked?.contains(i.id) == true else { return }
+          if picked?.remove(i.id) == nil { picked?.insert(i.id) }
+        }
+      } }
   }
 
   private func places(_ groups: [AgenticPaneKit.Group]?, _ shown: [Item]) -> [String] {
     func asks(_ l: [Item]) -> [String] {
       l.filter { $0.kind == .needs }.map { "\($0.id) \($0.agent.question?.id ?? "")" }
     }
-    return [by.rawValue, "\(width == .compact)", fleet.error ?? ""] + fleet.links.map { "\($0.status) \($0.reason ?? "")" }
+    return [by.rawValue, over?.id ?? "", "\(picked != nil)", "\(width == .compact)", fleet.error ?? ""] + fleet.links.map { "\($0.status) \($0.reason ?? "")" }
       + (groups.map { $0.flatMap { ["\($0.id) \(folded.contains($0.id)) \($0.items.count)"] + asks($0.items) } }
         ?? asks(shown))
   }
@@ -111,6 +167,15 @@ struct FleetView: View {
     }
     return soon ? "Connecting…" : "No computer is connected yet."
   }
+}
+
+/// What lies over the grid.
+enum Over: Identifiable, Hashable {
+  case computers, projects
+  case agent(String)
+  case start(machine: String?, project: String?)
+  case make(machine: String?)
+  var id: String { "\(self)" }
 }
 
 /// One button for each state, with its number, and one for each tool.

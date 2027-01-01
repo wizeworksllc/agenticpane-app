@@ -5,7 +5,7 @@
 
   enum Sample {
     private static func rights(answer: Bool) -> String {
-      #"{"see":true,"answer":\#(answer),"type":false,"start":false,"stop":false,"manage":false}"#
+      #"{"see":true,"answer":\#(answer),"type":true,"start":false,"stop":false,"manage":false}"#
     }
     static func machines() -> [Machine] {
       let projects = ["profiler", "agenticpane", "checkout", "wize-infrastructure", "nouniq", "itsademo", "docs site"]
