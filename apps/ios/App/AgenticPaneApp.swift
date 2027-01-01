@@ -9,7 +9,15 @@ struct AgenticPaneApp: App {
   var body: some Scene {
     WindowGroup {
       Group {
-        if fleet.signedIn { ComputersView(fleet: fleet) } else { SignInView(fleet: fleet) }
+        #if DEBUG
+          if ProcessInfo.processInfo.environment["AP_SAMPLE"] != nil {
+            FleetView(fleet: fleet, sample: Sample.machines())
+          } else {
+            first
+          }
+        #else
+          first
+        #endif
       }
       .onChange(of: phase, initial: true) {
         // The system cuts the lines of an app that is not on the screen. `inactive` is only a moment.
@@ -17,6 +25,10 @@ struct AgenticPaneApp: App {
         if phase == .background { fleet.stop() }
       }
     }
+  }
+
+  @ViewBuilder private var first: some View {
+    if fleet.signedIn { FleetView(fleet: fleet) } else { SignInView(fleet: fleet) }
   }
 
   @MainActor private static func makeFleet() -> Fleet {

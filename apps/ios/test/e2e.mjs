@@ -118,6 +118,12 @@ try {
   const w = await call('workspace.add', { path: project });
 
   const agents = new Map();
+  const start = async (title) => {
+    const a = await call('agent.start', { workspaceId: w.id, cli: 'claude', task: 'ask for the ws package', title });
+    agents.set(title, a.id);
+    const asks = async () => (await call('state')).agents.find((x) => x.id === a.id)?.status === 'needs';
+    await until(asks, 'it asks');
+  };
   const browsers = new Map();
   const does = {
     '/allow': async (code) => {
@@ -133,9 +139,13 @@ try {
       const b = await until(async () => (await status()).browsers.find((x) => x.name === r.name), 'it is allowed');
       browsers.set(r.name.split(' ').at(-1), b.key);
     },
-    '/answer': async (title) => {
-      const a = (await call('state')).agents.find((x) => x.id === agents.get(title));
-      await call('agent.answer', { id: a.id, questionId: a.question.id, yes: true });
+    '/start': (title) => start(title),
+    // What the computer wrote down about our answer.
+    '/got': async (what) => {
+      const [title, word] = what.split('|');
+      const mine = (i) => i.agentId === agents.get(title) && i.kind === 'answer';
+      const got = await until(async () => (await call('room.read')).items.find(mine), 'the answer arrives');
+      assert.match(got.text, new RegExp(`^${word}: `));
     },
     '/forget': async (title) => {
       await call('remote.forget', { key: browsers.get(title.split(' ')[0]) });
@@ -158,14 +168,7 @@ try {
   assert.equal(code, 0, 'the app builds');
   const run = async (name) => {
     const title = `${name.split(' ')[0]} adds ws`;
-    const agent = await call('agent.start', {
-      workspaceId: w.id,
-      cli: 'claude',
-      task: 'ask for the ws package',
-      title,
-    });
-    agents.set(title, agent.id);
-    await until(async () => (await call('state')).agents.find((a) => a.id === agent.id)?.status === 'needs', 'it asks');
+    await start(title);
     const t = Date.now();
     const out = path.join(results, name.replace(/\W+/g, '-'));
     const to = [

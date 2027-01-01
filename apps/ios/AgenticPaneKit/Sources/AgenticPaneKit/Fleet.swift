@@ -30,6 +30,8 @@ public final class Fleet {
   }
   private func ended() {
     stop()
+    links = []
+    loaded = false
     account.forgetSession()
     signedIn = false
   }
@@ -49,8 +51,6 @@ public final class Fleet {
     polling?.cancel()
     polling = nil
     for l in links { l.stop() }
-    links = []
-    loaded = false
   }
 
   public func refresh() async {

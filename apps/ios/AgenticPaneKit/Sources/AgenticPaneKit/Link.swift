@@ -19,6 +19,11 @@ public final class Link: Identifiable {
   public private(set) var reason: String?
   public private(set) var rights: Rights?
   public private(set) var state: ComputerState?
+  /// The last words of each agent, for its card.
+  private var words: [String: String] = [:]
+  @ObservationIgnored private var saidAt: [String: Int] = [:]
+  /// Everything that the grid shows of it.
+  public var machine: Machine { Machine(id: id, name: name, status: status, rights: rights, state: state, words: words) }
   /// The last code that this device showed for it, to compare once more.
   public private(set) var code: String?
   /// Its own name counts only after the person said that it is theirs.
@@ -79,7 +84,7 @@ public final class Link: Identifiable {
         return
       }
       // One stream for both, so that the order stays as the computer said it.
-      let (said, tell) = AsyncStream.makeStream(of: Said.self)
+      let (said, tell) = AsyncStream.makeStream(of: FromLine.self)
       let line = ComputerLine(
         socket: account.socket(to: id), key: key, computerKey: theirs,
         changed: { tell.yield(.now($0)) }, event: { tell.yield(.event($0, $1)) })
@@ -105,7 +110,7 @@ public final class Link: Identifiable {
       if self.status != .refused { await self.later() }
     }
   }
-  private enum Said: Sendable {
+  private enum FromLine: Sendable {
     case now(LineNow)
     case event(String, Data)
   }
@@ -121,6 +126,8 @@ public final class Link: Identifiable {
     case .unpaired:
       // The computer removed this device, or never knew it.
       state = nil
+      words = [:]
+      saidAt = [:]
       status = .unpaired
     case .asking(let c):
       code = c
@@ -142,14 +149,26 @@ public final class Link: Identifiable {
 
   private func event(_ ev: String, _ body: Data) {
     // A computer that nobody checked shows nothing here.
-    guard ev == "state", known else { return }
-    if let s = try? JSONDecoder().decode(StateEvent.self, from: body) { state = s.ev.state }
+    guard known else { return }
+    if ev == "state", let s = try? JSONDecoder().decode(StateEvent.self, from: body) { state = s.ev.state }
+    if ev == "said", let s = try? JSONDecoder().decode(SaidEvent.self, from: body) { take([s.ev.item]) }
+  }
+
+  private func take(_ items: [Said]) {
+    var next = words
+    for i in items where i.kind == "agent" && i.n >= saidAt[i.agentId] ?? 0 {
+      saidAt[i.agentId] = i.n
+      next[i.agentId] = Grid.plain(i.text)
+    }
+    if next != words { words = next }
   }
 
   private func load() {
     let line = line
     Task {
       if let s = try? await line?.call("state", as: ComputerState.self), line === self.line { state = s }
+      // An AgenticPane from before 0.2.12 does not know this. Its cards then show only the state.
+      if let p = try? await line?.call("room.read", as: SaidPage.self), line === self.line { take(p.items) }
     }
   }
 
@@ -194,9 +213,18 @@ public final class Link: Identifiable {
     return try await line.call(op, args)
   }
 
+  /// Yes or no to the question that the person saw, and to no other one.
+  public func answer(_ agent: String, _ question: String, yes: Bool) async throws {
+    guard status == .ready, let line else { throw LineError("The computer is not connected.") }
+    try await line.tell("agent.answer", ["id": .string(agent), "questionId": .string(question), "yes": .bool(yes)])
+  }
+
+  /// What we know stays on the screen, as offline, until the line is back.
   func stop() {
     work?.cancel()
     work = nil
     line = nil
+    status = .offline
+    wait = 1
   }
 }

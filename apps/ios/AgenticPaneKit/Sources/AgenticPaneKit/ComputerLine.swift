@@ -157,10 +157,16 @@ actor ComputerLine {
   }
 
   func call<T: Decodable & Sendable>(_ op: String, _ args: [String: JSON] = [:], as: T.Type = T.self) async throws -> T {
+    try JSONDecoder().decode(Reply<T>.self, from: try await ask(op, args)).result
+  }
+  /// The same, for what has no result.
+  func tell(_ op: String, _ args: [String: JSON]) async throws { _ = try await ask(op, args) }
+
+  private func ask(_ op: String, _ args: [String: JSON]) async throws -> Data {
     guard now.status == .ready else { throw LineError("The computer is not connected.") }
     count += 1
     let id = count
-    let body = try await withCheckedThrowingContinuation { c in
+    return try await withCheckedThrowingContinuation { c in
       calls[id] = c
       do {
         try say(.object(["t": "call", "id": .int(id), "op": .string(op), "args": .object(args)]))
@@ -169,7 +175,6 @@ actor ComputerLine {
         c.resume(throwing: error)
       }
     }
-    return try JSONDecoder().decode(Reply<T>.self, from: body).result
   }
 
   func close() { end(1000, "You closed it.") }
