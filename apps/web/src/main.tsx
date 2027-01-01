@@ -23,6 +23,9 @@ theme();
 dark.addEventListener('change', theme);
 window.addEventListener('storage', theme);
 
+// Inside the desktop app, the window already has the logo.
+if (/ AgenticPane\//.test(navigator.userAgent)) document.documentElement.dataset.inApp = '';
+
 function App() {
   const u = user.use();
   const at = where.use();

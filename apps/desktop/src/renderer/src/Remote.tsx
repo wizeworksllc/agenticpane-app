@@ -242,14 +242,28 @@ export function RemotePage() {
   );
 }
 
-/** When a browser asks for access. Only the main window asks, so the question shows once. */
-export function PairQuestion() {
+/** True while a browser waits for an answer. */
+export const useAsked = () => (remote.use()?.requests.length ?? 0) > 0;
+
+/**
+ * When a browser asks for access. Only the main window asks, so the question shows once.
+ * `beside`: next to the page with all computers, because a dialog would be behind that page.
+ */
+export function PairQuestion({ beside }: { beside?: boolean }) {
   const q = useQuestion(remote.use()?.requests ?? []);
   // A new question starts with the default rights.
-  return q.request ? <Question key={q.request.id} r={q.request} q={q} /> : null;
+  return q.request ? <Question key={q.request.id} r={q.request} q={q} beside={beside} /> : null;
 }
 
-function Question({ r, q }: { r: PairRequest; q: ReturnType<typeof useQuestion<PairRequest>> }) {
+function Question({
+  r,
+  q,
+  beside,
+}: {
+  r: PairRequest;
+  q: ReturnType<typeof useQuestion<PairRequest>>;
+  beside?: boolean;
+}) {
   const [rights, setRights] = useState<RemoteRights>(NEW_RIGHTS);
   const [busy, setBusy] = useState(false);
   const answer = async (f: () => Promise<unknown>) => {
@@ -259,58 +273,71 @@ function Question({ r, q }: { r: PairRequest; q: ReturnType<typeof useQuestion<P
     q.next();
   };
   const gone = q.gone && !busy;
+  const title = gone ? 'This browser stopped asking' : 'A browser wants access';
+  const why = gone ? (
+    <>
+      <strong>{r.name}</strong> left, or got its answer on another device. Another browser asks now.
+    </>
+  ) : (
+    <>
+      <strong>{r.name}</strong> wants to control the agents on this computer. Allow it only if you started this
+      yourself, and only if the browser shows the same code.
+    </>
+  );
+  const rest = (
+    <>
+      {!gone && (
+        <>
+          <p className="my-4 text-center font-mono text-4xl font-bold tracking-widest" data-code>
+            {r.code}
+          </p>
+          <p className="mb-2 text-sm font-semibold">This browser may also:</p>
+          <RightSwitches rights={rights} set={setRights} />
+        </>
+      )}
+      <div className="mt-5 flex items-center justify-end gap-2">
+        {q.others > 0 && <span className="mr-auto text-sm ink-idle">{q.others} more waiting</span>}
+        {gone ? (
+          <Button color="primary" onClick={q.next}>
+            Next
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="ghost"
+              color="neutral"
+              disabled={busy}
+              onClick={() => void answer(() => ask('remote.deny', { id: r.id }))}
+            >
+              Deny
+            </Button>
+            <Button
+              color="primary"
+              disabled={busy || !q.sure}
+              onClick={() => void answer(() => ask('remote.allow', { id: r.id, rights }))}
+            >
+              Allow
+            </Button>
+          </>
+        )}
+      </div>
+    </>
+  );
+  if (beside)
+    return (
+      <section role="alertdialog" aria-label={title} data-pair-question>
+        <h2 className="mb-2 text-lg font-bold">{title}</h2>
+        <p>{why}</p>
+        {rest}
+      </section>
+    );
   return (
     // It stays open until the person answers: a click beside it must not answer for them.
     <AlertDialog open>
       <AlertDialogContent data-pair-question>
-        <AlertDialogTitle>{gone ? 'This browser stopped asking' : 'A browser wants access'}</AlertDialogTitle>
-        <AlertDialogDescription>
-          {gone ? (
-            <>
-              <strong>{r.name}</strong> left, or got its answer on another device. Another browser asks now.
-            </>
-          ) : (
-            <>
-              <strong>{r.name}</strong> wants to control the agents on this computer. Allow it only if you started this
-              yourself, and only if the browser shows the same code.
-            </>
-          )}
-        </AlertDialogDescription>
-        {!gone && (
-          <>
-            <p className="my-4 text-center font-mono text-4xl font-bold tracking-widest" data-code>
-              {r.code}
-            </p>
-            <p className="mb-2 text-sm font-semibold">This browser may also:</p>
-            <RightSwitches rights={rights} set={setRights} />
-          </>
-        )}
-        <div className="mt-5 flex items-center justify-end gap-2">
-          {q.others > 0 && <span className="mr-auto text-sm ink-idle">{q.others} more waiting</span>}
-          {gone ? (
-            <Button color="primary" onClick={q.next}>
-              Next
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="ghost"
-                color="neutral"
-                disabled={busy}
-                onClick={() => void answer(() => ask('remote.deny', { id: r.id }))}
-              >
-                Deny
-              </Button>
-              <Button
-                color="primary"
-                disabled={busy || !q.sure}
-                onClick={() => void answer(() => ask('remote.allow', { id: r.id, rights }))}
-              >
-                Allow
-              </Button>
-            </>
-          )}
-        </div>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{why}</AlertDialogDescription>
+        {rest}
       </AlertDialogContent>
     </AlertDialog>
   );

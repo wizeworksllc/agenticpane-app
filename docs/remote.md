@@ -149,6 +149,18 @@ Code: `apps/web/src/Grid.tsx`, `agents.ts`, `AgentWindow.tsx`, `FleetTerm.tsx`, 
 3. **The desk of one computer:** the same panes and workspaces as on the computer itself.
 4. **Your computers:** the list, the downloads, and Sign out.
 
+## Fleet in the desktop app
+
+The main window has two tabs: **This computer** and **Fleet**. Fleet shows the grid of all computers, so a desktop can manage others and run no agents itself.
+
+- It is the web app itself, in a closed view (`WebContentsView`) with its own storage. So there is one grid, and a new version of the website is in the app at once. It needs the network.
+- The page cannot reach the app or this computer: no preload, no Node, and no page from another origin. Other links open in the browser of the person.
+- For each computer it is one more browser, "The AgenticPane app on …". It signs in on its own, has its own key, and needs the same approval. This is also true for the computer that it runs on.
+- The view lies on top of the window. So the question of a new browser, and the box of a new version, get a place beside it.
+- On a Mac the app has no passkeys, so it cannot be a manager there. Use a phone, a tablet or a browser for that.
+
+Code: `apps/desktop/src/main/fleet.ts` and `apps/desktop/src/renderer/src/Fleet.tsx`.
+
 ## Order of work
 
 1. **Crypto and pairing** in `packages/remote`, with tests. No network yet.

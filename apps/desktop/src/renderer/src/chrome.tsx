@@ -24,6 +24,7 @@ import wordmarkDark from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/
 import wordmarkLight from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-light.svg';
 import mark from '../../../../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg';
 import { grid } from '../../shared/panes.ts';
+import { FleetTabs, fleetOpen } from './Fleet.tsx';
 import { newAgentFor } from './NewAgent.tsx';
 import {
   agentsIn,
@@ -230,6 +231,7 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
   const main = win.id === MAIN_WINDOW;
   const active = workspaceOf(s, win.active);
   const canStart = useCan('agent.start');
+  const fleet = fleetOpen.use();
   return (
     <header
       className="app-drag @container h-11 shrink-0 border-b border-base-300 bg-base-200"
@@ -238,9 +240,11 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
     >
       <div className="flex h-full items-center">
         <Brand full={main && !prefs.use().smallSideBar} />
-        {main ? <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
+        {main && atComputer && <FleetTabs />}
+        {main ? !fleet && <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
         <span className="min-w-10 flex-1" />
-        <div className="app-still flex shrink-0 items-center gap-1">
+        {/* These are for this computer. What they open would also be behind the page with all computers. */}
+        <div className={`app-still shrink-0 items-center gap-1 ${fleet ? 'hidden' : 'flex'}`}>
           {atComputer && <EditorButton off={!win.active} />}
           <Tooltip content={`Search (${isMac ? '⌘K' : 'Ctrl+Shift+K'})`}>
             <Button

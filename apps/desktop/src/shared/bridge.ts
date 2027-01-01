@@ -46,6 +46,14 @@ export interface StartupStatus {
   error: string | null;
 }
 
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export type FleetPhase = 'loading' | 'ready' | 'failed';
+
 export interface AppEvents {
   daemon: DaemonEvent;
   /** False while the daemon is away. The terminals attach again when it is back. */
@@ -58,6 +66,8 @@ export interface AppEvents {
   /** Only in the web app: the person changed what this browser may do. */
   rights: null;
   update: UpdateStatus;
+  /** The page with all computers. */
+  fleet: FleetPhase;
 }
 
 /**
@@ -100,7 +110,7 @@ export interface Bridge {
   tabDrag(phase: 'start', tab: TabDrag): void;
   tabDrag(phase: 'move' | 'end' | 'cancel'): void;
   /** The colors for the system's own window buttons. */
-  frame(colors: { color: string; symbolColor: string }): void;
+  frame(colors: { color: string; symbolColor: string; theme: 'light' | 'dark' | 'system' }): void;
   /** Which agents this window shows. No alert is needed for an agent that the user looks at. */
   looking(agentIds: string[]): void;
   quit(stopAgents: boolean): void;
@@ -108,4 +118,8 @@ export interface Bridge {
   updates?(op: UpdateOp): Promise<UpdateStatus>;
   /** Only in the desktop app. Every op answers with the status after it. */
   startup?(op: 'get' | 'on' | 'off'): Promise<StartupStatus>;
+  /** Only in the main window of the desktop app: where the page with all computers shows. Null hides it. */
+  fleet?(at: Box | null): void;
+  /** Loads that page again after it failed. */
+  fleetAgain?(): void;
 }

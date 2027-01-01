@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DaemonEvent } from '@agenticpane/protocol';
-import { app, BrowserWindow, dialog, ipcMain, Notification, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, nativeTheme, screen, session, shell } from 'electron';
 import { customEditor, findEditors, openIn } from './editors.ts';
 import { BACKGROUND } from './login-item.ts';
 import { setMenu } from './menu.ts';
@@ -55,6 +55,8 @@ async function start() {
   startUpdates();
   const { startStartup } = await import('./startup.ts');
   startStartup();
+  const { isFleet, startFleet } = await import('./fleet.ts');
+  startFleet();
 
   setMenu();
   session.defaultSession.setPermissionRequestHandler((_w, permission, answer) =>
@@ -85,6 +87,8 @@ async function start() {
   screen.on('display-metrics-changed', () => setTimeout(rescueWindows, 500));
 
   app.on('web-contents-created', (_e, c) => {
+    // The view of all computers has its own rules for links.
+    if (isFleet(c)) return;
     c.on('will-navigate', (e) => e.preventDefault());
     c.setWindowOpenHandler(() => ({ action: 'deny' }));
   });
@@ -207,7 +211,9 @@ async function start() {
     const w = winOf(e.sender);
     if (w) tabDrag(w, phase, tab);
   });
-  ipcMain.on('frame', (e, c: { color: string; symbolColor: string }) => {
+  ipcMain.on('frame', (e, { theme, ...c }: { color: string; symbolColor: string; theme: string }) => {
+    // The page with all computers follows the system, so it gets the theme that the person picked here.
+    if (theme === 'light' || theme === 'dark' || theme === 'system') nativeTheme.themeSource = theme;
     if (process.platform !== 'darwin') winOf(e.sender)?.win.setTitleBarOverlay(c);
   });
   ipcMain.on('looking', (e, ids: string[]) => {

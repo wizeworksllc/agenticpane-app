@@ -128,6 +128,14 @@ export async function setUp(links: Link[], fresh = false) {
 }
 
 async function make(challenge: BufferSource): Promise<{ passkey: Passkey; proof: PasskeyProof }> {
+  // Only in the desktop app: a wait here could make Safari forget the click. On a Mac the app has no passkeys.
+  if (
+    / AgenticPane\//.test(navigator.userAgent) &&
+    !(await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable())
+  )
+    throw new Error(
+      'The app cannot check that it is you on this computer. Manage from a phone, a tablet or a browser.',
+    );
   const c = await asked<PublicKeyCredential>(() =>
     navigator.credentials.create({
       publicKey: {
