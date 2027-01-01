@@ -34,6 +34,8 @@ struct SignInView: View {
         .disabled(busy || email.isEmpty || password.isEmpty)
         SwiftUI.Link("Make an account, or reset your password", destination: fleet.account.server)
           .font(.callout).foregroundStyle(.primary).underline()
+        Text("When you sign in, you agree to the [Terms of Service](https://agenticpane.com/terms). See also our [Privacy Policy](https://agenticpane.com/privacy).")
+          .font(.footnote).foregroundStyle(.secondary).tint(.primary)
       }
       .frame(maxWidth: 420).padding(24).frame(maxWidth: .infinity)
     }
