@@ -58,6 +58,8 @@ const COMPUTERS = [
     name: 'MacBook-Pro',
     projects: ['checkout', 'mobile-app'],
     agents: [
+      ['mobile-app', 'Add a dark splash screen'],
+      ['checkout', 'Remove the old coupon code'],
       ['mobile-app', 'Update the app icons'],
       ['checkout', 'Write tests for the cart'],
       ['checkout', 'Make the search faster'],
@@ -68,7 +70,9 @@ const COMPUTERS = [
     name: 'Mac-mini',
     projects: ['docs', 'mobile-app'],
     agents: [
+      ['docs', 'Fix the broken links'],
       ['mobile-app', 'Find the slow test'],
+      ['mobile-app', 'Translate the app to Spanish'],
       ['docs', 'Move the docs to the new layout'],
     ],
   },

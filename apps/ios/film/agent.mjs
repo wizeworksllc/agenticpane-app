@@ -130,6 +130,13 @@ const work = {
     await edit('icons.json', 0.2);
     await end('All 12 icons are new, in light and dark.');
   },
+  'Add a dark splash screen': () => end('The splash screen now follows the theme of the phone.'),
+  'Remove the old coupon code': () => end('I removed 340 lines that nothing used. All tests pass.'),
+  'Fix the broken links': () => end('I fixed 8 links in 5 pages.'),
+  'Translate the app to Spanish': busy(
+    () => edit('icons.json', 6),
+    () => run('pnpm test i18n', 5, color(32, '31 tests passed')),
+  ),
   'Find the slow test': async () => {
     await run('pnpm test --slow', 0.2, 'login.test.ts took 9.2 s');
     await end('It waited for a real timer. It now takes 0.3 s.');

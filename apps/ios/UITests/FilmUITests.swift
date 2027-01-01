@@ -108,13 +108,21 @@ final class FilmUITests: XCTestCase {
     XCTAssertTrue(codes.element(boundBy: 1).waitForExistence(timeout: 120))
     for code in codes.allElementsBoundByIndex.map(\.label) { try await tell("/allow", code) }
     let mine = app.buttons["Yes, it is mine"]
-    for _ in 0..<2 {
-      XCTAssertTrue(mine.firstMatch.waitForExistence(timeout: 120))
-      mine.firstMatch.tap()
-      try await hold(1)
+    // One question for each computer. A tap can miss while a card moves, so go on until both computers show their agents.
+    let both = [app.otherElements["card Fix the due date on invoices"], app.otherElements["card Move the docs to the new layout"]]
+    for _ in 0..<12 where mine.firstMatch.exists || !both[0].exists || !both[1].exists {
+      if mine.firstMatch.waitForExistence(timeout: 20) { mine.firstMatch.tap() }
+      try await hold(3)
     }
+    XCTAssertTrue(both[0].exists && both[1].exists)
+    XCTAssertFalse(mine.firstMatch.exists)
     // The card that offers notifications is not in the story.
     let quiet = app.buttons["Not now"]
-    if quiet.waitForExistence(timeout: 20) { quiet.tap() }
+    for _ in 0..<4 {
+      guard quiet.waitForExistence(timeout: 10) else { break }
+      quiet.tap()
+      try await hold(2)
+    }
+    XCTAssertFalse(quiet.exists)
   }
 }

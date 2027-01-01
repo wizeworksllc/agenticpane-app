@@ -91,13 +91,21 @@ await new Promise((ok) => helper.listen(0, '127.0.0.1', ok));
 const set = await stage();
 let code = 1;
 try {
-  code = await xcodebuild('film', [...to, '-only-testing:UITests/FilmUITests/testFilm', 'test-without-building'], {
+  const more = {
     TEST_RUNNER_AP_FILM: device.startsWith('iPad') ? 'wide' : 'tall',
     TEST_RUNNER_AP_SERVER: set.server,
     TEST_RUNNER_AP_HELPER: `http://127.0.0.1:${helper.address().port}`,
     TEST_RUNNER_AP_EMAIL: set.person.email,
     TEST_RUNNER_AP_PASSWORD: set.person.password,
-  });
+  };
+  const test = ['-destination-timeout', '180', '-only-testing:UITests/FilmUITests/testFilm', 'test-without-building'];
+  for (let n = 0; n < 4; n++) {
+    code = await xcodebuild('film', [...to, ...test], more);
+    // Sometimes Xcode does not see the simulator for a moment. Then nothing ran yet.
+    if (!fs.readFileSync(path.join(out, 'film.log'), 'utf8').includes('Unable to find a device')) break;
+    console.log('Xcode does not see the simulator. Again.');
+    await new Promise((r) => setTimeout(r, 20_000));
+  }
   fs.writeFileSync(path.join(out, 'marks.json'), JSON.stringify({ device, marks }, null, 1));
 } finally {
   // After a failure the camera still runs. Without this signal its file is broken.
