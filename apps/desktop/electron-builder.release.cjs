@@ -1,5 +1,5 @@
 // The release build: the normal config, plus signing with Azure Artifact
-// Signing as Wize Works LLC. Only .github/workflows/release.yml uses it, after
+// Signing as WizeWorks LLC. Only .github/workflows/release.yml uses it, after
 // it signs in to Azure. A build on a computer uses electron-builder.yml, which
 // does not sign. The values come from repository variables; none is a secret.
 // docs/code-signing.md has the setup.

@@ -95,7 +95,7 @@ function DownloadCard({ build }: { build: Build }) {
       {l.signed ? (
         <p className="mt-3 flex items-center gap-2 text-sm ink-idle">
           <ShieldCheck className="size-4 shrink-0 ink-completed" aria-hidden />
-          Signed by Wize Works LLC.
+          Signed by WizeWorks LLC.
         </p>
       ) : (
         <p className="mt-3 flex items-start gap-2 rounded-box bg-warning/10 p-3 text-sm">

@@ -87,7 +87,7 @@ describe.runIf(process.platform === 'darwin')('a new version on a Mac', () => {
     const broken = makeApp(tmp(), '0.2.0');
     fs.writeFileSync(path.join(broken, 'Contents', 'MacOS', 'AgenticPane'), 'changed');
     expect(() => unpack(zipOf(broken), app, '0.2.0', false)).toThrow('damaged');
-    expect(() => unpack(good, app, '0.2.0', true)).toThrow('not signed by Wize Works LLC');
+    expect(() => unpack(good, app, '0.2.0', true)).toThrow('not signed by WizeWorks LLC');
     expect(versionOf(app)).toBe('0.1.0');
     expect(fs.readdirSync(here)).toEqual(['AgenticPane.app']);
   });

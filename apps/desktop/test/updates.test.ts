@@ -109,15 +109,15 @@ describe('the download', () => {
 
 describe('the signature', () => {
   it('must be ours when the build is signed, or when this app is signed', () => {
-    expect(ours('CN=Wize Works LLC, O=Wize Works LLC, L=Somewhere, C=US')).toBe(true);
-    expect(ours('CN=Wize Works LLC Fake, O=Someone Else')).toBe(false);
+    expect(ours('CN=WizeWorks LLC, O=WizeWorks LLC, L=Somewhere, C=US')).toBe(true);
+    expect(ours('CN=WizeWorks LLC Fake, O=Someone Else')).toBe(false);
     expect(ours('CN=Microsoft Corporation, O=Microsoft Corporation')).toBe(false);
     expect(ours(null)).toBe(false);
     const signer = (s: string | null) => () => s;
     expect(() => checkSignature('x.exe', false, signer(null))).not.toThrow();
-    expect(() => checkSignature('x.exe', true, signer(null))).toThrow('not signed by Wize Works LLC');
-    expect(() => checkSignature('x.exe', true, signer('CN=Someone Else'))).toThrow('not signed by Wize Works LLC');
-    expect(() => checkSignature('x.exe', true, signer('CN=Wize Works LLC, O=Wize Works LLC'))).not.toThrow();
+    expect(() => checkSignature('x.exe', true, signer(null))).toThrow('not signed by WizeWorks LLC');
+    expect(() => checkSignature('x.exe', true, signer('CN=Someone Else'))).toThrow('not signed by WizeWorks LLC');
+    expect(() => checkSignature('x.exe', true, signer('CN=WizeWorks LLC, O=WizeWorks LLC'))).not.toThrow();
   });
 
   it.runIf(process.platform === 'win32')(
