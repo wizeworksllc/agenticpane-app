@@ -21,7 +21,7 @@ jobs:
         working-directory: apps/desktop
       - run: pnpm build
       - run: xcodebuild -version && xcrun simctl list devices available
-      - run: node apps/ios/film/film.mjs
+      - run: node apps/ios/film/film.mjs "iPhone 17 Pro"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
