@@ -601,6 +601,12 @@
   gap: 8px;
 }
 
+/* The switch needs the place of the logo on a tablet held tall, and on a phone. */
+@media (max-width: 900px) {
+  .g-bar > a {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .g-top {
     padding: 8px 10px;
@@ -613,10 +619,6 @@
   }
   .g-projects {
     order: 1;
-  }
-  /* The sign is enough, so that everything fits in two rows. */
-  .g-bar > a > span {
-    display: none;
   }
   .g-new {
     order: 2;
@@ -683,7 +685,8 @@
   }
 }
 
-/* Inside the desktop app, the window already has the logo. */
+/* Inside the desktop app, the window already has the logo and the switch. */
+[data-in-app] .g-top [data-view-switch],
 [data-in-app] .g-top .g-bar > a {
   display: none;
 }

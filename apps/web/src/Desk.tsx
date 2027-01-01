@@ -6,8 +6,9 @@ import { Badge, Button } from '@wizeworks/silicaui-react';
 import { Check, LockKeyhole, LogOut, Monitor, X } from 'lucide-react';
 import { type FC, useEffect, useState } from 'react';
 import { RIGHTS } from '../../desktop/src/renderer/src/Rights.tsx';
-import { go, signOut, user } from './api.ts';
+import { type Computer, computers, go, signOut, user } from './api.ts';
 import { makeBridge, reveal } from './bridge.ts';
+import { list } from './Computers.tsx';
 import { conn } from './connect.ts';
 import { Devices, ManageDialogs } from './Manage.tsx';
 
@@ -42,7 +43,7 @@ function BrowserPage() {
           variant="ghost"
           color="neutral"
           iconStart={<Monitor className="size-4" />}
-          onClick={() => go('/')}
+          onClick={() => go('/computers')}
         >
           Your computers
         </Button>
@@ -95,13 +96,55 @@ function BrowserPage() {
   );
 }
 
+/** In the top row: whose terminals these are. */
+function PickComputer() {
+  const c = conn.use();
+  const [rows, setRows] = useState<Computer[]>(list.now);
+  useEffect(() => {
+    let on = true;
+    const load = () =>
+      computers().then(
+        (r) => {
+          list.now = r;
+          if (on) setRows(r);
+        },
+        () => {},
+      );
+    void load();
+    const t = window.setInterval(load, 10_000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, []);
+  if (!c) return null;
+  if (rows.length < 2) return null;
+  return (
+    <select
+      aria-label="Computer"
+      className="app-still ml-2 h-8 w-40 min-w-16 shrink rounded-field border border-base-300 bg-base-100 px-2 text-sm font-bold"
+      value={c.computer.id}
+      onChange={(e) => go(`/c/${encodeURIComponent(e.target.value)}`)}
+    >
+      {rows.map((r) => (
+        <option key={r.id} value={r.id} disabled={!r.online && r.id !== c.computer.id}>
+          {r.name}
+          {r.online ? '' : ' (offline)'}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 let loaded: Promise<FC> | null = null;
 /** Loads the desktop screens once. The bridge must be there first, because they read it as they load. */
 function load(): Promise<FC> {
   loaded ??= (async () => {
     window.ap = makeBridge({
       Page: BrowserPage,
+      Computer: PickComputer,
       leave: () => go('/'),
+      computers: () => go('/computers'),
       signOut: () => void signOut().then(() => go('/')),
     });
     const [{ App }, { applyTheme }, { ToastProvider }] = await Promise.all([

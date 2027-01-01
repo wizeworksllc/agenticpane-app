@@ -79,8 +79,12 @@ export interface RemoteSide {
   can(op: string): boolean;
   /** The settings page about this browser, its rights and the account. */
   Page: () => ReactNode;
-  /** Back to the list of computers. */
+  /** The name of the computer on the screen. With more computers, a list to pick another one. */
+  Computer: () => ReactNode;
+  /** To the other view: the agents on all computers. */
   leave(): void;
+  /** To the list of computers, with the downloads. */
+  computers(): void;
   /** Signs out of the account in this browser. */
   signOut(): void;
 }

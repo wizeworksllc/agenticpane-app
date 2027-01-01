@@ -57,6 +57,7 @@ import {
 } from './store.ts';
 import { Term } from './Term.tsx';
 import { TypeArea } from './Typing.tsx';
+import { ViewSwitch } from './ViewSwitch.tsx';
 
 const labelOf = (s: AppState, a: Agent) => s.clis.find((c) => c.id === a.cli)?.label ?? a.cli;
 const toolColor = (a: Agent) => `var(--tool-${a.cli}, var(--color-base-content))`;
@@ -136,6 +137,7 @@ function Top({
           <ChevronDown className="size-4 shrink-0" aria-hidden />
         </button>
         <span className="flex-1" />
+        {remote && <ViewSwitch now="terminals" pick={() => remote?.leave()} />}
         {maximize && (
           <Button
             variant="ghost"
@@ -189,7 +191,7 @@ function Top({
               <Settings className="size-4" aria-hidden />
               Settings
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => remote?.leave()}>
+            <DropdownMenuItem onClick={() => remote?.computers()}>
               <Monitor className="size-4" aria-hidden />
               Your computers
             </DropdownMenuItem>

@@ -176,7 +176,7 @@ function Search({ s }: { s: AppState }) {
             onSelect: () => leftoversAsked.set(Date.now()),
           },
         ]
-      : [{ id: 'computers', label: 'Your computers', group: 'Do', onSelect: () => remote?.leave() }]),
+      : [{ id: 'computers', label: 'Your computers', group: 'Do', onSelect: () => remote?.computers() }]),
     { id: 'light', label: 'Light theme', group: 'Do', onSelect: () => setPrefs({ theme: 'light' }) },
     { id: 'dark', label: 'Dark theme', group: 'Do', onSelect: () => setPrefs({ theme: 'dark' }) },
   ];

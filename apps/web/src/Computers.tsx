@@ -12,6 +12,16 @@ user.watch(() => {
   if (!user.get()) list.now = [];
 });
 
+const LAST = 'last-computer';
+/** The computer whose terminals were on the screen last. */
+export const keepLast = (id: string) => localStorage.setItem(LAST, id);
+/** Where the switch to the terminals goes: the last computer, or one that is online, or else the list. */
+export function terminalsAt(rows: Computer[]): string {
+  const last = rows.find((c) => c.id === localStorage.getItem(LAST));
+  const c = last?.online ? last : (rows.find((x) => x.online) ?? last);
+  return c ? `/c/${encodeURIComponent(c.id)}` : '/computers';
+}
+
 export function ComputersScreen() {
   const [rows, setRows] = useState<Computer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
