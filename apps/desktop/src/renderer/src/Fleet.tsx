@@ -24,7 +24,7 @@ export function FleetTabs() {
       aria-selected={on === fleet}
       aria-label={label}
       title={fleet ? 'The agents on all your computers' : 'The agents on this computer'}
-      className={`flex h-7 items-center gap-1.5 rounded-field px-2.5 text-sm font-bold ${
+      className={`flex h-7 items-center gap-1.5 rounded-field px-2 text-sm @2xl:px-2.5 font-bold ${
         on === fleet ? 'bg-base-100 shadow-sm' : 'ink-idle hover:text-base-content'
       }`}
       onClick={() => showFleet(fleet)}

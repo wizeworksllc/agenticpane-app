@@ -186,18 +186,20 @@ function Tools({ list }: { list: Tool[] }) {
 }
 
 /** The full logo is as wide as the wide side bar. In all other cases there is only room for the mark. */
-function Brand({ full }: { full: boolean }) {
+function Brand({ full, main }: { full: boolean; main: boolean }) {
   const dark = isDark.use();
+  // The tabs need its place in the narrowest window. On a Mac the system draws its window buttons here.
+  const narrow = main ? 'w-2 @md:w-[60px]' : 'w-[60px]';
   return (
     <span
-      className={`flex shrink-0 items-center justify-center ${isMac ? 'w-[124px] pl-20' : 'w-[60px]'} ${
+      className={`flex shrink-0 items-center justify-center ${isMac ? 'w-[124px] pl-20' : narrow} ${
         full ? '@4xl:w-[268px] @4xl:justify-start' : ''
       } ${full && !isMac ? '@4xl:pl-3' : ''}`}
     >
       <img
         src={mark}
         alt="AgenticPane"
-        className={`size-7.5 shrink-0 ${full ? '@4xl:hidden' : ''}`}
+        className={`size-7.5 shrink-0 ${main && !isMac ? 'hidden @md:block' : ''} ${full ? '@4xl:hidden' : ''}`}
         draggable={false}
       />
       {full && (
@@ -221,7 +223,7 @@ function Title({ s, win }: { s: AppState; win: WindowLayout }) {
           {w.name}
         </span>
       ))}
-      {shown.length === 0 && 'AgenticPane'}
+      {shown.length === 0 && <span className="truncate">AgenticPane</span>}
     </h1>
   );
 }
@@ -239,7 +241,7 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
       style={{ paddingRight: isMac ? 8 : 'calc(100vw - env(titlebar-area-width, 100vw) + 4px)' }}
     >
       <div className="flex h-full items-center">
-        <Brand full={main && !prefs.use().smallSideBar} />
+        <Brand full={main && !prefs.use().smallSideBar} main={main} />
         {main && atComputer && <FleetTabs />}
         {main ? !fleet && <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
         <span className="min-w-10 flex-1" />
