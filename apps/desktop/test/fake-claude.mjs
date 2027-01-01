@@ -110,6 +110,21 @@ if (task) {
     title(`◐ ${task}`);
     console.log(ok(`You said: ${r.hookSpecificOutput?.decision.behavior ?? 'nothing'}`));
   }
+  if (/helpers/.test(task)) {
+    // Two subagents, as Claude Code 2.1.358 tells it. One goes on in the background after the turn.
+    const held = async (file) => {
+      while (!fs.existsSync(path.join(process.env.TEST_HOME, file))) await sleep(50);
+    };
+    await hook('SubagentStart', { agent_id: 'h1', agent_type: 'general-purpose' });
+    await hook('SubagentStart', { agent_id: 'h2', agent_type: 'general-purpose' });
+    await held('helpers-1');
+    await hook('SubagentStop', { agent_id: 'h1' });
+    const background_tasks = [{ id: 'h2', type: 'subagent', status: 'running' }];
+    await hook('Stop', { last_assistant_message: 'One goes on.', background_tasks });
+    title(`✳ ${task}`);
+    await held('helpers-2');
+    await hook('SubagentStop', { agent_id: 'h2', background_tasks });
+  }
   if (/worktree/.test(task)) {
     // It works in a worktree next to the project, as people do with many agents.
     const file = path.join(`${process.cwd()}-usage`, 'src', 'from-the-agent.ts');

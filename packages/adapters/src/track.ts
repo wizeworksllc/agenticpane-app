@@ -4,6 +4,8 @@ import type { HookEvent, HookReply } from './claude.ts';
 export interface Tracked {
   status: Status;
   question: Question | null;
+  /** How many sub-agents work now. Not there: the tool does not tell us. */
+  helpers?: number;
 }
 /** Follows the state of one agent that calls our hooks. */
 export interface Tracker {

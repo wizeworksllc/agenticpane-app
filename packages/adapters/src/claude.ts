@@ -22,6 +22,8 @@ export interface HookEvent {
   prompt?: string;
   /** The final words of the turn, in `Stop`. */
   last_assistant_message?: string;
+  /** What still runs, in `Stop` and `SubagentStop`. */
+  background_tasks?: { id?: string; type?: string; status?: string }[];
   rate_limits?: unknown;
   /** The folder of the CLI. Claude Code and Copilot send it with each event. */
   cwd?: string;
@@ -36,6 +38,7 @@ const HOOKS = [
   'PostToolUseFailure',
   'Notification',
   'Stop',
+  'SubagentStart',
   'SubagentStop',
 ];
 export const TOKEN_ENV = 'AGENTICPANE_HOOK_TOKEN';
@@ -149,6 +152,8 @@ export class ClaudeTracker {
   private open: OpenQuestion[] = [];
   /** A question that only the terminal can answer. With no agent, we do not know who asked. */
   private other: { q: Question; agent: string | null } | null;
+  /** The subagents that work now. */
+  private helpers = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
   private n = 0;
   private report: Report;
@@ -159,11 +164,13 @@ export class ClaudeTracker {
     this.report = report;
   }
 
-  private set(next: Tracked) {
+  private set(state: Tracked) {
     const a = this.now;
+    const next = { ...state, helpers: this.helpers.size };
     this.now = next;
     if (next.question?.id !== a.question?.id) this.calmSinceAsked = false;
-    if (a.status !== next.status || a.question?.id !== next.question?.id) this.report(next);
+    if (a.status !== next.status || a.question?.id !== next.question?.id || (a.helpers ?? 0) !== next.helpers)
+      this.report(next);
   }
 
   /** Shows the oldest open question. With no question, the agent has this status. */
@@ -184,7 +191,27 @@ export class ClaudeTracker {
     if (this.other && (this.other.agent ?? agent) === agent) this.other = null;
   }
 
+  private count(e: HookEvent) {
+    const id = e.agent_id;
+    if (e.hook_event_name === 'SubagentStop') this.helpers.delete(id ?? '');
+    // Any other event of a subagent means that it works, also when we missed its start.
+    else if (id) this.helpers.add(id);
+    else if (e.hook_event_name === 'Stop') {
+      // The end of a turn says what goes on in the background.
+      const on = (Array.isArray(e.background_tasks) ? e.background_tasks : []).filter(
+        (t) => t?.type === 'subagent' && t.status === 'running' && t.id,
+      );
+      this.helpers = new Set(on.map((t) => t.id!));
+    }
+  }
+
   onHook(e: HookEvent, reply: (r: HookReply) => void) {
+    this.count(e);
+    this.follow(e, reply);
+    this.set(this.now);
+  }
+
+  private follow(e: HookEvent, reply: (r: HookReply) => void) {
     const agent = e.agent_id ?? MAIN;
     const ask = () => describe(e, `q${++this.n}`);
     switch (e.hook_event_name) {
@@ -268,6 +295,8 @@ export class ClaudeTracker {
     this.timer = setTimeout(() => {
       const calm = CALM.test(this.title);
       if (calm && (this.now.status === 'working' || this.now.status === 'starting')) {
+        // Escape ends the subagents too. One in the background goes on, and its next step counts it again.
+        this.helpers.clear();
         this.set({ status: 'idle', question: null });
       }
     }, SETTLE_MS);

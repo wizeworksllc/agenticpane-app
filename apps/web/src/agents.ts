@@ -86,6 +86,16 @@ export function itemsOf(machines: Machine[], projects: Map<string, Project>): It
   );
 }
 
+/** How many sub-agents work for it, in words and as a number. */
+export function helpersOf(a: Agent): { n: string; words: string } {
+  const n = a.helpers;
+  if (typeof n === 'number')
+    return { n: String(n), words: n ? `${n} sub-agent${n === 1 ? '' : 's'} at work` : 'No sub-agents at work' };
+  const why =
+    a.helpers === null ? `${toolName(a.cli)} does not say` : 'update AgenticPane on that computer to see this';
+  return { n: '–', words: `Sub-agents: ${why}` };
+}
+
 export interface Filter {
   kind: Kind | '';
   tool: string;

@@ -46,6 +46,8 @@ interface Term {
   rows: number;
   vt: InstanceType<typeof headless.Terminal>;
   ser: InstanceType<typeof serialize.SerializeAddon>;
+  /** The mode that says how the program wants to read the mouse: 1006, 1016, or 0 for the old form. */
+  mouse: number;
   seq: number;
   title: string;
   exitCode: number | null;
@@ -94,6 +96,25 @@ function killTree(pid: number) {
     // It already ended.
   }
 }
+
+/** The picture of a screen says that the program reads the mouse, but not in which form. So we follow that ourselves. */
+function followMouse(t: Term) {
+  const ours = (p: (number | number[])[]) => p.find((x) => x === 1006 || x === 1016) as number | undefined;
+  t.vt.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (p) => {
+    t.mouse = ours(p) ?? t.mouse;
+    return false;
+  });
+  t.vt.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (p) => {
+    if (ours(p)) t.mouse = 0;
+    return false;
+  });
+  t.vt.parser.registerEscHandler({ final: 'c' }, () => {
+    t.mouse = 0;
+    return false;
+  });
+}
+/** Always says something: a view that hears nothing knows that this host is an older one. */
+const mouseForm = (t: Term) => (t.mouse ? `\x1b[?${t.mouse}h` : '\x1b[?1006l');
 
 export class Host {
   private terms = new Map<string, Term>();
@@ -184,7 +205,8 @@ export class Host {
     vt.loadAddon(ser);
     const views = old?.views ?? new Map<Peer, View>();
     old?.vt.dispose();
-    const t: Term = { id: o.id, p, cols, rows, vt, ser, seq: 0, title: '', exitCode: null, views, busyAt: 0 };
+    const t: Term = { id: o.id, p, cols, rows, vt, ser, seq: 0, title: '', exitCode: null, views, busyAt: 0, mouse: 0 };
+    followMouse(t);
     this.terms.set(o.id, t);
 
     p.onData((data) => this.output(t, data));
@@ -254,7 +276,7 @@ export class Host {
             cols: t.vt.cols,
             rows: t.vt.rows,
             windowsPty,
-            data: t.ser.serialize({ scrollback: 2000 }),
+            data: t.ser.serialize({ scrollback: 2000 }) + mouseForm(t),
           });
           for (const m of v.held ?? []) peer.send(m);
           v.held = null;

@@ -9,6 +9,7 @@ import { Answer, answerable } from './Answer.tsx';
 import { type Item, KINDS, kindOfMachine, nameOfMachine, toolName } from './agents.ts';
 import { user } from './api.ts';
 import type { Conn } from './connect.ts';
+import { Helpers } from './Helpers.tsx';
 import { ToolLogo } from './logos.tsx';
 import { MachineIcon, ProjectTile, Sign } from './looks.tsx';
 import { useDo } from './Manage.tsx';
@@ -334,6 +335,9 @@ export function AgentWindow({
             </p>
           </div>
           <ToolLogo cli={a.cli} size={34} />
+          <span className="font-bold">
+            <Helpers a={a} size={20} />
+          </span>
           <span className="flex items-center gap-1.5 font-bold whitespace-nowrap" data-state>
             <Sign kind={i.kind} size={22} />
             <span className="max-sm:sr-only">{KINDS[i.kind]}</span>

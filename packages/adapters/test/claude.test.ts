@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ClaudeTracker, claudeLaunch } from '../src/index.ts';
+import { ClaudeTracker, CodexHelpers, claudeLaunch } from '../src/index.ts';
 
 function setup() {
   const seen: string[] = [];
-  const t = new ClaudeTracker((x) => seen.push(x.question ? `${x.status}(${x.question.title})` : x.status));
+  let last = '';
+  const t = new ClaudeTracker((x) => {
+    // It also reports when only the number of subagents changed.
+    const now = `${x.status} ${x.question?.id}`;
+    if (now !== last) seen.push(x.question ? `${x.status}(${x.question.title})` : x.status);
+    last = now;
+  });
   const hook = (hook_event_name: string, extra = {}) => {
     const reply = vi.fn();
     t.onHook({ hook_event_name, ...extra }, reply);
@@ -152,5 +158,59 @@ describe('Claude Code state', () => {
   it('gives a task that looks like an option to Claude Code as text', () => {
     const args = claudeLaunch({ sessionId: 's', resume: false, settingsFile: 'f', task: '--help me' });
     expect(args.slice(-2)).toEqual(['--', '--help me']);
+  });
+});
+
+describe('sub-agents at work', () => {
+  it('counts those of Claude Code, also one that goes on after the turn', () => {
+    const seen: (number | undefined)[] = [];
+    const t = new ClaudeTracker((x) => seen.push(x.helpers));
+    const hook = (hook_event_name: string, extra = {}) => t.onHook({ hook_event_name, ...extra }, () => {});
+    const running = (id: string) => ({ id, type: 'subagent', status: 'running' });
+    hook('UserPromptSubmit');
+    hook('SubagentStart', { agent_id: 'a' });
+    hook('SubagentStart', { agent_id: 'b' });
+    hook('PreToolUse', { agent_id: 'a', tool_name: 'Bash' });
+    expect(seen).toEqual([0, 1, 2]);
+    hook('SubagentStop', { agent_id: 'a', background_tasks: [running('a'), running('b')] });
+    hook('Stop', { background_tasks: [running('b'), { id: 'x', type: 'shell', status: 'running' }] });
+    expect(seen.at(-1)).toBe(1);
+    hook('SubagentStop', { agent_id: 'b', background_tasks: [running('b')] });
+    expect(seen.at(-1)).toBe(0);
+    // We were not there when this one started.
+    hook('PostToolUse', { agent_id: 'c', tool_name: 'Bash' });
+    expect(seen.at(-1)).toBe(1);
+    hook('Stop');
+    expect(seen.at(-1)).toBe(0);
+  });
+
+  it('counts those of Codex, as Codex 0.180 tells it, and no other conversation', () => {
+    const h = new CodexHelpers();
+    const act = (method: string, kind: string, agentThreadId: string) =>
+      h.see({ method, params: { threadId: 'main', item: { type: 'subAgentActivity', kind, agentThreadId } } });
+    const status = (threadId: string, type: string) =>
+      h.see({ method: 'thread/status/changed', params: { threadId, status: { type } } });
+    status('main', 'active');
+    status('another', 'active');
+    expect(h.count).toBe(0);
+    for (const id of ['a', 'b']) {
+      act('item/started', 'started', id);
+      act('item/completed', 'started', id);
+      status(id, 'idle');
+      status(id, 'active');
+    }
+    expect(h.count).toBe(2);
+    act('item/started', 'completed', 'a');
+    status('a', 'idle');
+    act('item/completed', 'completed', 'a');
+    expect(h.count).toBe(1);
+    // The main agent writes to the first one again, and it works again.
+    act('item/started', 'interacted', 'a');
+    status('a', 'active');
+    act('item/completed', 'interacted', 'a');
+    expect(h.count).toBe(2);
+    status('a', 'idle');
+    status('b', 'idle');
+    expect(h.count).toBe(0);
   });
 });

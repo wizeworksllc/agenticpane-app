@@ -1049,6 +1049,40 @@ try {
     await card(agent.id).getByText('I read your message. Two things changed:').waitFor();
   });
 
+  await step('Grid: sub-agents are counted, and to move the mouse over a terminal types nothing', async () => {
+    const { id } = await call('agent.start', {
+      workspaceId: agent.workspaceId,
+      cli: 'claude',
+      task: 'helpers in fullscreen',
+    });
+    const count = (n) => card(id).locator(`[data-helpers="${n}"]`).waitFor();
+    await count(2);
+    assert.equal(await card(id).locator('[data-helpers]').getAttribute('title'), '2 sub-agents at work');
+    assert.equal(await card(agent.id).locator('[data-helpers]').getAttribute('data-helpers'), '0', 'none is a zero');
+    await page.screenshot({ path: path.join(shots, '25-helpers.png') });
+    await openCard(id);
+    const win = page.locator(`[data-window="${id}"]`);
+    await until(async () => (await win.locator('.xterm-rows').textContent())?.includes('agent 3 works'), 'its screen');
+    await sleep(300);
+    fs.writeFileSync(stdinLog, '');
+    const b = await win.locator('.xterm-screen').boundingBox();
+    for (let i = 1; i < 12; i++) await page.mouse.move(b.x + i * 25, b.y + i * 9);
+    await sleep(400);
+    assert.equal(typedIn().join(''), '', 'the mouse moved and nothing was typed');
+    await page.mouse.click(b.x + 60, b.y + 40);
+    await until(() => typedIn().length > 0, 'a click reaches the program');
+    assert.match(typedIn().join(''), /^(\x1b\[<0;\d+;\d+[Mm])+$/, 'in the form that the program asked for');
+    fs.writeFileSync(path.join(home, 'helpers-1'), '');
+    await win.locator('[data-helpers="1"]').waitFor();
+    await win.locator('[data-state]').getByText('Done').waitFor();
+    fs.writeFileSync(path.join(home, 'helpers-2'), '');
+    await win.locator('[data-helpers="0"]').waitFor();
+    await win.getByRole('button', { name: 'Close' }).click();
+    await win.waitFor({ state: 'detached' });
+    await call('agent.stop', { id });
+    await call('agent.remove', { id });
+  });
+
   await step('Grid: 120 more agents, with groups, filters, and one message to several', async () => {
     const base = miniState.agents.find((a) => a.id === 'm2');
     const tools = ['claude', 'codex', 'copilot'];
