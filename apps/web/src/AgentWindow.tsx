@@ -18,6 +18,9 @@ import { Notice } from './ui.tsx';
 
 const FleetTerm = lazy(() => import('./FleetTerm.tsx'));
 
+/** A finger, not a mouse. A tap on the terminal does not open the keyboard, so typing needs a box there. */
+const touch = matchMedia('(pointer: coarse)').matches;
+
 const TABS = { live: 'Terminal', changes: 'Changes' };
 type Tab = keyof typeof TABS;
 
@@ -228,6 +231,8 @@ function Foot({ i }: { i: Item }) {
         )}
       </div>
     );
+  // With a mouse and a keyboard, the person types in the terminal itself.
+  if (!touch) return null;
   // The words would go into the question, and could answer it.
   const asks = a.status === 'needs';
   const starts = a.status === 'starting';

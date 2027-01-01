@@ -536,6 +536,9 @@
   padding: 10px 16px;
   color: var(--color-base-content);
 }
+.win-foot:empty {
+  display: none;
+}
 .win-keys {
   display: flex;
   gap: 6px;

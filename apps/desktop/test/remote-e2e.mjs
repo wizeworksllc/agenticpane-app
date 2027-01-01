@@ -947,6 +947,20 @@ try {
     await w2.getByText('This browser can watch and answer on Mini 2, but not type.').waitFor();
     assert.equal(await w2.getByRole('textbox', { name: /^Type to/ }).count(), 0);
     await two.screenshot({ path: path.join(shots, '22-fleet-desktop.png') });
+    await w2.getByRole('button', { name: 'Close' }).click();
+    // With the right to type and a real keyboard, the terminal itself is the place to type. No box, no Send.
+    await call('remote.rights', { key: mine[1].key, rights: { ...mine[1].rights, type: true } });
+    await two.locator(`[data-card="${agent.id}"]`).getByRole('button', { name: 'Open' }).click();
+    const w3 = two.locator(`[data-window="${agent.id}"]`);
+    await until(async () => (await w3.locator('.xterm-rows').textContent())?.trim(), 'its terminal');
+    assert.equal(await w3.getByRole('textbox', { name: /^Type to/ }).count(), 0);
+    assert.equal(await w3.getByRole('button', { name: 'Send' }).count(), 0);
+    assert.equal(await w3.locator('.win-foot').isVisible(), false, 'no empty bar');
+    fs.writeFileSync(stdinLog, '');
+    await w3.locator('.xterm-screen').click();
+    await two.keyboard.type('ok');
+    await until(() => typedIn().join('') === 'ok', 'a click and the keyboard are enough');
+    await two.screenshot({ path: path.join(shots, '22b-window-desktop.png') });
     await laptop.close();
     await call('remote.forget', { key: mine[1].key });
   });
