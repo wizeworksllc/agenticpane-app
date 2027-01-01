@@ -81,7 +81,7 @@ spec:
   ports:
     - { name: http, port: 80, targetPort: http }
 ---
-# Only Caddy may talk to the cloud. The cloud may talk to DNS, its own database, and Resend.
+# Only Caddy may talk to the cloud. The cloud may talk to DNS, its own database, Resend, and Apple.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -108,6 +108,11 @@ spec:
     - to:
         - ipBlock: { cidr: 10.20.16.128/28 }
       ports: [{ protocol: TCP, port: 5432 }]
+    # Apple's push service, for alerts on iPhone and iPad. Apple says to allow its whole range for it
+    # (https://support.apple.com/102266).
+    - to:
+        - ipBlock: { cidr: 17.0.0.0/8 }
+      ports: [{ protocol: TCP, port: 443 }]
     # api.resend.com is behind Cloudflare. Only HTTPS, only Cloudflare's published ranges
     # (https://www.cloudflare.com/ips-v4/). If Resend moves off Cloudflare, mail fails with
     # "Resend did not send the mail".

@@ -13,6 +13,7 @@ import type { PairRequest, RemoteBrowser, RemoteRights, RemoteStatus } from '@ag
 import {
   allowed,
   CLOSE,
+  type ComputerToRelay,
   challengeOfMany,
   checkCommit,
   cleanRights,
@@ -56,6 +57,8 @@ const MAX_ASKING = 3;
  */
 const MAX_TRIES = 12;
 const TRIES_MS = 10 * 60_000;
+/** A person at the computer answers a question at once. The phone stays quiet then. */
+const ALERT_MS = 8_000;
 const HIGH_WATER = 1024 * 1024;
 const MAX_BACKOFF_MS = 60_000;
 
@@ -69,7 +72,12 @@ interface Saved {
   /** Keep the computer awake while the link is on. */
   awake: boolean;
   /** The passkey is only there for a browser that manages this computer. */
-  browsers: (Omit<RemoteBrowser, 'online' | 'fingerprint'> & { passkey?: Passkey; setUpUntil?: number })[];
+  browsers: (Omit<RemoteBrowser, 'online' | 'fingerprint'> & {
+    passkey?: Passkey;
+    setUpUntil?: number;
+    /** Where the relay alerts this device. The device made it, and only this computer and the relay know it. */
+    alerts?: string;
+  })[];
 }
 
 /** What the daemon gives the link. */
@@ -83,6 +91,8 @@ export interface RemoteHost {
   computerName?: string;
   /** For tests: how long a new manager has to make its passkey. */
   setUpMs?: number;
+  /** For tests: how long a question waits before the phone hears of it. */
+  alertMs?: number;
   /** For tests: what keeps the computer awake. */
   awake?: Pick<Awake, 'set' | 'stop' | 'error'>;
 }
@@ -204,6 +214,9 @@ export class RemoteLink {
   private retry: NodeJS.Timeout | null = null;
   private backoff = 1_000;
   private stopped = false;
+  /** The questions that wait now. `told`: the devices know of it. */
+  private questions = new Map<string, { due: boolean; told: boolean; timer: NodeJS.Timeout | null }>();
+  private questionsKnown = false;
   private awake: Pick<Awake, 'set' | 'stop' | 'error'>;
 
   constructor(h: RemoteHost) {
@@ -240,6 +253,7 @@ export class RemoteLink {
   stop() {
     this.stopped = true;
     this.awake.stop();
+    for (const q of this.questions.values()) if (q.timer) clearTimeout(q.timer);
     if (this.retry) clearTimeout(this.retry);
     this.signIn?.cancel();
     this.control?.terminate();
@@ -262,7 +276,7 @@ export class RemoteLink {
         : null,
       error: this.error,
       awake: { on: this.saved.awake, error: this.awake.error },
-      browsers: this.saved.browsers.map(({ passkey: _, setUpUntil: __, ...b }) => ({
+      browsers: this.saved.browsers.map(({ passkey: _, setUpUntil: __, alerts: ___, ...b }) => ({
         ...b,
         fingerprint: fingerprintOf(fromHex(b.key)),
         online: online.has(b.key),
@@ -373,6 +387,52 @@ export class RemoteLink {
     if (!now) throw new Error('This browser is gone.');
     if (RIGHTS.some((r) => now[r] !== was[r]))
       throw new Error('The rights of this browser changed in the meantime. Look at them again.');
+  }
+
+  // ---------- alerts on a phone
+
+  private setAlerts(key: string, address: unknown) {
+    const b = this.saved.browsers.find((x) => x.key === key);
+    if (!b) throw new Error('This browser is gone.');
+    if (address === null) delete b.alerts;
+    else if (typeof address === 'string' && /^[A-Za-z0-9_-]{32}$/.test(address)) b.alerts = address;
+    else throw new Error('This address is not right.');
+    this.save();
+    return null;
+  }
+
+  /** The daemon says which questions wait now, one key for each. A new one that still waits after a while is news. */
+  waiting(keys: string[]) {
+    const now = new Set(keys);
+    for (const [k, q] of this.questions)
+      if (!now.has(k)) {
+        if (q.timer) clearTimeout(q.timer);
+        this.questions.delete(k);
+      }
+    for (const k of now) {
+      if (this.questions.has(k)) continue;
+      // What already waited when this program started is not news.
+      const old = !this.questionsKnown;
+      const q = { due: old, told: old, timer: null as NodeJS.Timeout | null };
+      this.questions.set(k, q);
+      if (old) continue;
+      q.timer = setTimeout(() => {
+        q.timer = null;
+        q.due = true;
+        this.alert();
+      }, this.h.alertMs ?? ALERT_MS);
+    }
+    this.questionsKnown = true;
+  }
+
+  /** Says only how many agents wait. Without a link it waits for the next one. */
+  private alert() {
+    const news = [...this.questions.values()].filter((q) => q.due && !q.told);
+    if (!news.length || this.link !== 'online' || this.control?.readyState !== WebSocket.OPEN) return;
+    for (const q of news) q.told = true;
+    const to = this.saved.browsers.filter((b) => b.rights.see && b.alerts).map((b) => b.alerts!);
+    if (!to.length) return;
+    this.control.send(JSON.stringify({ t: 'alert', to, count: this.questions.size } satisfies ComputerToRelay));
   }
 
   private save() {
@@ -551,6 +611,7 @@ export class RemoteLink {
         this.error = null;
         this.backoff = 1_000;
         this.changed();
+        this.alert();
       } else if (m.t === 'open' && typeof m.channel === 'string') {
         this.openLine(m.channel, typeof m.userAgent === 'string' ? m.userAgent : null);
       }
@@ -651,7 +712,9 @@ export class RemoteLink {
       }
       const answer = op.startsWith('manage.')
         ? (async () => this.manage(op, args as Msg, view))()
-        : this.h.handle(op, args as Msg, view);
+        : op === 'alerts.set'
+          ? (async () => this.setAlerts(key, args.address))()
+          : this.h.handle(op, args as Msg, view);
       answer
         .then((result) => view.say({ t: 'reply', id, ok: true, result: result ?? null }))
         .catch((e) => view.say({ t: 'reply', id, ok: false, error: e instanceof Error ? e.message : String(e) }));

@@ -72,12 +72,31 @@ The list of computers comes from the account. Somebody with your password could 
 
 The browser learns the code a moment before the computer does. Without a limit it could ask again and again, silently, until it gets a code that it wants. So the computer allows 12 tries in 10 minutes that end without an answer of the person. After that nobody new can ask for a while. Browsers that have access are not touched.
 
+### The iPhone and iPad app
+
+`apps/ios` joins the same way as a browser: same relay, same code, same rights, same "Is this your computer?". Only notifications need something from them.
+
+- Its key, its session and the keys of the computers that you checked are in the Keychain of that device only. They are not in iCloud, and a backup cannot move them to another device. When you delete the app and install it again, it is a new device.
+- The crypto is Apple's CryptoKit. Only BLAKE2s is our own code, because CryptoKit does not have it. The tests compare it with Node, and the handshake with the official Noise vector and with the bytes of `packages/remote`.
+- The lines close when the app leaves the screen.
+
+### Notifications on iPhone and iPad
+
+1. The app gets a push token from Apple and gives it to the server (`POST /api/push`). The server answers with a random address for this device.
+2. The app gives the address to each computer that you said is yours, inside the encrypted line (`alerts.set`). So a computer that you never let in, or that somebody added to your account, cannot alert you.
+3. When a question waits for 8 seconds, the computer tells the server on its own socket: alert these addresses, this many agents wait. The server checks that the address belongs to the same account, and sends it to Apple.
+
+- The server and Apple learn that an agent of this computer waits, and when. They do not learn which agent, or what it asks.
+- Remove the device on the computer, take away See, sign out, or turn the switch off: the alerts stop.
+- One notification for each computer: a new one takes the place of the old one. Each computer can send 10 at once, then one every 10 seconds.
+- Code: `apps/cloud/src/push.ts`, `waiting` in `packages/daemon/src/remote.ts`, `apps/ios/App/Alerts.swift`. Apple's key goes in the vault, see `apps/cloud/README.md`.
+
 ## Secrecy
 
 - Each connection makes new keys (Noise IK pattern: X25519, ChaCha20-Poly1305, BLAKE2s). Old messages stay secret even if a key leaks later.
-- We use audited libraries (`@noble/curves`, `@noble/ciphers`, `@noble/hashes`). We do not invent crypto.
+- We use audited libraries (`@noble/curves`, `@noble/ciphers`, `@noble/hashes`; CryptoKit on iOS, with our own BLAKE2s). We do not invent crypto.
 - The server stores: your email, your password hash, the names of your computers and browsers, their public keys, and when they were last online. Nothing else.
-- Push messages (later) say only "An agent needs you", never the question.
+- For notifications, the server also stores the push token that Apple gave the device. A notification says only the name of the computer and "An agent needs you", never the question. See below.
 - An outside security review happens before the public release, as the plan already says.
 
 ## Rights
@@ -188,7 +207,7 @@ What AgenticPane cannot do for you on a Mac:
 ## Not built yet
 
 - A list of signed-in browsers on the website, to sign one out from there. Today you remove a browser on the computer, or change your password (that signs out all browsers).
-- Push messages to a phone ("An agent needs you"). On iPhone and iPad they work only after Add to Home Screen. The phone screens are built: `apps/desktop/src/renderer/src/Phone.tsx`, mockups in `docs/mockups/mobile.html`.
+- Push messages in a browser (the iPhone and iPad app has them). In a browser on iPhone and iPad they would work only after Add to Home Screen. The phone screens are built: `apps/desktop/src/renderer/src/Phone.tsx`, mockups in `docs/mockups/mobile.html`.
 - A real mail sender. Until then the cloud runs only on this computer.
 - Removing an account on the website.
 

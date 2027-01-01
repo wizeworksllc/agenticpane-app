@@ -80,6 +80,8 @@ export const REMOTE_OPS: Record<string, Right> = {
   // The same words are in the terminal, which this right shows too.
   'room.read': 'see',
   'usage.agents': 'see',
+  /** The link itself answers this: where to alert this device when an agent needs the person, or null for nowhere. */
+  'alerts.set': 'see',
   'term.attach': 'see',
   'term.detach': 'see',
   /**

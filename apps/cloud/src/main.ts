@@ -10,6 +10,8 @@
  *   IP_HEADER      the header in which our own proxy puts the visitor's address (x-client-ip behind Caddy)
  *   DOWNLOADS_ACCOUNT and DOWNLOADS_KEY   the storage account of the installers, and its key.
  *                  Without them the download button says "not ready".
+ *   APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID   Apple's push key (the .p8 file, in base64), for alerts on iPhone and iPad.
+ *                  Without them the app says that notifications are not ready.
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -44,6 +46,11 @@ const cloud = await startCloud({
   downloads: {
     account: process.env.DOWNLOADS_ACCOUNT ?? '',
     key: process.env.DOWNLOADS_KEY ?? '',
+  },
+  push: {
+    key: process.env.APNS_KEY ?? '',
+    keyId: process.env.APNS_KEY_ID ?? '',
+    teamId: process.env.APNS_TEAM_ID ?? '',
   },
 });
 console.log(`AgenticPane cloud on ${cloud.url} (open ${publicUrl})`);

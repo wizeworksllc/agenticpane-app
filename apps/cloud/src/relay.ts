@@ -5,11 +5,12 @@
 import crypto from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { CLOSE, type RelayToComputer } from '@agenticpane/remote';
+import { CLOSE, type ComputerToRelay, type RelayToComputer } from '@agenticpane/remote';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
 import { type Auth, bearerOf, browserSession, computerSession, type Signed } from './auth.ts';
 import { type ComputerRow, computerOfSession, computerOfUser, seen } from './computers.ts';
 import type { Db } from './db.ts';
+import type { Push } from './push.ts';
 
 /** One Noise message, plus room. */
 const MAX_PAYLOAD = 70_000;
@@ -43,6 +44,7 @@ export interface RelayOptions {
   db: Db;
   auth: Auth;
   publicUrl: string;
+  push: Push;
   log: (line: string) => void;
 }
 
@@ -143,8 +145,14 @@ export class Relay {
     void seen(this.o.db, row.id);
     this.say(ws, { t: 'ready', computerId: row.id });
     const alive = keepAlive(ws);
-    ws.on('message', () => {
-      // The computer says nothing on this socket. Pings keep it open.
+    ws.on('message', (data, binary) => {
+      if (binary) return;
+      let m: Partial<ComputerToRelay> | null = null;
+      try {
+        m = JSON.parse(String(data));
+      } catch {}
+      if (m?.t !== 'alert') return;
+      this.o.push.alert(row, m.to, m.count).catch((e) => this.o.log(`push: ${(e as Error).message}`));
     });
     ws.on('close', () => {
       clearInterval(alive);

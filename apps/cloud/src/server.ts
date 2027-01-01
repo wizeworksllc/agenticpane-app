@@ -18,6 +18,7 @@ import {
 import { type Db, openDb, SCHEMA } from './db.ts';
 import { type DownloadsOptions, downloads, isBuild } from './downloads.ts';
 import { logMailer, type Mailer } from './mail.ts';
+import { Push, type PushOptions } from './push.ts';
 import { Relay } from './relay.ts';
 
 export interface CloudOptions {
@@ -36,6 +37,8 @@ export interface CloudOptions {
   ipHeader?: string;
   /** The installers. Without it, the download button says the download is not ready. */
   downloads?: DownloadsOptions | null;
+  /** Alerts for the iPhone and iPad app. Without it, the app says that they are not ready. */
+  push?: PushOptions | null;
   log?: (line: string) => void;
 }
 
@@ -45,6 +48,7 @@ export interface Cloud {
   db: Db;
   auth: Auth;
   relay: Relay;
+  push: Push;
   mailer: Mailer;
   close(): Promise<void>;
 }
@@ -112,7 +116,8 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
   await (await getMigrations(authOptions(ao))).runMigrations();
   const auth = makeAuth(ao);
   await db.exec(SCHEMA);
-  const relay = new Relay({ db, auth, publicUrl, log });
+  const push = new Push(o.push?.key && o.push.keyId && o.push.teamId ? o.push : null, db, log);
+  const relay = new Relay({ db, auth, publicUrl, push, log });
   const authHandler = toNodeHandler(auth);
   const dl = o.downloads?.account && o.downloads.key ? downloads(o.downloads) : null;
   const webDir = o.webDir && fs.existsSync(path.join(o.webDir, 'index.html')) ? path.resolve(o.webDir) : null;
@@ -181,6 +186,19 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
       await removeComputer(db, row);
       relay.drop(row.id);
       return send(res, 200, { ok: true });
+    }
+    // ---- the iPhone and iPad app: where to alert this device
+    if (url.pathname === '/api/push' && (req.method === 'POST' || req.method === 'DELETE')) {
+      sameOrigin(h);
+      const s = await browserSession(auth, h);
+      if (!s) throw new HttpError(401, 'Sign in first.');
+      if (req.method === 'DELETE') {
+        await push.leave(s.sessionId);
+        return send(res, 200, { ok: true });
+      }
+      if (!push.ready) throw new HttpError(503, 'Notifications are not ready on the server yet.');
+      const b = await bodyOf(req);
+      return send(res, 200, { address: await push.join(s.userId, s.sessionId, b.token, b.sandbox) });
     }
     // ---- the installers: a short signed link, never the file itself
     // Without a name it is Windows: the apps that are out there ask that way.
@@ -284,9 +302,11 @@ export async function startCloud(o: CloudOptions): Promise<Cloud> {
     db,
     auth,
     relay,
+    push,
     mailer,
     async close() {
       relay.close();
+      push.close();
       server.closeAllConnections();
       await new Promise((r) => server.close(r));
       await db.close();

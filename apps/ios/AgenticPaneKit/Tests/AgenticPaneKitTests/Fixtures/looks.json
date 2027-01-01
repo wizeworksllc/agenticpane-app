@@ -1,0 +1,108 @@
+{
+ "looks": [
+  {
+   "name": "AgenticPane",
+   "color": "#4a5060",
+   "pattern": 6,
+   "kind": "letters",
+   "text": "AG",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "wize-infrastructure",
+   "color": "#c2255c",
+   "pattern": 7,
+   "kind": "letters",
+   "text": "WI",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "profiler",
+   "color": "#6741d9",
+   "pattern": 0,
+   "kind": "letters",
+   "text": "PR",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": " Two Words ",
+   "color": "#a33a1c",
+   "pattern": 1,
+   "kind": "letters",
+   "text": "TW",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "a",
+   "color": "#4a5060",
+   "pattern": 1,
+   "kind": "letters",
+   "text": "A",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "Ünï cödé",
+   "color": "#5a7410",
+   "pattern": 2,
+   "kind": "letters",
+   "text": "ÜC",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "日本語",
+   "color": "#0b7285",
+   "pattern": 7,
+   "kind": "letters",
+   "text": "日本",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "x.y_z",
+   "color": "#a33a1c",
+   "pattern": 5,
+   "kind": "letters",
+   "text": "XY",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "🚀 rocket",
+   "color": "#9c36b5",
+   "pattern": 6,
+   "kind": "letters",
+   "text": "🚀R",
+   "icon": "cart",
+   "image": null
+  },
+  {
+   "name": "",
+   "color": "#4a5060",
+   "pattern": 7,
+   "kind": "letters",
+   "text": "",
+   "icon": "cart",
+   "image": null
+  }
+ ],
+ "plain": [
+  {
+   "text": "**Two things** changed:\n\n- `src/app.ts` has it\n- see [the notes](https://example.com/n)",
+   "plain": "Two things changed: - src/app.ts has it - see the notes"
+  },
+  {
+   "text": "```ts\nconst a = 1\n```\nDone .",
+   "plain": "const a = 1 Done."
+  },
+  {
+   "text": "# Title\n---\nIt works , really",
+   "plain": "Title It works, really"
+  }
+ ]
+}

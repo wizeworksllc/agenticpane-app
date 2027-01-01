@@ -18,6 +18,12 @@ export const RELAY_PATHS = {
 export type RelayToComputer =
   { t: 'ready'; computerId: string } | { t: 'open'; channel: string; userAgent: string | null };
 
+/**
+ * The computer to the relay, on the control socket. JSON text. `to`: the addresses of devices that want to know when an
+ * agent needs the person. `count`: how many agents wait. It never says which agent, or what it asks.
+ */
+export type ComputerToRelay = { t: 'alert'; to: string[]; count: number };
+
 /** Close codes. */
 export const CLOSE = {
   /** The token or the session is not valid any more. Sign in again. */

@@ -53,7 +53,7 @@ This one choice gives us four things:
 | Terminal view | xterm.js | The common choice. | Large terminals can be slow. |
 | Terminals | node-pty | Uses ConPTY on Windows, in the newer version that comes with node-pty. Uses the normal system on Linux and macOS. | Native code. Needs a build for each system. |
 | Storage | SQLite | One local file. | None. |
-| Phone | Expo (React Native) | iOS and Android from one code base. Shares our TypeScript client. | iOS builds need a Mac or a cloud build. |
+| iPhone, iPad, Watch | Swift and SwiftUI (`apps/ios`) | A Watch app must be in Swift, and the three share one package for sign-in, encryption and the line. | The screens and the client exist twice, on the web and here. An Android app would be separate. |
 
 Tauri is the main other option for the desktop. It is smaller. It uses a different browser engine on each system, which is a risk for terminals.
 
@@ -211,7 +211,7 @@ If the other device is asleep, the task waits and says so.
 
 ```text
 apps/desktop        Electron app
-apps/mobile         Expo app
+apps/ios            iPhone and iPad app, and the Swift package that a Watch app shares
 apps/relay          Relay server
 packages/daemon     The daemon
 packages/pty-host   Terminal host

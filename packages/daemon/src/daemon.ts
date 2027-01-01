@@ -971,6 +971,9 @@ export class Daemon {
       this.pushTimer = null;
       const m = { ev: 'state', state: this.state() };
       for (const p of this.everyView()) p.send(m);
+      // The id of the question: the same agent can ask again at once.
+      const asks = m.state.agents.filter((a) => a.status === 'needs' && a.cli !== 'shell');
+      this.remote?.waiting(asks.map((a) => `${a.id} ${a.question?.id ?? ''}`));
     }, 10);
   }
 

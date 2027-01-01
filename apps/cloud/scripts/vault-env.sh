@@ -24,6 +24,13 @@ dl_key=$(read_secret DOWNLOADS-ACCOUNT-KEY || true)
 [ -n "$dl_key" ] || echo "::warning::DOWNLOADS-ACCOUNT-KEY is missing in $VAULT: the download button stays hidden."
 printf 'DOWNLOADS_KEY=%s\n' "$dl_key" >> "$OUT/cloud.env"
 
+# Optional. Apple's push key. APNS-KEY is the .p8 file in base64, on one line. Without it the iPhone app gets no alerts.
+apns=$(read_secret APNS-KEY | tr -d '\r\n' || true)
+[ -n "$apns" ] || echo "::warning::APNS-KEY is missing in $VAULT: the iPhone and iPad app gets no notifications."
+apns_id=$(read_secret APNS-KEY-ID || true)
+apns_team=$(read_secret APNS-TEAM-ID || true)
+printf 'APNS_KEY=%s\nAPNS_KEY_ID=%s\nAPNS_TEAM_ID=%s\n' "$apns" "$apns_id" "$apns_team" >> "$OUT/cloud.env"
+
 # For the db-role Job only, never the app. printf '%s' keeps out the newline, which psql would reject.
 admin=$(need DATABASE-ADMIN-URL); printf '%s' "$admin" > "$OUT/admin-url"
 app=$(need AGENTICPANE-APP-PASSWORD); printf '%s' "$app" > "$OUT/app-password"

@@ -1,6 +1,21 @@
 {
   "files": {
-    "includes": ["packages/**", "apps/**", "*.json", "*.ts", "!**/out", "!**/release", "!**/runtime", "!**/dist"]
+    "includes": [
+      "packages/**",
+      "apps/**",
+      "*.json",
+      "*.ts",
+      "!**/out",
+      "!**/release",
+      "!**/runtime",
+      "!**/dist",
+      "!**/Assets.xcassets",
+      "!apps/ios/App/Web",
+      "!apps/ios/build",
+      "!apps/ios/AgenticPaneKit/.build",
+      "!apps/ios/test-results",
+      "!**/Fixtures"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
