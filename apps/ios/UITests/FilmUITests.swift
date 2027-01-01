@@ -30,6 +30,7 @@ final class FilmUITests: XCTestCase {
     app.launchEnvironment = ["AP_SERVER": server, "AP_TEST": UUID().uuidString]
     app.launch()
     try await letIn(app)
+    if env["AP_FILM"] == "wide" { XCUIDevice.shared.orientation = .landscapeLeft }
 
     let fix = "Fix the due date on invoices"
     let card = app.otherElements["card \(fix)"]
@@ -45,6 +46,7 @@ final class FilmUITests: XCTestCase {
 
     // No button works for a moment after something moved.
     let yes = app.buttons["Yes, \(fix)"]
+    XCTAssertTrue(yes.exists)
     for _ in 0..<5 where yes.exists {
       try await tap(app, yes, "yes")
       if yes.waitForNonExistence(timeout: 1.5) { break }
@@ -53,7 +55,8 @@ final class FilmUITests: XCTestCase {
     try await hold(2.5)
 
     try await tap(app, app.buttons["Open \(fix)"], "open")
-    try await hold(7)
+    // On a slow Mac the page of the terminal needs some seconds before it draws.
+    try await hold(14)
     try await tap(app, app.buttons["Changes"], "changes")
     try await hold(4)
     try await tap(app, app.buttons["Close"], "close")
@@ -71,7 +74,7 @@ final class FilmUITests: XCTestCase {
     try await tap(app, app.buttons["Start"], "start")
     let close = app.buttons["Close"]
     XCTAssertTrue(close.waitForExistence(timeout: 20))
-    try await hold(3)
+    try await hold(14)
     try await tap(app, close, "close2")
     try await tell("/mark", "end")
     try await hold(5)

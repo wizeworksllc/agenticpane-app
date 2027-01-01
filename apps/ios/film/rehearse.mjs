@@ -65,6 +65,10 @@ try {
   await page.getByText('Changes', { exact: true }).first().click();
   await page.waitForTimeout(1500);
   await shot('7-changes');
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await page.getByRole('button', { name: 'New agent' }).click();
+  await page.waitForTimeout(800);
+  await shot('8-new');
 } catch (e) {
   failed = 1;
   console.error(e);

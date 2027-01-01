@@ -1,5 +1,6 @@
 /** Acts like Claude Code for the App Store video: the same hooks, made-up work, no account and no cost. */
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -9,6 +10,10 @@ if (args[0] === '--version') {
 }
 if (args[0] === 'auth') {
   console.log('{"loggedIn": true}');
+  process.exit(0);
+}
+if (args[0] === 'login') {
+  console.log('Logged in');
   process.exit(0);
 }
 const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
@@ -52,7 +57,17 @@ const edit = async (file, seconds, change) => {
 const ask = async (command) => {
   say(`I need to run ${color(96, command)}.`);
   sign(false);
-  const r = await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command } });
+  // Not with fetch: it stops to wait after 5 minutes, and a slow Mac needs longer before the camera runs.
+  const r = await new Promise((ok) => {
+    const headers = { authorization: `Bearer ${process.env.AGENTICPANE_HOOK_TOKEN}` };
+    const q = http.request(url, { method: 'POST', headers }, async (res) => {
+      let body = '';
+      for await (const c of res) body += c;
+      ok(JSON.parse(body || '{}'));
+    });
+    q.on('error', () => ok({}));
+    q.end(JSON.stringify({ hook_event_name: 'PermissionRequest', cwd, tool_name: 'Bash', tool_input: { command } }));
+  });
   sign(true);
   return r.hookSpecificOutput?.decision.behavior === 'allow';
 };
@@ -88,7 +103,7 @@ const work = {
     await edit('src/invoice.ts', 2, invoice);
     await run('pnpm test invoice', 3, color(32, '24 tests passed'));
     await read('src/invoice.test.ts', 2);
-    await run('pnpm test', 5, color(32, '212 tests passed'));
+    await run('pnpm test', 14, color(32, '212 tests passed'));
     await end('The due date is now 30 days after the invoice is sent. All tests pass.');
   },
   'Make the search faster': async () => {

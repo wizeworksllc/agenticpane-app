@@ -8,6 +8,12 @@ permissions:
 jobs:
   film:
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone, device: iPhone 17 Pro }
+          - { name: ipad, device: iPad Pro 13-inch (M5) }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -21,10 +27,10 @@ jobs:
         working-directory: apps/desktop
       - run: pnpm build
       - run: xcodebuild -version && xcrun simctl list devices available
-      - run: node apps/ios/film/film.mjs "iPhone 17 Pro"
+      - run: node apps/ios/film/film.mjs "${{ matrix.device }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: film
+          name: film-${{ matrix.name }}
           path: apps/ios/film/out
           retention-days: 3

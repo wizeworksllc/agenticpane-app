@@ -92,7 +92,7 @@ const set = await stage();
 let code = 1;
 try {
   code = await xcodebuild('film', [...to, '-only-testing:UITests/FilmUITests/testFilm', 'test-without-building'], {
-    TEST_RUNNER_AP_FILM: '1',
+    TEST_RUNNER_AP_FILM: device.startsWith('iPad') ? 'wide' : 'tall',
     TEST_RUNNER_AP_SERVER: set.server,
     TEST_RUNNER_AP_HELPER: `http://127.0.0.1:${helper.address().port}`,
     TEST_RUNNER_AP_EMAIL: set.person.email,

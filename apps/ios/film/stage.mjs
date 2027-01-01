@@ -80,10 +80,13 @@ export async function stage({ webDir } = {}) {
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
   fs.copyFileSync(path.join(here, 'agent.mjs'), path.join(bin, 'claude.mjs'));
-  fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}"  "%~dp0\\claude.mjs" %*\r\n`);
-  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.mjs" "$@"\n`, {
-    mode: 0o755,
-  });
+  // Codex and Copilot only say that they are there. No agent of them starts.
+  for (const cli of ['claude', 'codex', 'copilot']) {
+    fs.writeFileSync(path.join(bin, `${cli}.cmd`), `@"${process.execPath}"  "%~dp0\\claude.mjs" %*\r\n`);
+    fs.writeFileSync(path.join(bin, cli), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.mjs" "$@"\n`, {
+      mode: 0o755,
+    });
+  }
   const git = (cwd, ...args) => {
     const who = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', '-c', 'core.hooksPath=none'];
     const r = spawnSync('git', ['-C', cwd, ...who, ...args], { encoding: 'utf8', windowsHide: true });
