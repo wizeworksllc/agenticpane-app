@@ -86,6 +86,8 @@ import {
 
 const LABELS: Record<CliId, string> = { claude: 'Claude Code', codex: 'Codex', copilot: 'Copilot', shell: 'Terminal' };
 const PROGRAMS = ['claude', 'codex', 'copilot'] as const;
+/** A view hears of a new size at once. After this time, it will not hear it any more. */
+const HEARD_MS = 150;
 const QUIET_MS = 2_000;
 const SLOW_START_MS = 45_000;
 const ALONE_MS = 60_000;
@@ -999,6 +1001,10 @@ export class Daemon {
   }
 
   /** Per terminal: the size that the computer's own window asked for last. */
+  /** What the last size change asked for. */
+  private lastSize = new Map<string, string>();
+  /** The size of each terminal that a view has on its screen, as the terminal host told it. */
+  private shownSize = new Map<Client, Map<string, string>>();
   private ownSize = new Map<string, { cols: number; rows: number }>();
   /** The browser that gave a terminal its size now. Not there: the computer's own window did. */
   private sizedBy = new Map<string, RemoteView>();
@@ -1008,7 +1014,11 @@ export class Daemon {
     const old = this.views.get(peer);
     if (old) return old;
     const line = Client.connect(this.hostPlace(), this.secret).then((c) => {
+      const sizes = new Map<string, string>();
+      this.shownSize.set(c, sizes);
+      c.once('close', () => this.shownSize.delete(c));
       c.on('event', (m: Msg) => {
+        if (m.ev === 'term.size' || m.ev === 'term.snapshot') sizes.set(m.id, `${m.cols}x${m.rows}`);
         if (peer.send(m)) return;
         c.sock.pause();
         peer.sock.once('drain', () => c.sock.resume());
@@ -1202,7 +1212,11 @@ export class Daemon {
         await (await this.lineFor(peer)).call('attach', { id: a.id });
         return null;
       case 'term.detach':
-        await (await this.lineFor(peer)).call('detach', { id: a.id });
+        {
+          const line = await this.lineFor(peer);
+          this.shownSize.get(line)?.delete(a.id);
+          await line.call('detach', { id: a.id });
+        }
         return null;
       case 'room.read':
         return this.room.read(a.after);
@@ -1240,8 +1254,8 @@ export class Daemon {
           this.ownSize.set(a.id, { cols: a.cols, rows: a.rows });
           this.sizedBy.delete(a.id);
         }
-        await this.host.call('resize', a);
-        if (this.live.has(a.id)) this.live.get(a.id)!.sizedAt = Date.now();
+        // The app's own window changes its size before it asks. A browser waits to hear it.
+        await this.setSize(a.id, a, peer instanceof RemoteView ? null : peer);
         return null;
       case 'term.release':
         if (peer instanceof RemoteView) await this.giveSizeBack(a.id, peer);
@@ -1298,8 +1312,28 @@ export class Daemon {
     this.sizedBy.delete(id);
     const own = this.ownSize.get(id);
     if (!own) return;
-    await this.host.call('resize', { id, ...own });
-    if (this.live.has(id)) this.live.get(id)!.sizedAt = Date.now();
+    await this.setSize(id, own, null);
+  }
+
+  /**
+   * The terminal host goes on through updates, for as long as an agent runs. One from before 22 December 2026 does not
+   * tell the views about a new size, and they then draw lines of the new size on a screen of the old one. So a view
+   * that did not hear it gets a new picture of the screen.
+   */
+  private async setSize(id: string, to: { cols: number; rows: number }, knows: View | null) {
+    await this.host.call('resize', { id, cols: to.cols, rows: to.rows });
+    const live = this.live.get(id);
+    if (live) live.sizedAt = Date.now();
+    const size = `${to.cols}x${to.rows}`;
+    const own = knows && (await this.views.get(knows));
+    if (own) this.shownSize.get(own)?.set(id, size);
+    this.lastSize.set(id, size);
+    setTimeout(() => {
+      // A newer size has its own look.
+      if (this.lastSize.get(id) !== size || !isRunning(this.agents.get(id)?.status ?? 'stopped')) return;
+      for (const [line, sizes] of this.shownSize)
+        if (sizes.has(id) && sizes.get(id) !== size) line.call('attach', { id }).catch(() => {});
+    }, HEARD_MS).unref();
   }
 
   private projectPlaces() {

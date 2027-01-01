@@ -126,6 +126,9 @@ export default function FleetTerm({
     let mine: string | null = null;
     /** What it asked for last. The echo of an older one can come after a newer one, and is not another screen. */
     const sent: string[] = [];
+    let unheard = 0;
+    /** The size for which we asked the screen again. Once is enough: an agent that ended keeps its old size. */
+    let asked = '';
     const claim = () => {
       if (gone || !may.current || document.visibilityState !== 'visible') return;
       t.options.fontSize = MAX_FONT;
@@ -136,14 +139,36 @@ export default function FleetTerm({
       mine = next;
       sent.push(next);
       if (sent.length > 6) sent.shift();
-      link.call('term.resize', { id, cols: d.cols, rows: d.rows }).catch(() => {
-        mine = null;
-      });
+      link.call('term.resize', { id, cols: d.cols, rows: d.rows }).then(
+        () => {
+          // A terminal from before 22 December 2026 does not tell its new size. Then we ask for the screen again, or the
+          // lines of the new size land on a screen of the old one.
+          clearTimeout(unheard);
+          unheard = window.setTimeout(() => {
+            if (gone || mine !== next || next === asked || (t.cols === d.cols && t.rows === d.rows)) return;
+            asked = next;
+            void link.call('term.attach', { id }).catch(() => {});
+          }, 400);
+        },
+        () => {
+          mine = null;
+        },
+      );
     };
     const giveBack = () => {
       if (mine === null) return;
+      const had = mine;
       mine = null;
-      void link.call('term.release', { id }).catch(() => {});
+      link.call('term.release', { id }).then(
+        () => {
+          clearTimeout(unheard);
+          unheard = window.setTimeout(() => {
+            if (!gone && mine === null && `${t.cols}x${t.rows}` === had)
+              void link.call('term.attach', { id }).catch(() => {});
+          }, 400);
+        },
+        () => {},
+      );
     };
     const hidden = () => {
       if (document.visibilityState === 'hidden') giveBack();
@@ -197,6 +222,7 @@ export default function FleetTerm({
       term.current = null;
       stopScroll();
       clearTimeout(timer);
+      clearTimeout(unheard);
       watcher.disconnect();
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', giveBack);
