@@ -91,6 +91,10 @@ The browser learns the code a moment before the computer does. Without a limit i
 - One notification for each computer: a new one takes the place of the old one. Each computer can send 10 at once, then one every 10 seconds.
 - Code: `apps/cloud/src/push.ts`, `waiting` in `packages/daemon/src/remote.ts`, `apps/ios/App/Alerts.swift`. Apple's key goes in the vault, see `apps/cloud/README.md`.
 
+### The Watch
+
+The Watch has no key and no line of its own. It asks the iPhone, over Apple's encrypted link between the two, and can do only what the iPhone may: see what waits, and answer it. It has no Yes for a question that it cannot show whole. The computer takes the answer only for the question that the person saw.
+
 ## Secrecy
 
 - Each connection makes new keys (Noise IK pattern: X25519, ChaCha20-Poly1305, BLAKE2s). Old messages stay secret even if a key leaks later.

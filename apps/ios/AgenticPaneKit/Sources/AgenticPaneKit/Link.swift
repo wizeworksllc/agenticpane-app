@@ -19,6 +19,16 @@ public final class Link: Identifiable {
   public private(set) var reason: String?
   public private(set) var rights: Rights?
   public private(set) var state: ComputerState?
+  /// The state came over the line that is open now. After a break, the old one stays on the screen until then.
+  @ObservationIgnored private var fresh = false
+  /// Nothing more will come by itself in a moment.
+  var settled: Bool {
+    switch status {
+    case .connecting: false
+    case .ready: fresh
+    default: true
+    }
+  }
   /// The last words of each agent, for its card.
   private var words: [String: String] = [:]
   @ObservationIgnored private var saidAt: [String: Int] = [:]
@@ -73,6 +83,7 @@ public final class Link: Identifiable {
   private func connect() {
     work?.cancel()
     status = .connecting
+    fresh = false
     reason = nil
     now = LineNow()
     guard let theirs = Hex.bytes(computer.publicKey), theirs.count == Noise.keyBytes else {
@@ -157,7 +168,10 @@ public final class Link: Identifiable {
   private func event(_ ev: String, _ body: Data) {
     // A computer that nobody checked shows nothing here.
     guard known else { return }
-    if ev == "state", let s = try? JSONDecoder().decode(StateEvent.self, from: body) { state = s.ev.state }
+    if ev == "state", let s = try? JSONDecoder().decode(StateEvent.self, from: body) {
+      state = s.ev.state
+      fresh = true
+    }
     if ev.hasPrefix("term."), !terminals.isEmpty, let t = try? JSONDecoder().decode(TermEvent.self, from: body) {
       let text = String(decoding: body, as: UTF8.self)
       for w in terminals.values where w.agent == t.ev.id { w.take(text) }
@@ -186,7 +200,10 @@ public final class Link: Identifiable {
   private func load() {
     let line = line
     Task {
-      if let s = try? await line?.call("state", as: ComputerState.self), line === self.line { state = s }
+      if let s = try? await line?.call("state", as: ComputerState.self), line === self.line {
+        state = s
+        fresh = true
+      }
       // An AgenticPane from before 0.2.12 does not know this. Its cards then show only the state.
       if let p = try? await line?.call("room.read", as: SaidPage.self), line === self.line { take(p.items) }
     }

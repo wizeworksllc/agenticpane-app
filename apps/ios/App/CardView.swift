@@ -2,21 +2,6 @@
 import AgenticPaneKit
 import SwiftUI
 
-/// Buttons that stand in a list can move: a question goes away, and the next one takes its place under the finger. So
-/// for a moment after anything moved, and after each answer, no Yes or No works.
-@MainActor @Observable final class Steady {
-  private(set) var still = true
-  @ObservationIgnored private var timer: Task<Void, Never>?
-  func moved() {
-    still = false
-    timer?.cancel()
-    timer = Task {
-      try? await Task.sleep(for: .milliseconds(600))
-      if !Task.isCancelled { still = true }
-    }
-  }
-}
-
 struct CardView: View {
   let i: Item
   /// Nil when the person does not pick agents now.

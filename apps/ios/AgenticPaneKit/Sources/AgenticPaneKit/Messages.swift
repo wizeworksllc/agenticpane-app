@@ -97,7 +97,7 @@ public struct Agent: Decodable, Identifiable, Equatable, Sendable {
     helpers = c.contains(.helpers) ? .some(try c.decodeIfPresent(Int.self, forKey: .helpers)) : nil
   }
 }
-public struct ProjectLook: Decodable, Equatable, Sendable {
+public struct ProjectLook: Codable, Equatable, Sendable {
   public var color: String
   public var pattern: Int
   /// `letters`, `icon` or `image`.
@@ -124,7 +124,7 @@ public struct Workspace: Decodable, Identifiable, Equatable, Sendable {
   /// Nil until the person changes it. Then the look comes from the name.
   public let look: ProjectLook?
 }
-public enum MachineKind: String, Decodable, Sendable {
+public enum MachineKind: String, Codable, Sendable {
   case mini, desktop, laptop
   public init(from decoder: Decoder) throws {
     self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .desktop

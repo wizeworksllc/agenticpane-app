@@ -107,3 +107,38 @@ private func items(_ m: [Machine]) -> [Item] { Grid.items(m, Grid.projects(m)) }
     #expect(t < .seconds(2), "10 times 400 agents took \(t)")
   }
 }
+
+@Suite struct BoardTests {
+  private func asks(_ id: String, detail: String = "pnpm add ws", answerable: Bool = true) -> String {
+    agent(id, "needs", more: #","question":{"id":"q\#(id)","title":"Run this?","detail":"\#(detail)","answerable":\#(answerable)}"#)
+  }
+
+  @Test func theWatchGetsOnlyWhatNeedsYouAndHowManyOthers() throws {
+    let b = WatchBoard([
+      try machine("mini", [asks("a"), agent("b", "working"), agent("c", "done"), agent("d", "working")]),
+      try machine("away", [asks("x")], status: .offline),
+      try machine("new", [], status: .unverified(changed: false)),
+    ])
+    #expect(b.cards.map(\.agent) == ["a"])
+    #expect(b.cards[0].question == "qa" && b.cards[0].noAnswer == nil && b.cards[0].machineName == "mini")
+    #expect(b.counts.map(\.kind) == [.needs, .working, .done, .off] && b.counts.map(\.n) == [1, 2, 1, 1])
+    #expect(b.notes.count == 2)
+    let back = try JSONDecoder().decode(WatchReply.self, from: WatchReply(board: b).data())
+    #expect(back.board == b)
+  }
+
+  @Test func noYesForWhatTheWatchCannotShowOrMayNotAnswer() throws {
+    let m = try machine(
+      "mini", [asks("long", detail: String(repeating: "x", count: 601)), asks("choice", answerable: false), asks("ok")])
+    let no = Dictionary(uniqueKeysWithValues: WatchBoard([m]).cards.map { ($0.agent, $0.noAnswer) })
+    #expect(no["long"]! != nil && no["choice"]! != nil && no["ok"]! == nil)
+    #expect(WatchBoard([try machine("mini", [asks("a")], answer: false)]).cards[0].noAnswer != nil)
+  }
+
+  @Test func manyQuestionsStayUnderTheLimitOfApple() throws {
+    let wide = String(repeating: "\u{1F680}", count: 600)
+    let b = WatchBoard([try machine("mini", (0..<50).map { asks("a\($0)", detail: wide) })])
+    #expect(b.cards.count == WatchBoard.most && b.notes[0].hasPrefix("30 more"))
+    #expect(WatchReply(board: b).data().count <= 60_000)
+  }
+}

@@ -13,6 +13,8 @@ public final class Fleet {
   private let vault: Vault
   private var polling: Task<Void, Never>?
   @ObservationIgnored private var alerts: String?
+  /// The list was read since `start`, or could not be read.
+  @ObservationIgnored private var tried = false
 
   public init(account: Account, vault: Vault) {
     self.account = account
@@ -41,9 +43,11 @@ public final class Fleet {
   /// The app is on the screen: hold the lines, and read the list now and then.
   public func start() {
     guard signedIn, polling == nil else { return }
+    tried = false
     polling = Task { [weak self] in
       while !Task.isCancelled {
         await self?.refresh()
+        self?.tried = true
         try? await Task.sleep(for: .seconds(10))
       }
     }
@@ -53,6 +57,14 @@ public final class Fleet {
     polling?.cancel()
     polling = nil
     for l in links { l.stop() }
+  }
+
+  /// Waits until every computer said how it is, for the Watch. Not longer than this.
+  public func settle(seconds: TimeInterval) async {
+    let end = Date().addingTimeInterval(seconds)
+    while signedIn, !(tried && links.allSatisfy(\.settled)), Date() < end {
+      try? await Task.sleep(for: .milliseconds(50))
+    }
   }
 
   /// This device wants to know when an agent needs the person. `token` comes from Apple.

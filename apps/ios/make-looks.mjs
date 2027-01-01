@@ -36,7 +36,7 @@ buildSync({
 });
 const w = need(out);
 
-const assets = path.join(ios, 'App', 'Assets.xcassets', 'Looks');
+const assets = path.join(ios, 'Shared', 'Looks.xcassets');
 fs.rmSync(assets, { recursive: true, force: true });
 const json = (dir, o) => fs.writeFileSync(path.join(dir, 'Contents.json'), `${JSON.stringify(o, null, 2)}\n`);
 const info = { author: 'xcode', version: 1 };
