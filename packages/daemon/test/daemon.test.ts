@@ -429,6 +429,42 @@ describe('daemon', () => {
     expect((await c.call<AppState>('state')).agents).toEqual([]);
   });
 
+  it.each(['an old terminal host', 'this terminal host'])('tells every view the new size, with %s', async (host) => {
+    const old = host.startsWith('an old');
+    if (old)
+      spawn(process.execPath, [path.join(import.meta.dirname, 'old-host.ts'), data], {
+        env,
+        stdio: 'ignore',
+        detached: true,
+        windowsHide: true,
+      }).unref();
+    if (old) await until(async () => fs.existsSync(path.join(data, 'pty-host.from')), 'the old host runs');
+    startDaemon();
+    const [a, b] = [await connect(), await connect()];
+    const w = await a.call('workspace.add', { path: project });
+    const { id } = await a.call<Agent>('agent.start', { workspaceId: w.id, cli: 'shell' });
+    await reach(a, id, 'idle');
+    const got: Record<'a' | 'b', string[]> = { a: [], b: [] };
+    for (const [name, c] of Object.entries({ a, b }) as ['a' | 'b', Client][]) {
+      c.on('event', (m) => {
+        if (m.id === id && (m.ev === 'term.size' || m.ev === 'term.snapshot'))
+          got[name].push(`${m.ev} ${m.cols}x${m.rows}`);
+      });
+      await c.call('term.attach', { id });
+    }
+    await until(async () => got.a.length === 1 && got.b.length === 1, 'the first screens');
+    await a.call('term.resize', { id, cols: 139, rows: 36 });
+    await until(async () => got.b.at(-1)?.endsWith(' 139x36'), 'the other view has the new size');
+    // Two sizes right after each other: only the last one counts.
+    await a.call('term.resize', { id, cols: 90, rows: 20 });
+    await a.call('term.resize', { id, cols: 56, rows: 50 });
+    await until(async () => got.b.at(-1)?.endsWith(' 56x50'), 'and the one after it');
+    await sleep(500);
+    const pictures = (x: string[]) => x.filter((m) => m.startsWith('term.snapshot')).length;
+    expect(pictures(got.a), 'the view that asked draws its own size').toBe(1);
+    expect(pictures(got.b), 'a new picture only when it heard nothing').toBe(old ? 3 : 1);
+  });
+
   it('gives two views the same text, with no gaps, while an agent is busy', async () => {
     startDaemon();
     const [a, b] = [await connect(), await connect()];
