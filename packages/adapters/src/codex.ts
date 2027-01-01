@@ -129,3 +129,34 @@ export function codexStep(m: Rpc, threadId: string | null): HookEvent | null {
       return pre('Task');
   }
 }
+
+/** Counts the sub-agents of a conversation that work now. They are conversations of their own. */
+export class CodexHelpers {
+  private known = new Map<string, boolean>();
+
+  see(m: Rpc) {
+    const p = m?.params;
+    const id = p?.threadId;
+    if (m?.method === 'thread/status/changed') {
+      // The screen also hears of other conversations of the user.
+      if (this.known.has(id)) this.known.set(id, p.status?.type === 'active');
+      return;
+    }
+    const item = p?.item;
+    if (!/^item\/(started|completed)$/.test(m?.method ?? '')) return;
+    if (item?.type === 'subAgentActivity' && typeof item.agentThreadId === 'string') {
+      const works = item.kind === 'started' || (item.kind === 'interacted' && !!this.known.get(item.agentThreadId));
+      // The end of this item can come a moment after the sub-agent is ready.
+      if (m.method === 'item/started' || !this.known.has(item.agentThreadId)) this.known.set(item.agentThreadId, works);
+    }
+    // Codex before subAgentActivity.
+    if (item?.type === 'collabAgentToolCall' && item.tool === 'spawnAgent' && m.method === 'item/completed')
+      for (const x of item.receiverThreadIds ?? []) if (!this.known.has(x)) this.known.set(x, true);
+  }
+  clear() {
+    this.known.clear();
+  }
+  get count() {
+    return [...this.known.values()].filter(Boolean).length;
+  }
+}

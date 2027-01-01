@@ -20,6 +20,7 @@ import {
   type BridgeConfig,
   type BridgeEvent,
   type BridgeSaid,
+  CodexHelpers,
   codexQuestion,
   codexStep,
   codexWords,
@@ -53,8 +54,16 @@ const asks = new Map<string, { m: Rpc; server: WebSocket }>();
 function state(): BridgeEvent {
   const first = asks.values().next().value;
   const status = first ? 'needs' : active ? 'working' : !started ? 'starting' : everWorked ? 'done' : 'idle';
-  return { ev: 'codex', threadId, status, question: first ? codexQuestion(first.m) : null, step };
+  return {
+    ev: 'codex',
+    threadId,
+    status,
+    question: first ? codexQuestion(first.m) : null,
+    step,
+    helpers: helpers.count,
+  };
 }
+const helpers = new CodexHelpers();
 let last = '';
 function tell() {
   const s = state();
@@ -75,6 +84,7 @@ const asked = new Map<string | number, string>();
 
 function fromServer(m: Rpc, server: WebSocket) {
   step = codexStep(m, threadId) ?? step;
+  helpers.see(m);
   const words = codexWords(m, threadId);
   if (words?.kind === 'you') say('you', words.text);
   if (words?.kind === 'agent') answer = words.text;
@@ -88,6 +98,7 @@ function fromServer(m: Rpc, server: WebSocket) {
     // Codex also opens a short hidden conversation, to think of a title. That one is not the user's.
     const thread = m.result?.thread;
     if (/^thread\/(start|resume|fork)$/.test(method ?? '') && thread?.id && !thread.ephemeral) {
+      if (threadId !== thread.id) helpers.clear();
       threadId = thread.id;
       started = true;
       active = thread.status?.type === 'active';

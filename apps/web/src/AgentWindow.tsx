@@ -9,6 +9,7 @@ import { Answer, answerable } from './Answer.tsx';
 import { type Item, KINDS, kindOfMachine, nameOfMachine, toolName } from './agents.ts';
 import { user } from './api.ts';
 import type { Conn } from './connect.ts';
+import { Helpers } from './Helpers.tsx';
 import { ToolLogo } from './logos.tsx';
 import { MachineIcon, ProjectTile, Sign } from './looks.tsx';
 import { useDo } from './Manage.tsx';
@@ -16,6 +17,9 @@ import { manage } from './passkey.ts';
 import { Notice } from './ui.tsx';
 
 const FleetTerm = lazy(() => import('./FleetTerm.tsx'));
+
+/** A finger, not a mouse. A tap on the terminal does not open the keyboard, so typing needs a box there. */
+const touch = matchMedia('(pointer: coarse)').matches;
 
 const TABS = { live: 'Terminal', changes: 'Changes' };
 type Tab = keyof typeof TABS;
@@ -227,6 +231,8 @@ function Foot({ i }: { i: Item }) {
         )}
       </div>
     );
+  // With a mouse and a keyboard, the person types in the terminal itself.
+  if (!touch) return null;
   // The words would go into the question, and could answer it.
   const asks = a.status === 'needs';
   const starts = a.status === 'starting';
@@ -334,6 +340,9 @@ export function AgentWindow({
             </p>
           </div>
           <ToolLogo cli={a.cli} size={34} />
+          <span className="font-bold">
+            <Helpers a={a} size={20} />
+          </span>
           <span className="flex items-center gap-1.5 font-bold whitespace-nowrap" data-state>
             <Sign kind={i.kind} size={22} />
             <span className="max-sm:sr-only">{KINDS[i.kind]}</span>

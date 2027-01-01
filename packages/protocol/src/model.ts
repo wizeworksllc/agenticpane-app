@@ -63,6 +63,8 @@ export interface Agent {
   branch?: string | null;
   /** What it does at this moment, in a few words, such as `Runs pnpm test`. */
   activity?: string | null;
+  /** How many sub-agents work for it now. Null: its tool does not tell us. */
+  helpers?: number | null;
   /** The copy of the project that AgenticPane made for it. It works there from the start. */
   worktree?: Worktree | null;
 }

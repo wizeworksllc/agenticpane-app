@@ -429,6 +429,7 @@ export class Daemon {
   private tell(id: string, t: Tracked) {
     const live = this.live.get(id);
     if (!live) return;
+    if (live.told.helpers !== t.helpers) this.push();
     live.told = t;
     if (t.status === 'starting' && live.screenAsks) {
       const trust = live.screenAsks === TRUST;
@@ -822,7 +823,7 @@ export class Daemon {
       }
       if (s.threadId) this.change(a.id, { session: s.threadId });
       if (s.status === 'working' || s.status === 'done') this.change(a.id, { resumable: true });
-      this.tell(a.id, { status: s.status, question: s.question });
+      this.tell(a.id, { status: s.status, question: s.question, helpers: s.helpers });
       // The same path as the hooks of Claude Code: where Codex works, and what it does.
       if (s.step) this.learn(a.id, s.step);
     };
@@ -941,7 +942,14 @@ export class Daemon {
       folder: p?.folder ?? own?.folder ?? null,
       branch: p?.folder ? p.branch : own ? branchOf(own.folder) : (w?.branch ?? null),
       activity: a.status === 'working' ? (p?.activity ?? null) : null,
+      helpers: a.cli === 'claude' || a.cli === 'codex' ? this.helpersOf(a) : null,
     };
+  }
+
+  private helpersOf(a: Pick<Agent, 'id' | 'cli' | 'status'>): number | null {
+    const live = isRunning(a.status) ? this.live.get(a.id) : null;
+    // A Codex from before an update of the app has an older bridge, which does not count.
+    return live ? (live.told.helpers ?? (a.cli === 'codex' && live.bridge ? null : 0)) : 0;
   }
 
   private state(): AppState {

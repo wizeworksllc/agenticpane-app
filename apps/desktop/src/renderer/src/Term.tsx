@@ -8,7 +8,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import { fingerScroll } from './fingerScroll.ts';
-import { stayQuiet } from './quiet.ts';
+import { onlyMoves, stayQuiet, withMouse } from './quiet.ts';
 import { ap, focused, isMac, linkUp, prefs, remote, setPrefs, touch, wantFocus } from './store.ts';
 
 /** The smallest letters that a browser uses before it scrolls to the side. */
@@ -133,8 +133,10 @@ export function Term({ agent }: { agent: Agent }) {
     t.loadAddon(new WebLinksAddon((_e, url) => ap.openLink(url)));
     stayQuiet(t);
     // A wheel turn for a full-screen program goes as a scroll, which also a browser that may only read can send.
-    const write = (data: string) =>
+    const write = (data: string) => {
+      if (remote && onlyMoves(data)) return;
       void ap.call(WHEEL_ONLY.test(data) ? 'term.scroll' : 'term.write', { id, data }).catch(() => {});
+    };
     keys(t, () => cli.current, write);
     t.open(el);
     // On a touch screen a tap scrolls or picks the pane. It does not open the keyboard: typing goes in the box below.
@@ -288,7 +290,7 @@ export function Term({ agent }: { agent: Agent }) {
         t.options.reflowCursorLine = !!m.windowsPty;
         t.resize(m.cols, m.rows);
       });
-      t.write(m.data, () => {
+      t.write(withMouse(m.data), () => {
         done();
         if (gone) return;
         size = '';

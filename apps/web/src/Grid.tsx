@@ -2,7 +2,7 @@
  * The first screen: every agent on every computer, as a grid of cards. The color of a card is its state, and what waits
  * for you comes first. The agents run on the computers; this screen only holds an encrypted line to each of them.
  */
-import { Settings2 } from 'lucide-react';
+import { Settings2, Terminal } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Answer } from './Answer.tsx';
 import {
@@ -34,6 +34,7 @@ import { DownloadCards } from './Download.tsx';
 import { Approvals, AskAccess, SetUpCard } from './FleetAccess.tsx';
 import { NewAgent, whyNot } from './FleetNew.tsx';
 import { NewProject } from './FleetProject.tsx';
+import { Helpers } from './Helpers.tsx';
 import { follow, latest } from './latest.ts';
 import { LogoInk, TOOL_NAMES, ToolLogo } from './logos.tsx';
 import { MachineIcon, ProjectTile, Sign } from './looks.tsx';
@@ -104,13 +105,20 @@ const Card = memo(
             <MachineIcon kind={kindOfMachine(i.m)} size={17} />
             <span className="truncate">{nameOfMachine(i.m)}</span>
           </span>
+          <Helpers a={i.a} />
           <span className="g-state" title={KINDS[i.kind]}>
             <Sign kind={i.kind} />
             <span className="sr-only">{KINDS[i.kind]}</span>
             <span className="max-sm:hidden">{time}</span>
           </span>
-          <button type="button" className="g-open" aria-label={`Open ${i.name}`} onClick={() => go(toAgent(i))}>
-            Open
+          <button
+            type="button"
+            className="g-open"
+            aria-label={`Open ${i.name}`}
+            title="Open the terminal"
+            onClick={() => go(toAgent(i))}
+          >
+            <Terminal size={20} strokeWidth={2.6} aria-hidden />
           </button>
         </div>
       </article>
@@ -132,6 +140,7 @@ const sigOf = (i: Item) =>
     i.kind,
     i.a.cli,
     i.a.question,
+    i.a.helpers,
     i.p.name,
     i.p.look,
     nameOfMachine(i.m),

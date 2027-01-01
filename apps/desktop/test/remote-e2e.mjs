@@ -947,6 +947,20 @@ try {
     await w2.getByText('This browser can watch and answer on Mini 2, but not type.').waitFor();
     assert.equal(await w2.getByRole('textbox', { name: /^Type to/ }).count(), 0);
     await two.screenshot({ path: path.join(shots, '22-fleet-desktop.png') });
+    await w2.getByRole('button', { name: 'Close' }).click();
+    // With the right to type and a real keyboard, the terminal itself is the place to type. No box, no Send.
+    await call('remote.rights', { key: mine[1].key, rights: { ...mine[1].rights, type: true } });
+    await two.locator(`[data-card="${agent.id}"]`).getByRole('button', { name: 'Open' }).click();
+    const w3 = two.locator(`[data-window="${agent.id}"]`);
+    await until(async () => (await w3.locator('.xterm-rows').textContent())?.trim(), 'its terminal');
+    assert.equal(await w3.getByRole('textbox', { name: /^Type to/ }).count(), 0);
+    assert.equal(await w3.getByRole('button', { name: 'Send' }).count(), 0);
+    assert.equal(await w3.locator('.win-foot').isVisible(), false, 'no empty bar');
+    fs.writeFileSync(stdinLog, '');
+    await w3.locator('.xterm-screen').click();
+    await two.keyboard.type('ok');
+    await until(() => typedIn().join('') === 'ok', 'a click and the keyboard are enough');
+    await two.screenshot({ path: path.join(shots, '22b-window-desktop.png') });
     await laptop.close();
     await call('remote.forget', { key: mine[1].key });
   });
@@ -1047,6 +1061,40 @@ try {
     await until(async () => (await size()) === before, 'the computer gets its own size back');
     // Its last words, without the signs of Markdown.
     await card(agent.id).getByText('I read your message. Two things changed:').waitFor();
+  });
+
+  await step('Grid: sub-agents are counted, and to move the mouse over a terminal types nothing', async () => {
+    const { id } = await call('agent.start', {
+      workspaceId: agent.workspaceId,
+      cli: 'claude',
+      task: 'helpers in fullscreen',
+    });
+    const count = (n) => card(id).locator(`[data-helpers="${n}"]`).waitFor();
+    await count(2);
+    assert.equal(await card(id).locator('[data-helpers]').getAttribute('title'), '2 sub-agents at work');
+    assert.equal(await card(agent.id).locator('[data-helpers]').getAttribute('data-helpers'), '0', 'none is a zero');
+    await page.screenshot({ path: path.join(shots, '25-helpers.png') });
+    await openCard(id);
+    const win = page.locator(`[data-window="${id}"]`);
+    await until(async () => (await win.locator('.xterm-rows').textContent())?.includes('agent 3 works'), 'its screen');
+    await sleep(300);
+    fs.writeFileSync(stdinLog, '');
+    const b = await win.locator('.xterm-screen').boundingBox();
+    for (let i = 1; i < 12; i++) await page.mouse.move(b.x + i * 25, b.y + i * 9);
+    await sleep(400);
+    assert.equal(typedIn().join(''), '', 'the mouse moved and nothing was typed');
+    await page.mouse.click(b.x + 60, b.y + 40);
+    await until(() => typedIn().length > 0, 'a click reaches the program');
+    assert.match(typedIn().join(''), /^(\x1b\[<0;\d+;\d+[Mm])+$/, 'in the form that the program asked for');
+    fs.writeFileSync(path.join(home, 'helpers-1'), '');
+    await win.locator('[data-helpers="1"]').waitFor();
+    await win.locator('[data-state]').getByText('Done').waitFor();
+    fs.writeFileSync(path.join(home, 'helpers-2'), '');
+    await win.locator('[data-helpers="0"]').waitFor();
+    await win.getByRole('button', { name: 'Close' }).click();
+    await win.waitFor({ state: 'detached' });
+    await call('agent.stop', { id });
+    await call('agent.remove', { id });
   });
 
   await step('Grid: 120 more agents, with groups, filters, and one message to several', async () => {

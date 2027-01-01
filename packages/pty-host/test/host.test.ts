@@ -46,6 +46,20 @@ const print = (data: string) => {
 const QUIET = 'setInterval(() => {}, 1000)';
 
 describe('the terminal host', () => {
+  it('tells a new window in which form the program reads the mouse', async () => {
+    start(QUIET);
+    const form = async () => {
+      const { w, ready } = join();
+      await ready;
+      return /\x1b\[\?10\d6[hl]$/.exec(w.got[0]!.data)?.[0];
+    };
+    expect(await form()).toBe('\x1b[?1006l');
+    print('\x1b[?1000h\x1b[?1003;1006h');
+    expect(await form()).toBe('\x1b[?1006h');
+    print('\x1b[?1006l');
+    expect(await form()).toBe('\x1b[?1006l');
+  });
+
   it('gives a new window each piece of text once, also when text comes while the window joins', async () => {
     start(QUIET);
     await sleep(500);

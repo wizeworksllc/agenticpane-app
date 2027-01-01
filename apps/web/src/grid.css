@@ -292,9 +292,24 @@
   flex: none;
   margin-inline-start: auto;
 }
+.g-helpers {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.g-helpers.g-has {
+  color: var(--color-base-content);
+}
+.g-needs .g-helpers.g-has {
+  color: #111;
+}
 .g-open {
   position: relative;
+  display: grid;
+  min-width: 40px;
   min-height: 36px;
+  place-items: center;
   flex: none;
   border: 1.5px solid currentColor;
   border-radius: 7px;
@@ -520,6 +535,9 @@
   background: var(--color-base-200);
   padding: 10px 16px;
   color: var(--color-base-content);
+}
+.win-foot:empty {
+  display: none;
 }
 .win-keys {
   display: flex;

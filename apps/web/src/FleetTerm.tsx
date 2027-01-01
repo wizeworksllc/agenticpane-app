@@ -11,7 +11,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
 import { fingerScroll } from '../../desktop/src/renderer/src/fingerScroll.ts';
-import { stayQuiet } from '../../desktop/src/renderer/src/quiet.ts';
+import { onlyMoves, stayQuiet, withMouse } from '../../desktop/src/renderer/src/quiet.ts';
 import type { Link } from './connect.ts';
 
 const MAX_FONT = 14;
@@ -91,6 +91,7 @@ export default function FleetTerm({
     );
     stayQuiet(t);
     const write = (data: string) => {
+      if (onlyMoves(data)) return;
       // Wheel turns only read, so they go out without the right to type.
       if (WHEEL_ONLY.test(data)) void link.call('term.scroll', { id, data }).catch(() => {});
       else if (may.current) void link.call('term.write', { id, data }).catch(() => {});
@@ -181,7 +182,7 @@ export default function FleetTerm({
           t.options.reflowCursorLine = !!m.windowsPty;
           t.resize(m.cols, m.rows);
         });
-        t.write(m.data, () => {
+        t.write(withMouse(m.data), () => {
           if (mine === null) return fit();
           // The line was gone for a moment, and the computer took its size back.
           mine = '';
