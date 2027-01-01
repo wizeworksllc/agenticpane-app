@@ -105,6 +105,9 @@ struct NewAgentView: View {
         if let error { Text(error).foregroundStyle(Color.bad) }
       }
       .navigationTitle("New agent").navigationBarTitleDisplayMode(.inline).disabled(busy)
+      #if DEBUG
+        .onAppear { if StoreSample.on { task = "Show the trails near me on the map" } }
+      #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

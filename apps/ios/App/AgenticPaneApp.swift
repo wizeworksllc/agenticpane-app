@@ -19,7 +19,7 @@ struct AgenticPaneApp: App {
       Group {
         #if DEBUG
           if ProcessInfo.processInfo.environment["AP_SAMPLE"] != nil {
-            FleetView(fleet: fleet, sample: Sample.machines())
+            FleetView(fleet: fleet, sample: StoreSample.on ? StoreSample.live.machines : Sample.machines())
           } else {
             first
           }

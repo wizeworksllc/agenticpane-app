@@ -43,7 +43,11 @@ struct AgentView: View {
             .id(i.id).accessibilityLabel("Terminal").accessibilityHidden(changes)
             if changes { ChangesView(i: i, link: link).background(Color.page) }
           } else {
-            Color.ink
+            #if DEBUG
+              if StoreSample.on { SampleTerminal(answered: StoreSample.live.answered.contains(i.agent.id)) } else { Color.ink }
+            #else
+              Color.ink
+            #endif
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -106,6 +106,36 @@ struct FleetView: View {
     }
     .environment(pictures).environment(steady).environment(\.fleet, sample == nil ? fleet : nil)
     .onChange(of: by) { folded = [] }
+    #if DEBUG
+      .task {
+        switch StoreSample.scene {
+        case "agent": over = .agent("studio \(StoreSample.open)")
+        case "new": over = .start(machine: "office", project: "trails")
+        case "projects": over = .projects
+        case "tour":
+          // For the film: app previews must show the app itself. See store/film.mjs for the times.
+          let wait = { (s: Double) in try? await Task.sleep(for: .seconds(s)) }
+          let live = StoreSample.live
+          by = .none
+          await wait(5)
+          withAnimation { _ = live.answered.insert("trail") }
+          await wait(3)
+          over = .agent("studio \(StoreSample.open)")
+          await wait(5)
+          withAnimation { _ = live.answered.insert(StoreSample.open) }
+          await wait(3)
+          over = nil
+          await wait(1.5)
+          withAnimation { by = .machine }
+          await wait(4)
+          over = .start(machine: "office", project: "trails")
+          await wait(4)
+          over = nil
+          by = .none
+        default: break
+        }
+      }
+    #endif
     // Everything that can push a question to another place.
     .onChange(of: places(groups, shown)) { steady.moved() }
     // The person walks to the computer with the code. The screen must not go dark and cut the line.
