@@ -38,15 +38,19 @@ public final class Link: Identifiable {
   private var work: Task<Void, Never>?
   private var wait: TimeInterval = 1
   private let signedOut: () -> Void
+  private let alerts: () -> String?
+  /// This computer has an AgenticPane that cannot alert this device.
+  public private(set) var noAlerts = false
   /// A little longer than the computer waits for its person.
   private static let askSeconds: TimeInterval = 330
 
-  init(_ computer: Computer, account: Account, vault: Vault, signedOut: @escaping () -> Void) {
+  init(_ computer: Computer, account: Account, vault: Vault, alerts: @escaping () -> String?, signedOut: @escaping () -> Void) {
     self.computer = computer
     self.id = computer.id
     self.account = account
     self.vault = vault
     self.signedOut = signedOut
+    self.alerts = alerts
     if computer.online { connect() } else { status = .offline }
   }
 
@@ -143,7 +147,10 @@ public final class Link: Identifiable {
       }
       let first = status != .ready
       status = .ready
-      if first { load() }
+      if first {
+        load()
+        if alerts() != nil { tellAlerts() }
+      }
     }
   }
 
@@ -182,6 +189,22 @@ public final class Link: Identifiable {
       if let s = try? await line?.call("state", as: ComputerState.self), line === self.line { state = s }
       // An AgenticPane from before 0.2.12 does not know this. Its cards then show only the state.
       if let p = try? await line?.call("room.read", as: SaidPage.self), line === self.line { take(p.items) }
+    }
+  }
+
+  /// Only a computer that the person checked gets here.
+  func tellAlerts() {
+    guard status == .ready, let line else { return }
+    let to = alerts()
+    Task {
+      do {
+        try await line.tell("alerts.set", ["address": to.map { .string($0) } ?? .null])
+        noAlerts = false
+      } catch is SocketClosed {
+      } catch {
+        // Not when the line only broke: the next one tries again.
+        if line === self.line, status == .ready { noAlerts = to != nil }
+      }
     }
   }
 

@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct AgenticPaneApp: App {
+  @UIApplicationDelegateAdaptor private var system: AppDelegate
   @State private var fleet = Self.makeFleet()
   @Environment(\.scenePhase) private var phase
 
@@ -21,8 +22,16 @@ struct AgenticPaneApp: App {
       }
       .onChange(of: phase, initial: true) {
         // The system cuts the lines of an app that is not on the screen. `inactive` is only a moment.
-        if phase == .active { fleet.start() }
+        if phase == .active {
+          fleet.start()
+          Alerts.shared.begin(fleet)
+          Task { await Alerts.shared.look() }
+        }
         if phase == .background { fleet.stop() }
+      }
+      // Apple must not pass on anything for somebody who signed out, also when our server did not hear it.
+      .onChange(of: fleet.signedIn) { _, now in
+        if now { Task { await Alerts.shared.look() } } else { UIApplication.shared.unregisterForRemoteNotifications() }
       }
     }
   }

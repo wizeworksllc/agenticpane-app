@@ -26,6 +26,7 @@ struct ComputersView: View {
         } footer: {
           Text("To add a computer, open AgenticPane there, then Settings, Remote access, and sign in.")
         }
+        AlertsSection(fleet: fleet)
         Section {
           Button("Sign out", role: .destructive) { leaving = true }
             .confirmationDialog("Sign out on this \(thisDevice)?", isPresented: $leaving, titleVisibility: .visible) {

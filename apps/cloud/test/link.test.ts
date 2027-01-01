@@ -19,9 +19,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { RemoteLink, type RemoteView } from '../../../packages/daemon/src/remote.ts';
 import { type Cloud, startCloud } from '../src/server.ts';
+import { fakeApple } from './fake-apple.ts';
 
 const ORIGIN = 'http://localhost:1';
 let cloud: Cloud;
+let apple: Awaited<ReturnType<typeof fakeApple>>;
 let dir: string;
 let link: RemoteLink;
 let cookie: string;
@@ -102,7 +104,9 @@ function device() {
 }
 
 beforeAll(async () => {
+  apple = await fakeApple();
   cloud = await startCloud({
+    push: apple.push,
     database: 'memory',
     publicUrl: ORIGIN,
     secret: 'x'.repeat(40),
@@ -115,6 +119,7 @@ beforeAll(async () => {
     dataDir: dir,
     log: () => {},
     computerName: 'Test PC',
+    alertMs: 200,
     get setUpMs() {
       return setUpMs;
     },
@@ -144,6 +149,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  apple?.close();
   link?.stop();
   await cloud?.close();
   fs.rmSync(dir, { recursive: true, force: true });
@@ -403,6 +409,110 @@ describe('control from the web', () => {
     expect(await late).toBe('refused');
     expect(calls.length).toBe(before);
   });
+
+  it('alerts only the devices that asked for it, and says only how many agents wait', async () => {
+    const [c] = (await call('/api/computers', { cookie })).json;
+    const computerKey = fromHex(c.publicKey);
+    const phone = browser(newKey(), computerKey, c.id);
+    await phone.connect();
+    await phone.pair('Phone');
+    const r = await until(() => last?.requests[0]);
+    link.allow(r.id, DEFAULT_RIGHTS);
+    await until(() => phone.status === 'ready');
+    const key = link.status().browsers.at(-1)!.key;
+
+    const quiet = () => new Promise((ok) => setTimeout(ok, 500));
+    const token = 'ab'.repeat(32);
+    expect((await call('/api/push', { body: { token } })).status).toBe(401);
+    expect((await call('/api/push', { body: { token: 'x' }, cookie })).status).toBe(400);
+    const { address } = (await call('/api/push', { body: { token, sandbox: true }, cookie })).json;
+    expect((await call('/api/push', { body: { token }, cookie })).json.address).toBe(address);
+
+    // What waited before is no news, and the computer does not know the address yet.
+    link.waiting(['old q']);
+    link.waiting(['old q', 'a 1']);
+    await quiet();
+    expect(apple.got).toEqual([]);
+    await expect(phone.call('alerts.set', { address: 'x' })).rejects.toThrow('not right');
+    await phone.call('alerts.set', { address });
+    expect(JSON.stringify(link.status())).not.toContain(address);
+
+    // A question that the person answers at once stays quiet.
+    link.waiting(['a 2']);
+    link.waiting([]);
+    await quiet();
+    expect(apple.got).toEqual([]);
+
+    link.waiting(['a 3']);
+    await until(() => apple.got.length === 1);
+    expect(apple.got[0]).toMatchObject({ token, topic: 'com.agenticpane.app', collapse: c.id });
+    expect(apple.got[0]!.payload).toEqual({
+      aps: { alert: { title: 'Test PC', body: 'An agent needs you.' }, sound: 'default', 'thread-id': c.id },
+    });
+    // The same question is not news twice. A second one is.
+    link.waiting(['a 3']);
+    await quiet();
+    expect(apple.got.length).toBe(1);
+    link.waiting(['a 3', 'b 1']);
+    await until(() => apple.got.length === 2);
+    expect(apple.got[1]!.payload.aps.alert.body).toBe('2 agents need you.');
+
+    // Without a link it waits, and says it later.
+    link.setEnabled(false);
+    link.waiting(['a 3', 'b 1', 'c 1']);
+    await quiet();
+    expect(apple.got.length).toBe(2);
+    link.setEnabled(true);
+    await until(() => apple.got.length === 3);
+
+    // A device that may see nothing, and one that was removed, hear nothing.
+    link.setRights(key, { ...DEFAULT_RIGHTS, see: false });
+    link.waiting(['d 1']);
+    await quiet();
+    link.setRights(key, DEFAULT_RIGHTS);
+    link.forget(key);
+    link.waiting(['d 2']);
+    await quiet();
+    expect(apple.got.length).toBe(3);
+  }, 30_000);
+
+  it('never alerts the device of another person, one that signed out, or one without the app', async () => {
+    const send = async (to: string[]) => {
+      const [row] = await cloud.db.query<import('../src/computers.ts').ComputerRow>('SELECT * FROM computer');
+      await cloud.push.alert({ ...row!, id: crypto.randomUUID() }, to, 1);
+    };
+    const before = apple.got.length;
+    const other = await call('/api/auth/sign-up/email', {
+      body: { name: 'Eve', email: 'eve@example.com', password: 'a long test password 1' },
+    });
+    const eve = other.cookies.map((x) => x.split(';')[0]).join('; ');
+    const join = async (token: string, who: string) =>
+      (await call('/api/push', { body: { token }, cookie: who })).json.address as string;
+    const hers = await join('cd'.repeat(32), eve);
+    await send([hers]);
+    expect(apple.got.length).toBe(before);
+
+    const mine = await join('ef'.repeat(32), cookie);
+    await send([mine, hers, 'nobody']);
+    expect(apple.got.length).toBe(before + 1);
+    // The app is gone from the device: the address goes too.
+    apple.gone.add('ef'.repeat(32));
+    await send([mine]);
+    expect(await cloud.db.query('SELECT 1 FROM push WHERE address = $1', [mine])).toEqual([]);
+
+    const next = await join('12'.repeat(32), cookie);
+    expect((await call('/api/push', { method: 'DELETE', cookie })).status).toBe(200);
+    await send([next]);
+    expect((await call('/api/auth/sign-out', { body: {}, cookie: eve })).status).toBe(200);
+    expect(await cloud.db.query('SELECT 1 FROM push')).toEqual([]);
+    expect(apple.got.length).toBe(before + 1);
+
+    // A computer that says too much is cut short.
+    const [row] = await cloud.db.query<import('../src/computers.ts').ComputerRow>('SELECT * FROM computer');
+    const again = await join('34'.repeat(32), cookie);
+    for (let i = 0; i < 30; i++) await cloud.push.alert(row!, [again], 1);
+    expect(apple.got.length - before - 1).toBeLessThanOrEqual(10);
+  }, 30_000);
 
   it('never lets more than three browsers ask at the same time', async () => {
     const all = await Promise.all(

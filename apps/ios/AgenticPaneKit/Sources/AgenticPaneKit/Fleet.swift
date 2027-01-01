@@ -12,6 +12,7 @@ public final class Fleet {
   public let account: Account
   private let vault: Vault
   private var polling: Task<Void, Never>?
+  @ObservationIgnored private var alerts: String?
 
   public init(account: Account, vault: Vault) {
     self.account = account
@@ -31,6 +32,7 @@ public final class Fleet {
   private func ended() {
     stop()
     links = []
+    alerts = nil
     loaded = false
     account.forgetSession()
     signedIn = false
@@ -53,6 +55,20 @@ public final class Fleet {
     for l in links { l.stop() }
   }
 
+  /// This device wants to know when an agent needs the person. `token` comes from Apple.
+  public func startAlerts(token: String, sandbox: Bool) async throws {
+    guard signedIn else { return }
+    alerts = try await account.alertAddress(token: token, sandbox: sandbox)
+    for l in links { l.tellAlerts() }
+  }
+  /// The server forgets the address, so a computer that still has it can do nothing with it.
+  public func stopAlerts() async {
+    let had = alerts != nil
+    alerts = nil
+    if had { for l in links { l.tellAlerts() } }
+    try? await account.stopAlerts()
+  }
+
   public func refresh() async {
     do {
       let all = try await account.computers()
@@ -66,7 +82,7 @@ public final class Fleet {
           }
           old.stop()
         }
-        return Link(c, account: account, vault: vault, signedOut: { [weak self] in self?.ended() })
+        return Link(c, account: account, vault: vault, alerts: { [weak self] in self?.alerts }, signedOut: { [weak self] in self?.ended() })
       }.also { kept in for l in links where !kept.contains(where: { $0.id == l.id }) { l.stop() } }
       loaded = true
     } catch let e as AccountError where e.status == 401 {

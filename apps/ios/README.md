@@ -4,7 +4,7 @@
 - `App`: the screens (SwiftUI). `UITests`: a person with the app, in a simulator.
 - Open `AgenticPane.xcodeproj` in Xcode, pick a simulator, and press Run. New files in `App` join by themselves.
 
-It can sign in, ask your computers for access with the code, show every agent in the Fleet grid (filters, groups, search), and answer yes or no. It opens an agent's live terminal and its changes, starts agents, makes and edits projects, and sends one message to several agents. Notifications and the Watch app come next.
+It can sign in, ask your computers for access with the code, show every agent in the Fleet grid (filters, groups, search), and answer yes or no. It opens an agent's live terminal and its changes, starts agents, makes and edits projects, and sends one message to several agents. It can tell you when an agent needs you (see "Notifications" in `docs/remote.md`). The Watch app comes next.
 
 Set `AP_SAMPLE=1` in the scheme to see 120 made-up agents without a computer (debug builds only).
 

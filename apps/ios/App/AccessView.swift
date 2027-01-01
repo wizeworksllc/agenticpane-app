@@ -105,7 +105,7 @@ private struct VerifyCard: View {
 }
 
 extension View {
-  fileprivate func panel() -> some View {
+  func panel() -> some View {
     frame(maxWidth: .infinity, alignment: .leading).padding(14)
       .background(Color.surface, in: .rect(cornerRadius: 11))
       .overlay { RoundedRectangle(cornerRadius: 11).stroke(Color.edge) }

@@ -70,6 +70,8 @@ final class PairingUITests: XCTestCase {
     XCTAssertTrue(says(first, "Needs you"))
     picture(app, "5-grid")
 
+    try await alerts(app, title)
+
     // The session, the key and "it is mine" stay after the app starts again.
     app.terminate()
     app.launch()
@@ -235,6 +237,46 @@ final class PairingUITests: XCTestCase {
     let b = app.buttons["\(word), \(title)"]
     XCTAssertTrue(b.waitForExistence(timeout: 10))
     press(b)
+  }
+  /// Turned on from the card on the grid. The question comes while the app is not on the screen.
+  @MainActor private func alerts(_ app: XCUIApplication, _ title: String) async throws {
+    let device = String(title.prefix(while: { $0 != " " }))
+    let on = app.buttons["Turn on notifications"]
+    XCTAssertTrue(on.waitForExistence(timeout: 10))
+    picture(app, "j-alerts-card")
+    on.tap()
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    // Only the first time on a simulator.
+    let allow = home.buttons["Allow"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    XCTAssertTrue(on.waitForNonExistence(timeout: 5))
+    app.buttons["Your computers"].tap()
+    let toggle = app.switches["Tell me when an agent needs me"].firstMatch
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+    XCTAssertEqual(toggle.value as? String, "1")
+    try await Task.sleep(for: .seconds(2))
+    picture(app, "k-alerts-on")
+    XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Apple did not'")).firstMatch.exists)
+    app.buttons["Done"].tap()
+    XCUIDevice.shared.press(.home)
+    try await tell("/start", "\(title) later")
+    try await tell("/alert", device)
+    let note = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'agent needs you' OR label CONTAINS 'agents need you'")).firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 10))
+    let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    a.name = "l-alert"
+    a.lifetime = .keepAlways
+    add(a)
+    note.tap()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+    try await answer(app, "No", "\(title) later")
+    // Off again.
+    app.buttons["Your computers"].tap()
+    toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+    try await Task.sleep(for: .seconds(1))
+    XCTAssertEqual(toggle.value as? String, "0")
+    try await tell("/no-alerts", device)
+    app.buttons["Done"].tap()
   }
   @MainActor private func press(_ b: XCUIElement) {
     // No button works for a moment after something moved, and the other device of this test moves things too.

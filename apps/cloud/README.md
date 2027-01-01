@@ -56,3 +56,17 @@ The **Download** button on the computers page gives the desktop installer to eve
 - The cloud never reads the files. It signs a read-only link of 15 minutes with `DOWNLOADS-ACCOUNT-KEY`, and the browser gets the file from storage. The page reads `latest.json` the same way, for the version and size.
 - Without `DOWNLOADS-ACCOUNT-KEY` in the vault, or before the first release, the button stays hidden.
 - The installed desktop app looks for updates at `/api/update` and gets the installer at `/api/update/windows`. These need no account: the app is already on the computer. It checks the size, the SHA-256 and, for a signed build or a signed app, the signature before it runs the installer.
+
+## Notifications for the iPhone and iPad app
+
+Apple needs a key of ours. Without it, everything else works, and the app says that notifications are not ready.
+
+1. On [developer.apple.com](https://developer.apple.com/account/resources/authkeys/list), Keys, make a key with "Apple Push Notifications service (APNs)", for Sandbox & Production. Download the `.p8` file. Apple gives it only once.
+2. Put it in the vault, in base64 on one line, with its key ID and our team ID:
+
+   ```
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name APNS-KEY --value "$(base64 -i AuthKey_XXXX.p8)" --output none
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name APNS-KEY-ID --value '<the key ID>' --output none
+   az keyvault secret set --vault-name kv-agenticpane-prod-cus --name APNS-TEAM-ID --value '<the team ID>' --output none
+   ```
+3. Run the workflow "cloud" again.

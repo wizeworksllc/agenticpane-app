@@ -93,6 +93,20 @@ public final class Account: Sendable {
   /// Takes a computer out of the account, and signs it out.
   public func remove(_ id: String) async throws { try await api("/api/computers/\(safe(id))", method: "DELETE") }
 
+  /// Where our server alerts this device. Only the computers that the person checked get the address.
+  func alertAddress(token: String, sandbox: Bool) async throws -> String {
+    struct Joined: Decodable { let address: String }
+    let d: Data
+    do { d = try await api("/api/push", .object(["token": .string(token), "sandbox": .bool(sandbox)])) } catch
+      let e as AccountError where e.status == 404
+    {
+      // A server from before notifications.
+      throw AccountError(status: 404, message: "Notifications are not ready on the server yet.")
+    }
+    return try JSONDecoder().decode(Joined.self, from: d).address
+  }
+  func stopAlerts() async throws { try await api("/api/push", method: "DELETE") }
+
   private func safe(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
 
   func socket(to id: String) -> LineSocket {

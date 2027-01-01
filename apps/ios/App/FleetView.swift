@@ -15,6 +15,7 @@ struct FleetView: View {
   @State private var hint: String?
   @State private var pictures = Pictures()
   @State private var steady = Steady()
+  @State private var at = ScrollPosition(edge: .top)
   @Environment(\.horizontalSizeClass) private var width
   @Environment(\.dynamicTypeSize) private var type
 
@@ -29,7 +30,10 @@ struct FleetView: View {
         LazyVStack(alignment: .leading, spacing: 14, pinnedViews: .sectionHeaders) {
           Section {
             if let e = fleet.error { Label(e, systemImage: "wifi.exclamationmark").foregroundStyle(Color.bad) }
-            if sample == nil { AccessCards(fleet: fleet) }
+            if sample == nil {
+              AccessCards(fleet: fleet)
+              AlertsCard(fleet: fleet)
+            }
             if shown.isEmpty { Text(nothing(machines)).foregroundStyle(Color.soft) }
             if let groups {
               ForEach(groups) { g in
@@ -47,6 +51,10 @@ struct FleetView: View {
         }
         .padding(.horizontal, edge).padding(.bottom, 32)
       }
+      // A shorter list must not leave the person below its end, on an empty screen.
+      .scrollPosition($at)
+      .onChange(of: filter) { at.scrollTo(edge: .top) }
+      .onChange(of: by) { at.scrollTo(edge: .top) }
       .background(Color.page)
       .scrollDismissesKeyboard(.immediately)
       .refreshable { await fleet.refresh() }

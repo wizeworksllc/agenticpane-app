@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
 import { startCloud } from '../../cloud/src/server.ts';
+import { fakeApple } from '../../cloud/test/fake-apple.ts';
 
 const ios = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktop = path.join(ios, '..', 'desktop');
@@ -82,7 +83,9 @@ const building = xcodebuild(path.join(results, 'build.log'), [...anyDevice, 'bui
 const port = await freePort();
 const server = `http://localhost:${port}`;
 const person = { email: 'ada@example.com', password: 'a long test password 1' };
+const apple = await fakeApple();
 const cloud = await startCloud({
+  push: apple.push,
   database: 'memory',
   publicUrl: server,
   secret: 'e2e-only-'.repeat(5),
@@ -150,6 +153,31 @@ try {
     '/type': async (device) => {
       const rights = { see: true, answer: true, type: true, start: true, stop: true, manage: false };
       await call('remote.rights', { key: browsers.get(device), rights });
+    },
+    // Our server told Apple. Apple is not there in a test, so we bring its message to this simulator.
+    '/alert': async (device) => {
+      const mine = async () => {
+        const rows = await cloud.db.query(
+          'SELECT p.token FROM push p JOIN session s ON s.id = p.session_id WHERE s."userAgent" LIKE $1',
+          [`%${device}%`],
+        );
+        return apple.got.findLast((g) => rows.some((r) => r.token === g.token));
+      };
+      const { payload, topic } = await until(mine, 'the alert reaches Apple', 20_000);
+      assert.ok(!JSON.stringify(payload).includes('ws'), 'it says nothing of the question');
+      const file = path.join(root, `${device}.apns`);
+      fs.writeFileSync(file, JSON.stringify(payload));
+      const name = devices.find((d) => d.startsWith(device));
+      const list = JSON.parse(spawnSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j']).stdout.toString());
+      const { udid } = Object.values(list.devices)
+        .flat()
+        .find((d) => d.name === name);
+      const r = spawnSync('xcrun', ['simctl', 'push', udid, topic, file]);
+      assert.equal(r.status, 0, String(r.stderr));
+    },
+    '/no-alerts': async (device) => {
+      const { browsers: all } = JSON.parse(fs.readFileSync(path.join(env.AGENTICPANE_DATA, 'remote.json'), 'utf8'));
+      assert.ok(!all.find((b) => b.key === browsers.get(device)).alerts);
     },
     '/project': (name) => until(() => fs.existsSync(path.join(root, name, '.git')), 'the project is there'),
     // The agents of these names all got the words.
@@ -224,6 +252,7 @@ try {
   c?.close();
   await Promise.race([app?.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
   await cloud.close();
+  apple.close();
 }
 console.log(failed ? `${failed} failed. See ${results}` : 'All passed.');
 fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

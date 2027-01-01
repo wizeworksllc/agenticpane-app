@@ -72,4 +72,13 @@ CREATE TABLE IF NOT EXISTS computer (
 );
 CREATE INDEX IF NOT EXISTS computer_user_idx ON computer (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS computer_key_idx ON computer (user_id, public_key);
+CREATE TABLE IF NOT EXISTS push (
+  address TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES "user" (id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL REFERENCES session (id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  sandbox BOOLEAN NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS push_user_idx ON push (user_id);
 `;
