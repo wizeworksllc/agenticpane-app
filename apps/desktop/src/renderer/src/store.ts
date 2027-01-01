@@ -264,6 +264,7 @@ export function applyTheme() {
   isDark.set(dark);
   const css = getComputedStyle(document.documentElement);
   ap.frame({
+    theme,
     color: css.getPropertyValue('--color-base-200').trim(),
     symbolColor: css.getPropertyValue('--color-base-content').trim(),
   });

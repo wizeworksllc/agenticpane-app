@@ -16,6 +16,7 @@ import { FolderOpen } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { askQuit, quit, searchOpen, TopRow } from './chrome.tsx';
 import { DropShade, useWorkspaceDrops } from './drag.tsx';
+import { FleetPlace, fleetOpen, showFleet } from './Fleet.tsx';
 import { LandDialog, Leftovers, leftoversAsked, RemoveCopy } from './Land.tsx';
 import { NewAgent, newAgentFor } from './NewAgent.tsx';
 import { PhoneDesk, TabletDock } from './Phone.tsx';
@@ -85,7 +86,8 @@ const nextWorkspace = (step: number) => {
 /** Keys with Ctrl+Shift (or Command) are for the app. All other keys belong to the terminal. */
 function onKey(e: KeyboardEvent) {
   const s = state.get();
-  if (!s) return;
+  // What these keys open would be behind the page with all computers.
+  if (!s || fleetOpen.get()) return;
   const key = e.key.toLowerCase();
   const mine = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey;
   let used = true;
@@ -222,7 +224,9 @@ export function App() {
   const land = useWorkspaceDrops({ side, strip, body });
   const win = s && myWindow(s);
   const shown = win ? shownIn(win) : [];
-  const visible = s ? shown.flatMap((id) => agentsIn(s, id).map((a) => a.id)) : [];
+  const fleet = fleetOpen.use();
+  // With all computers on the screen, nobody looks at the panes of this one, so alerts must come.
+  const visible = s && !fleet ? shown.flatMap((id) => agentsIn(s, id).map((a) => a.id)) : [];
   const key = visible.join(' ');
   const phone = narrow.use();
   useUpdates();
@@ -231,7 +235,9 @@ export function App() {
     window.addEventListener('keydown', onKey, true);
     const off = ap.on('reveal', ({ agentId }) => {
       const a = state.get()?.agents.find((x) => x.id === agentId);
-      if (a) void goTo(a);
+      if (!a) return;
+      showFleet(false);
+      void goTo(a);
     });
     return () => {
       window.removeEventListener('keydown', onKey, true);
@@ -259,6 +265,16 @@ export function App() {
         <Settings />
         <Problems />
       </>
+    );
+  if (fleet)
+    return (
+      <div className="flex h-full flex-col bg-base-100 text-base-content">
+        <TopRow s={s} win={win} land={land} strip={strip} />
+        <FleetPlace />
+        <UpdateBox />
+        <KeepAgentTokens />
+        <Problems />
+      </div>
     );
   return (
     <div className="flex h-full flex-col bg-base-100 text-base-content">

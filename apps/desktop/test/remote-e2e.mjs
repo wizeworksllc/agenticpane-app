@@ -1324,7 +1324,96 @@ try {
     await page.locator(`[data-pane="${agent.id}"]`).waitFor();
   });
 
+  await step('Fleet in the app: a closed view of the web app, and both codes show in one window', async () => {
+    const tab = (name) => main.getByRole('tab', { name });
+    await main.keyboard.press('Escape');
+    await tab('Fleet').click();
+    await main.locator('[data-fleet="ready"]').waitFor({ timeout: 20_000 });
+    const view = await until(
+      () =>
+        app
+          .context()
+          .pages()
+          .find((p) => p.url().startsWith(publicUrl)),
+      'the view',
+    );
+    watch(view, 'fleet');
+    view.setDefaultTimeout(10_000);
+    const inside = await view.evaluate(() => [typeof window.ap, typeof window.require, typeof window.process]);
+    assert.deepEqual(inside, ['undefined', 'undefined', 'undefined'], 'the page cannot reach the app');
+    const shown = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find((x) =>
+          x.contentView.children.some((c) => c.webContents?.getURL().startsWith('http')),
+        );
+        const v = w.contentView.children.find((c) => c.webContents?.getURL().startsWith('http'));
+        return { ...v.getBounds(), on: v.getVisible(), all: w.getContentBounds().width };
+      });
+    const full = await shown();
+    assert.ok(
+      full.on && full.y >= 40 && full.width === full.all,
+      `it fills the window under the top row: ${JSON.stringify(full)}`,
+    );
+    await view.getByRole('textbox', { name: 'Email' }).fill('ada@example.com');
+    await view.getByLabel('Password').fill('a long test password 1');
+    await view.getByRole('button', { name: 'Sign in' }).click();
+    const ask = view.locator('[data-ask-access]');
+    await ask.getByRole('button', { name: 'Ask for access' }).click();
+    const q = main.locator('[data-pair-question]');
+    await q.locator('[data-code]').waitFor();
+    const code = (await q.locator('[data-code]').textContent()).trim();
+    await until(async () => (await view.locator('body').textContent()).includes(code), 'the same code in the page');
+    assert.match(await q.textContent(), /The AgenticPane app on /, 'the question says that it is the app');
+    await until(async () => (await shown()).width <= full.width - 300, 'the page makes room for the question');
+    await sleep(300);
+    await main.screenshot({ path: path.join(shots, '40-app-asks.png') });
+    await view.screenshot({ path: path.join(shots, '40b-app-asks-page.png') });
+    await q.getByRole('switch', { name: /type/i }).click();
+    await q.getByRole('button', { name: 'Allow' }).click();
+    await until(async () => (await shown()).width === full.width, 'the page has the whole window again');
+    await view.locator('[data-verify-one]').getByRole('button', { name: 'Yes, it is mine' }).first().click();
+    await view.locator(`[data-card="${agent.id}"]`).waitFor();
+    assert.equal(await view.locator('.g-bar > a').isVisible(), false, 'one logo in the window is enough');
+    await view.screenshot({ path: path.join(shots, '41-app-grid.png') });
+    await main.screenshot({ path: path.join(shots, '41b-app-top.png') });
+    await view
+      .locator(`[data-card="${agent.id}"]`)
+      .getByRole('button', { name: /^Open / })
+      .click();
+    const w = view.locator(`[data-window="${agent.id}"]`);
+    await until(async () => (await w.locator('.xterm-rows').textContent())?.trim(), 'its terminal');
+    fs.writeFileSync(stdinLog, '');
+    await w.locator('.xterm-screen').click();
+    await view.keyboard.type('hi');
+    await until(() => typedIn().join('') === 'hi', 'typing in the view reaches the agent');
+    await view.screenshot({ path: path.join(shots, '42-app-window.png') });
+    await w.getByRole('button', { name: 'Close' }).click();
+    await tab('This computer').click();
+    await main.getByText('Add ws', { exact: true }).first().click();
+    await main.locator('.xterm').first().waitFor();
+    assert.equal((await shown()).on, false, 'the panes of this computer are back');
+    await tab('Fleet').click();
+    await until(async () => (await shown()).on, 'the same page comes back at once');
+    await view.locator(`[data-card="${agent.id}"]`).waitFor();
+    // A link in the page opens in the browser of the person, and the view stays where it is.
+    await app.evaluate(() => {
+      globalThis.opened = [];
+    });
+    await view.evaluate(() => {
+      window.open('https://example.com/a');
+      location.href = 'https://example.com/b';
+    });
+    await until(async () => (await app.evaluate(() => globalThis.opened)).length === 2, 'two links');
+    assert.deepEqual(await app.evaluate(() => globalThis.opened), ['https://example.com/a', 'https://example.com/b']);
+    assert.ok(view.url().startsWith(publicUrl));
+    await tab('This computer').click();
+    for (const b of (await call('remote.status')).browsers.filter((x) => /AgenticPane app/.test(x.name)))
+      await call('remote.forget', { key: b.key });
+  });
+
   await step('removing the browser on the computer closes its line', async () => {
+    await main.getByRole('button', { name: 'Settings', exact: true }).click();
+    await main.getByText('Remote access', { exact: true }).first().click();
     await main
       .locator('[data-browser]')
       .first()

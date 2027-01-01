@@ -682,3 +682,8 @@
     animation: none;
   }
 }
+
+/* Inside the desktop app, the window already has the logo. */
+[data-in-app] .g-top .g-bar > a {
+  display: none;
+}

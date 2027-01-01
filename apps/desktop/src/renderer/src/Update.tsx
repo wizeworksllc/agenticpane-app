@@ -23,13 +23,20 @@ export function useUpdates() {
 const mb = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 const pct = (p: number | null) => `${Math.round((p ?? 0) * 100)}%`;
 
-export function UpdateBox() {
+/** What the box shows now, or null when there is no box. */
+export function useUpdateBox() {
   const u = update.use();
   if (!u?.can || !u.latest) return null;
   const working = u.phase === 'downloading' || u.phase === 'installing';
   const failed = u.phase === 'error' && u.asked;
   const offer = u.phase === 'available' && !u.later && u.latest.version !== u.skipped;
-  if (!offer && !working && !failed) return null;
+  return offer || working || failed ? { u, latest: u.latest, working, failed, offer } : null;
+}
+
+export function UpdateBox() {
+  const now = useUpdateBox();
+  if (!now) return null;
+  const { u, latest, working, failed, offer } = now;
   return (
     <section
       role="status"
@@ -40,9 +47,9 @@ export function UpdateBox() {
       <div className="flex items-start gap-3">
         <CircleArrowUp className="mt-0.5 size-5 shrink-0 ink-brand" aria-hidden />
         <div className="min-w-0 flex-1">
-          <strong className="block">AgenticPane {u.latest.version} is ready</strong>
+          <strong className="block">AgenticPane {latest.version} is ready</strong>
           <span className="text-sm ink-idle">
-            You have {u.current}. {mb(u.latest.size)}.
+            You have {u.current}. {mb(latest.size)}.
           </span>
         </div>
         {offer && (
@@ -80,7 +87,7 @@ export function UpdateBox() {
 
       {(offer || failed) && (
         <>
-          {!u.latest.signed && (
+          {!latest.signed && (
             <p className="mt-3 text-xs ink-idle">An early test build, not signed yet. Use it at your own risk.</p>
           )}
           <p className="mt-2 text-xs ink-idle">The app restarts. Your agents keep running.</p>

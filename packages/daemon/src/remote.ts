@@ -161,15 +161,17 @@ function browserName(userAgent: string | null, given: string): string {
     .slice(0, 60);
   if (clean) return clean;
   const ua = userAgent ?? '';
-  const app = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Firefox\//.test(ua)
-      ? 'Firefox'
-      : /Chrome\//.test(ua)
-        ? 'Chrome'
-        : /Safari\//.test(ua)
-          ? 'Safari'
-          : 'A browser';
+  const app = /AgenticPane\//.test(ua)
+    ? 'The AgenticPane app'
+    : /Edg\//.test(ua)
+      ? 'Edge'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : 'A browser';
   const where = /Android/.test(ua)
     ? 'Android'
     : /iPhone|iPad/.test(ua)
