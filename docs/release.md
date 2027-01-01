@@ -51,7 +51,7 @@ An update from the old folder `@agenticpanedesktop` moves the app to `AgenticPan
 
 ## What is missing
 
-1. **A signature.** Being set up: Azure Artifact Signing, as Wize Works LLC. See `code-signing.md`.
+1. **A signature.** Being set up: Azure Artifact Signing, as WizeWorks LLC. See `code-signing.md`.
 2. ~~Automatic updates.~~ Done: the app looks for a new version on start and every 6 hours, and a box in the corner asks (Update now, Later, Skip this version). It never updates without the click. The code is `apps/desktop/src/main/updates.ts` and `updater.ts`.
 3. **A list of the licenses** of the libraries inside the app. The installer must carry it.
 

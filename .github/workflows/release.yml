@@ -1,5 +1,5 @@
 # Builds the Windows installer and signs it with Azure Artifact Signing, as
-# Wize Works LLC. Started by hand: Actions, then "release", then "Run workflow".
+# WizeWorks LLC. Started by hand: Actions, then "release", then "Run workflow".
 # docs/code-signing.md has the setup.
 #
 # Until the variable SIGN_READY is "true" (Microsoft has checked the company
@@ -183,7 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           app=release/mac-arm64/AgenticPane.app
-          codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.O] = "Wize Works LLC"' "$app"
+          codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.O] = "WizeWorks LLC"' "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose "$app"
       - uses: actions/upload-artifact@v4

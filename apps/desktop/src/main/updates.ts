@@ -35,7 +35,7 @@ export interface Latest {
 }
 
 /** The company in the signature of a signed build. */
-export const PUBLISHER = 'Wize Works LLC';
+export const PUBLISHER = 'WizeWorks LLC';
 
 /** 1.2.10 is newer than 1.2.9. A build after a dash (1.2.0-beta) comes before 1.2.0. */
 export function newer(a: string, b: string): boolean {
@@ -150,7 +150,7 @@ export function signerOf(file: string): string | null {
   return subject || null;
 }
 
-/** True when the subject of a signature names our company, as `CN=Wize Works LLC, O=Wize Works LLC, ...`. */
+/** True when the subject of a signature names our company, as `CN=WizeWorks LLC, O=WizeWorks LLC, ...`. */
 export const ours = (subject: string | null) =>
   !!subject && subject.split(/,\s*/).some((part) => part === `CN=${PUBLISHER}` || part === `O=${PUBLISHER}`);
 

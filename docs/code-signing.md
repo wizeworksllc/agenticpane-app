@@ -1,6 +1,6 @@
 # Code signing (Windows)
 
-A signed installer tells Windows who made it: **Wize Works LLC**. Without a signature, Windows shows "Windows protected your PC", and people must click "More info", then "Run anyway".
+A signed installer tells Windows who made it: **WizeWorks LLC**. Without a signature, Windows shows "Windows protected your PC", and people must click "More info", then "Run anyway".
 
 We use **Azure Artifact Signing** (until 2026 called Trusted Signing), Basic, about 10 USD a month. Even signed, a new app gets a softer warning for a while, until Windows learns to trust it.
 
@@ -54,11 +54,11 @@ Linux needs nothing. The Azure signature works only on Windows.
 
 ### Mac
 
-Until `MAC_SIGN_READY` is `true`, the release workflow publishes the Mac app without an Apple signature. macOS then stops it at the first start: the person opens **System Settings**, **Privacy & Security**, and clicks **Open Anyway**. The download page says so. An app without a signature takes the first signed version as a normal update.
+Until `MAC_SIGN_READY` is `true`, the release workflow publishes the Mac app without an Apple signature. macOS then stops it at the first start: the person opens **System Settings**, **Privacy & Security**, and clicks **Open Anyway**. The download page says so. An app up to 0.2.17 refuses a signed version, because it expects the company name with a space ("Wize" and "Works" apart): download the signed version once from the website and replace the app.
 
 Setup, once (a person):
 
-1. **Join the Apple Developer Program** as an organization (99 USD a year), with the legal name **Wize Works LLC**. The updater accepts only that name (`PUBLISHER` in `apps/desktop/src/main/updates.ts`). If Apple writes it in another way, change it there and in `release.yml`.
+1. **Join the Apple Developer Program** as an organization (99 USD a year), with the legal name **WizeWorks LLC**. The updater accepts only that name (`PUBLISHER` in `apps/desktop/src/main/updates.ts`). If Apple writes it in another way, change it there and in `release.yml`.
 2. **Make a "Developer ID Application" certificate** at developer.apple.com, and export it with its key as a `.p12` file with a password.
 3. **Make an App Store Connect API key** (Users and Access, Integrations, role Developer). Apple uses it to check each build.
 4. **Save them in the GitHub Environment `release`** of `wizeworksllc/agenticpane-app`:
