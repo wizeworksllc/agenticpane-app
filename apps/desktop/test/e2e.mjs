@@ -409,7 +409,12 @@ try {
     await until(() => app.windows().some((w) => w.url().endsWith('#ghost')), 'the sign follows the pointer');
     const t = Date.now();
     await drop();
-    second = await windowFor('other');
+    second = await windowFor('other').catch(async (e) => {
+      // Once on a build server this window never came. This says whether the drop was lost, or the window.
+      const { layout } = await state(main);
+      const urls = app.windows().map((w) => w.url().replace(/^.*\//, ''));
+      throw new Error(`${e.message}. Layout: ${JSON.stringify(layout.windows)}. Windows: ${urls}`);
+    });
     await second.locator('[data-pane]').nth(3).waitFor();
     await shows(second, ids.shell, 'hello-from-the-shell');
     console.log(`    the new window was ready after ${Date.now() - t} ms`);

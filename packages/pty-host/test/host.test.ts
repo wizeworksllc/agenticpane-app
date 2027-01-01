@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Msg, Peer } from '@agenticpane/wire';
 import headless from '@xterm/headless';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Host } from '../src/index.ts';
 
 /** A window that joins a terminal. It draws what the host sends, as the real one does. */
@@ -75,7 +75,11 @@ describe('the terminal host', () => {
 
   it('gives 150 windows the right lines of a program that prints all the time', async () => {
     start('let n = 0; setInterval(() => { for (let i = 0; i < 5; i++) console.log("line " + ++n + "."); }, 1)');
-    await sleep(500);
+    // On a busy computer the program needs a while before it prints.
+    const first = join();
+    await first.ready;
+    await vi.waitFor(async () => expect((await first.w.lines()).join('\n')).toContain('line 20.'), 15_000);
+    host.handle('detach', { id: 't' }, first.w as unknown as Peer);
     const windows: Window[] = [];
     for (let i = 0; i < 150; i++) {
       const { w, ready } = join();
@@ -89,7 +93,7 @@ describe('the terminal host', () => {
       expect(n.length).toBeGreaterThan(10);
       expect(n).toEqual(n.map((_, i) => n[0]! + i));
     }
-  }, 20_000);
+  }, 30_000);
 
   it('tells a window that does not set the size about a new size, between the old and the new text', async () => {
     start(QUIET);
