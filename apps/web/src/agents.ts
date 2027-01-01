@@ -2,8 +2,8 @@
 import type { Agent, MachineKind, ProjectLook, Workspace } from '@agenticpane/protocol';
 import type { Computer } from './api.ts';
 import { type Conn, nameOfConn } from './connect.ts';
-import { TOOL_NAMES } from './logos.tsx';
 import { lookOf } from './looks.tsx';
+import { TOOL_NAMES } from './tools.tsx';
 
 export interface Machine {
   computer: Computer;

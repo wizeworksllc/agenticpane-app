@@ -9,10 +9,10 @@ import { Answer, answerable } from './Answer.tsx';
 import { type Item, KINDS, kindOfMachine, nameOfMachine, toolName } from './agents.ts';
 import { user } from './api.ts';
 import type { Conn } from './connect.ts';
-import { ToolLogo } from './logos.tsx';
 import { MachineIcon, ProjectTile, Sign } from './looks.tsx';
 import { useDo } from './Manage.tsx';
 import { manage } from './passkey.ts';
+import { ToolBadge } from './tools.tsx';
 import { Notice } from './ui.tsx';
 
 const FleetTerm = lazy(() => import('./FleetTerm.tsx'));
@@ -333,7 +333,7 @@ export function AgentWindow({
               {a.branch && <span className="truncate font-mono max-md:hidden">{a.branch}</span>}
             </p>
           </div>
-          <ToolLogo cli={a.cli} size={34} />
+          <ToolBadge cli={a.cli} size={34} />
           <span className="flex items-center gap-1.5 font-bold whitespace-nowrap" data-state>
             <Sign kind={i.kind} size={22} />
             <span className="max-sm:sr-only">{KINDS[i.kind]}</span>

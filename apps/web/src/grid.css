@@ -404,7 +404,7 @@
   background: var(--color-base-content);
   color: var(--color-base-100);
 }
-/* The box to tick takes the place of the logo. */
+/* The box to tick takes the place of the badge. */
 .g-picking .g-card:not(.g-no) .g-main svg[role="img"],
 .g-picking .g-open,
 .g-picking .g-answers {

@@ -35,12 +35,12 @@ import { Approvals, AskAccess, SetUpCard } from './FleetAccess.tsx';
 import { NewAgent, whyNot } from './FleetNew.tsx';
 import { NewProject } from './FleetProject.tsx';
 import { follow, latest } from './latest.ts';
-import { LogoInk, TOOL_NAMES, ToolLogo } from './logos.tsx';
 import { MachineIcon, ProjectTile, Sign } from './looks.tsx';
 import { MachineDialog } from './Machine.tsx';
 import { EditProject, ProjectList } from './Projects.tsx';
 import { Several } from './Several.tsx';
 import { useMoves } from './steady.ts';
+import { shortTool, TOOL_NAMES, ToolBadge } from './tools.tsx';
 import { ago, Logo, Notice } from './ui.tsx';
 import { Verify } from './Verify.tsx';
 
@@ -73,9 +73,9 @@ const Card = memo(
           <ProjectTile p={i.p} />
           <span className="min-w-0 flex-1">
             <span className="g-name">{i.name}</span>
-            <span className="g-soft block truncate">{i.p.name}</span>
+            <span className="g-soft block truncate">{`${shortTool(i.a.cli)} · ${i.p.name}`}</span>
           </span>
-          <ToolLogo cli={i.a.cli} />
+          <ToolBadge cli={i.a.cli} />
         </span>
         <span className="g-say">{words}</span>
       </>
@@ -185,7 +185,7 @@ function GroupHead({
         ) : by === 'project' ? (
           <ProjectTile p={g.of as Project} size={44} />
         ) : by === 'tool' ? (
-          <ToolLogo cli={g.key} size={42} />
+          <ToolBadge cli={g.key} size={42} />
         ) : (
           <Sign kind={g.of as Kind} size={36} />
         )}
@@ -391,7 +391,6 @@ export function GridScreen({ machine, agent }: { machine: string | null; agent: 
 
   return (
     <div className="flex h-full flex-col bg-base-100" data-fleet>
-      <LogoInk />
       <header className="g-top">
         <div className="g-bar">
           <Logo />
@@ -469,7 +468,7 @@ export function GridScreen({ machine, agent }: { machine: string | null; agent: 
                 aria-pressed={f.tool === t}
                 onClick={() => setF({ ...f, tool: f.tool === t ? '' : t })}
               >
-                <ToolLogo cli={t} size={26} />
+                <ToolBadge cli={t} size={26} />
                 {toolName(t)}
               </button>
             ))}
