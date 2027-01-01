@@ -146,12 +146,12 @@ Code: `apps/web/src/Grid.tsx`, `agents.ts`, `AgentWindow.tsx`, `FleetTerm.tsx`, 
 
 1. **The grid:** every agent on every computer. See above.
 2. **The window of an agent:** its live terminal, and what it changed. On a touch screen, keys such as Esc, Tab and the arrows sit above the text box.
-3. **The desk of one computer:** the same panes and workspaces as on the computer itself.
+3. **The terminals of one computer:** the same panes and workspaces as on the computer itself. The switch at the top, **Terminals** and **Fleet**, goes between this and the grid. It opens the computer that you saw last, and a list beside it picks another one. Code: `ViewSwitch.tsx`, `Computers.tsx` (`terminalsAt`).
 4. **Your computers:** the list, the downloads, and Sign out.
 
 ## Fleet in the desktop app
 
-The main window has two tabs: **This computer** and **Fleet**. Fleet shows the grid of all computers, so a desktop can manage others and run no agents itself.
+The main window has the same switch as the web app: **Terminals** (the panes of this computer) and **Fleet**. Fleet shows the grid of all computers, so a desktop can manage others and run no agents itself.
 
 - It is the web app itself, in a closed view (`WebContentsView`) with its own storage. So there is one grid, and a new version of the website is in the app at once. It needs the network.
 - The page cannot reach the app or this computer: no preload, no Node, and no page from another origin. Other links open in the browser of the person.

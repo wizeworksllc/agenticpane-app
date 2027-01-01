@@ -4,6 +4,7 @@
  */
 import { Settings2, Terminal } from 'lucide-react';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ViewSwitch } from '../../desktop/src/renderer/src/ViewSwitch.tsx';
 import { Answer } from './Answer.tsx';
 import {
   type By,
@@ -28,7 +29,7 @@ import {
   wordsOf,
 } from './agents.ts';
 import { ApiError, type Computer, computers, go, user } from './api.ts';
-import { list } from './Computers.tsx';
+import { list, terminalsAt } from './Computers.tsx';
 import { type Conn, conns, openAll } from './connect.ts';
 import { DownloadCards } from './Download.tsx';
 import { Approvals, AskAccess, SetUpCard } from './FleetAccess.tsx';
@@ -404,6 +405,7 @@ export function GridScreen({ machine, agent }: { machine: string | null; agent: 
       <header className="g-top">
         <div className="g-bar">
           <Logo />
+          <ViewSwitch big now="fleet" pick={() => go(terminalsAt(rows ?? []))} />
           <span className="flex-1" />
           <label className="g-by">
             <span className="max-lg:hidden">Group by</span>

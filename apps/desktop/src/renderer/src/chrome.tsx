@@ -24,7 +24,7 @@ import wordmarkDark from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/
 import wordmarkLight from '../../../../../images/AgenticPane-Logo-Pack/logos/svg/wordmark-color-light.svg';
 import mark from '../../../../../images/AgenticPane-Logo-Pack/marks/svg/mark-amber.svg';
 import { grid } from '../../shared/panes.ts';
-import { FleetTabs, fleetOpen } from './Fleet.tsx';
+import { fleetOpen, showFleet } from './Fleet.tsx';
 import { newAgentFor } from './NewAgent.tsx';
 import {
   agentsIn,
@@ -39,6 +39,7 @@ import {
   openInEditor,
   ownWindow,
   prefs,
+  remote,
   settingsAt,
   shownIn,
   useCan,
@@ -48,6 +49,7 @@ import {
   zoomed,
 } from './store.ts';
 import { TabStrip } from './Tabs.tsx';
+import { ViewSwitch } from './ViewSwitch.tsx';
 
 export const searchOpen = cell(false);
 export const askQuit = cell(false);
@@ -242,7 +244,13 @@ export function TopRow({ s, win, land, strip }: ComponentProps<typeof TabStrip>)
     >
       <div className="flex h-full items-center">
         <Brand full={main && !prefs.use().smallSideBar} main={main} />
-        {main && atComputer && <FleetTabs />}
+        {main && (
+          <ViewSwitch
+            now={fleet ? 'fleet' : 'terminals'}
+            pick={(v) => (remote ? remote.leave() : showFleet(v === 'fleet'))}
+          />
+        )}
+        {remote && <remote.Computer />}
         {main ? !fleet && <Title s={s} win={win} /> : <TabStrip s={s} win={win} land={land} strip={strip} />}
         <span className="min-w-10 flex-1" />
         {/* These are for this computer. What they open would also be behind the page with all computers. */}

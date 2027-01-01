@@ -1,6 +1,6 @@
 /** The place in the main window where all computers show. The main process draws the web app there: see main/fleet.ts. */
 import { Button, EmptyState } from '@wizeworks/silicaui-react';
-import { Laptop, Network, WifiOff } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FleetPhase } from '../../shared/bridge.ts';
 import { PairQuestion, useAsked } from './Remote.tsx';
@@ -13,36 +13,6 @@ export const fleetOpen = cell(atComputer && ap.windowId === 'main' && localStora
 export function showFleet(on: boolean) {
   localStorage.setItem(KEY, on ? '1' : '0');
   fleetOpen.set(on);
-}
-
-export function FleetTabs() {
-  const on = fleetOpen.use();
-  const tab = (fleet: boolean, label: string, Icon: typeof Laptop) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={on === fleet}
-      aria-label={label}
-      title={fleet ? 'The agents on all your computers' : 'The agents on this computer'}
-      className={`flex h-7 items-center gap-1.5 rounded-field px-2 text-sm @2xl:px-2.5 font-bold ${
-        on === fleet ? 'bg-base-100 shadow-sm' : 'ink-idle hover:text-base-content'
-      }`}
-      onClick={() => showFleet(fleet)}
-    >
-      <Icon className="size-4 shrink-0" aria-hidden />
-      <span className="hidden whitespace-nowrap @2xl:inline">{label}</span>
-    </button>
-  );
-  return (
-    <div
-      role="tablist"
-      aria-label="Computers"
-      className="app-still flex shrink-0 gap-0.5 rounded-box bg-base-300 p-0.5"
-    >
-      {tab(false, 'This computer', Laptop)}
-      {tab(true, 'Fleet', Network)}
-    </div>
-  );
 }
 
 export function FleetPlace() {

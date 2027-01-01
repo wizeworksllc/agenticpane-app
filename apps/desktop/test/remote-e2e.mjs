@@ -1285,6 +1285,45 @@ try {
     await win.waitFor({ state: 'detached' });
   });
 
+  await step('the switch goes between the terminals and the grid, and a list picks the computer', async () => {
+    const view = (name) => page.getByRole('tab', { name, exact: true });
+    await page.goto(desk);
+    await page.locator(`[data-pane="${agent.id}"]`).waitFor();
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await view('Fleet').click();
+      await card(agent.id).waitFor();
+      assert.equal(await view('Fleet').getAttribute('aria-selected'), 'true');
+      await sleep(250);
+      await page.screenshot({ path: path.join(shots, `37-switch-grid-${width}.png`) });
+      await allFits(`the grid with the switch at ${width}`);
+      await view('Terminals').click();
+      await page.locator(`[data-pane="${agent.id}"]`).first().waitFor();
+      assert.equal(page.url(), desk, 'the computer that was there last');
+      await sleep(250);
+      await page.screenshot({ path: path.join(shots, `38-switch-terminals-${width}.png`) });
+      const over = await page.evaluate(() => {
+        const row = document.querySelector('header > div');
+        return row.scrollWidth - row.clientWidth;
+      });
+      assert.equal(over, 0, `the top row is ${over} too wide at ${width}`);
+    }
+    const pick = page.getByRole('combobox', { name: 'Computer', exact: true });
+    const here = await pick.inputValue();
+    await pick.selectOption({ label: 'Mini 2' });
+    await page.locator('[data-pane="m1"]').waitFor();
+    assert.equal(await page.locator(`[data-pane="${agent.id}"]`).count(), 0, 'only the terminals of the other one');
+    await page.screenshot({ path: path.join(shots, '39-other-computer.png') });
+    await view('Fleet').click();
+    await card(agent.id).waitFor();
+    await view('Terminals').click();
+    await page.locator('[data-pane="m1"]').waitFor();
+    await pick.selectOption(here);
+    await page.locator(`[data-pane="${agent.id}"]`).waitFor();
+    await view('Fleet').click();
+    await card(agent.id).waitFor();
+  });
+
   await step('Grid: on a phone and on a wide screen, and a computer that goes away', async () => {
     await page.setViewportSize({ width: 390, height: 780 });
     await sleep(300);
@@ -1388,7 +1427,7 @@ try {
     await until(() => typedIn().join('') === 'hi', 'typing in the view reaches the agent');
     await view.screenshot({ path: path.join(shots, '42-app-window.png') });
     await w.getByRole('button', { name: 'Close' }).click();
-    await tab('This computer').click();
+    await tab('Terminals').click();
     await main.getByText('Add ws', { exact: true }).first().click();
     await main.locator('.xterm').first().waitFor();
     assert.equal((await shown()).on, false, 'the panes of this computer are back');
@@ -1406,7 +1445,7 @@ try {
     await until(async () => (await app.evaluate(() => globalThis.opened)).length === 2, 'two links');
     assert.deepEqual(await app.evaluate(() => globalThis.opened), ['https://example.com/a', 'https://example.com/b']);
     assert.ok(view.url().startsWith(publicUrl));
-    await tab('This computer').click();
+    await tab('Terminals').click();
     for (const b of (await call('remote.status')).browsers.filter((x) => /AgenticPane app/.test(x.name)))
       await call('remote.forget', { key: b.key });
   });

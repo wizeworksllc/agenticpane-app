@@ -126,7 +126,7 @@ function Computer({ s }: { s: AppState }) {
         </ul>
         {remote ? (
           <div className="mt-3 flex gap-1.5 border-t border-base-300 pt-3">
-            <Button size="xs" color="primary" onClick={() => remote?.leave()}>
+            <Button size="xs" color="primary" onClick={() => remote?.computers()}>
               Your computers
             </Button>
             <Button size="xs" variant="ghost" color="neutral" onClick={() => settingsAt.set('remote')}>

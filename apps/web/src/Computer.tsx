@@ -3,7 +3,7 @@ import { Button } from '@wizeworks/silicaui-react';
 import { KeyRound, LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type Computer, computers } from './api.ts';
-import { list } from './Computers.tsx';
+import { keepLast, list } from './Computers.tsx';
 import { type Conn, conn, open } from './connect.ts';
 import { Desk } from './Desk.tsx';
 import { Notice, Shell } from './ui.tsx';
@@ -23,7 +23,9 @@ export function useComputer(id: string): Computer | null | undefined {
     );
   }, [id, c]);
   useEffect(() => {
-    if (c) open(c);
+    if (!c) return;
+    keepLast(c.id);
+    open(c);
   }, [c]);
   return c;
 }
