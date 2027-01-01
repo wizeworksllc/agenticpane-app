@@ -72,10 +72,18 @@ The list of computers comes from the account. Somebody with your password could 
 
 The browser learns the code a moment before the computer does. Without a limit it could ask again and again, silently, until it gets a code that it wants. So the computer allows 12 tries in 10 minutes that end without an answer of the person. After that nobody new can ask for a while. Browsers that have access are not touched.
 
+### The iPhone and iPad app
+
+`apps/ios` joins the same way as a browser: same relay, same code, same rights, same "Is this your computer?". The computer and the cloud need no change for it.
+
+- Its key, its session and the keys of the computers that you checked are in the Keychain of that device only. They are not in iCloud, and a backup cannot move them to another device. When you delete the app and install it again, it is a new device.
+- The crypto is Apple's CryptoKit. Only BLAKE2s is our own code, because CryptoKit does not have it. The tests compare it with Node, and the handshake with the official Noise vector and with the bytes of `packages/remote`.
+- The lines close when the app leaves the screen.
+
 ## Secrecy
 
 - Each connection makes new keys (Noise IK pattern: X25519, ChaCha20-Poly1305, BLAKE2s). Old messages stay secret even if a key leaks later.
-- We use audited libraries (`@noble/curves`, `@noble/ciphers`, `@noble/hashes`). We do not invent crypto.
+- We use audited libraries (`@noble/curves`, `@noble/ciphers`, `@noble/hashes`; CryptoKit on iOS, with our own BLAKE2s). We do not invent crypto.
 - The server stores: your email, your password hash, the names of your computers and browsers, their public keys, and when they were last online. Nothing else.
 - Push messages (later) say only "An agent needs you", never the question.
 - An outside security review happens before the public release, as the plan already says.

@@ -83,3 +83,17 @@ jobs:
       - run: pnpm exec tsc -p apps/web/tsconfig.json
       - run: pnpm --filter @agenticpane/web build
       - run: pnpm --filter @agenticpane/cloud bundle
+
+  # The iPhone and iPad app builds, and its crypto makes the same bytes as ours. The test with simulators and a real
+  # computer runs by hand: node apps/ios/test/e2e.mjs
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift test
+        working-directory: apps/ios/AgenticPaneKit
+      - run: >-
+          xcodebuild -project AgenticPane.xcodeproj -scheme AgenticPane -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64 build-for-testing
+        working-directory: apps/ios

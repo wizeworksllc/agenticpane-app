@@ -1,0 +1,204 @@
+/**
+ * The iPhone and iPad app against a real AgenticPane, all on this Mac: the cloud (accounts and relay), the real desktop
+ * app, and the app in a simulator. This script plays the person at the computer.
+ * Usage: pnpm build && node apps/ios/test/e2e.mjs ["iPhone 18 Pro" "iPad Pro 11-inch (M5)"]
+ * The devices run at the same time, so give at most one iPhone and one iPad.
+ */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client, pipePath, readOrMakeSecret } from '../../../packages/wire/src/index.ts';
+import { startCloud } from '../../cloud/src/server.ts';
+
+const ios = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const desktop = path.join(ios, '..', 'desktop');
+const { _electron } = createRequire(path.join(desktop, 'package.json'))('playwright-core');
+const devices = process.argv.length > 2 ? process.argv.slice(2) : ['iPhone 18 Pro', 'iPad Pro 11-inch (M5)'];
+const results = path.join(ios, 'test-results');
+fs.rmSync(results, { recursive: true, force: true });
+fs.mkdirSync(results, { recursive: true });
+
+const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ap-ios-')));
+const bin = path.join(root, 'bin');
+const home = path.join(root, 'home');
+const project = path.join(root, 'AgenticPane');
+for (const d of [bin, home, project]) fs.mkdirSync(d);
+spawnSync('git', ['-C', project, 'init', '-q', '-b', 'main']);
+fs.copyFileSync(path.join(desktop, 'test', 'fake-claude.mjs'), path.join(bin, 'claude.mjs'));
+fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.mjs" "$@"\n`, {
+  mode: 0o755,
+});
+const env = {
+  ...process.env,
+  AGENTICPANE_DATA: path.join(root, 'data'),
+  AGENTICPANE_USAGE_HOME: home,
+  TEST_HOME: home,
+  FAKE_STDIN_LOG: path.join(root, 'stdin.log'),
+  // Never this computer's own list of programs that start at login.
+  AGENTICPANE_LOGIN_DIR: path.join(root, 'LaunchAgents'),
+  PATH: [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+};
+for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME', 'ELECTRON_RUN_AS_NODE']) delete env[k];
+
+async function until(f, what, ms = 15_000) {
+  for (const end = Date.now() + ms; ; ) {
+    const v = await Promise.resolve(f()).catch(() => null);
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`never happened: ${what}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+const freePort = () =>
+  new Promise((ok) => {
+    const s = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => ok(port));
+    });
+  });
+
+function xcodebuild(logFile, args, more = {}) {
+  const log = fs.createWriteStream(logFile);
+  const all = ['-project', 'AgenticPane.xcodeproj', '-scheme', 'AgenticPane', '-derivedDataPath', 'build', ...args];
+  const p = spawn('xcodebuild', all, { cwd: ios, env: { ...process.env, ...more } });
+  p.stdout.pipe(log);
+  p.stderr.pipe(log);
+  return new Promise((ok) => p.on('close', ok));
+}
+const anyDevice = ['-destination', 'generic/platform=iOS Simulator', 'ARCHS=arm64'];
+const building = xcodebuild(path.join(results, 'build.log'), [...anyDevice, 'build-for-testing']);
+
+const port = await freePort();
+const server = `http://localhost:${port}`;
+const person = { email: 'ada@example.com', password: 'a long test password 1' };
+const cloud = await startCloud({
+  database: 'memory',
+  publicUrl: server,
+  secret: 'e2e-only-'.repeat(5),
+  port,
+  rateLimit: false,
+  log: () => {},
+});
+let app;
+let helper;
+let failed = 0;
+try {
+  app = await _electron.launch({ env, args: [desktop] });
+  const main = await app.firstWindow();
+  await main.locator('header').first().waitFor();
+  const call = (op, args = {}) => main.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
+
+  // An account, and the computer signed in to it.
+  const post = async (where, body, cookie = '') => {
+    const r = await fetch(server + where, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin: server, cookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body && JSON.stringify(body),
+    });
+    assert.ok(r.ok, `${where}: ${r.status} ${await r.clone().text()}`);
+    return r;
+  };
+  const up = await post('/api/auth/sign-up/email', { name: 'Ada', ...person });
+  const cookie = up.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  const { userCode } = (await call('remote.signIn', { server })).signIn;
+  await post(`/api/auth/device?user_code=${userCode}`, null, cookie);
+  await post('/api/auth/device/approve', { userCode }, cookie);
+  const status = () => call('remote.status');
+  await until(async () => (await status()).signedIn, 'the computer signs in', 20_000);
+  if (!(await status()).enabled) await call('remote.enable', { on: true });
+  await until(async () => (await status()).link === 'online', 'the computer is online', 20_000);
+  const w = await call('workspace.add', { path: project });
+
+  const agents = new Map();
+  const browsers = new Map();
+  const does = {
+    '/allow': async (code) => {
+      const r = await until(
+        async () => (await status()).requests.find((x) => x.code === code),
+        'the same code on both screens',
+      );
+      assert.match(r.name, /^AgenticPane on (iPhone|iPad)$/);
+      await call('remote.allow', {
+        id: r.id,
+        rights: { see: true, answer: true, type: false, start: false, stop: false, manage: false },
+      });
+      const b = await until(async () => (await status()).browsers.find((x) => x.name === r.name), 'it is allowed');
+      browsers.set(r.name.split(' ').at(-1), b.key);
+    },
+    '/answer': async (title) => {
+      const a = (await call('state')).agents.find((x) => x.id === agents.get(title));
+      await call('agent.answer', { id: a.id, questionId: a.question.id, yes: true });
+    },
+    '/forget': async (title) => {
+      await call('remote.forget', { key: browsers.get(title.split(' ')[0]) });
+    },
+  };
+  helper = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    try {
+      await does[req.url](body);
+      res.end('ok');
+    } catch (e) {
+      console.log(`helper ${req.url}: ${e.message}`);
+      res.writeHead(500).end(e.message);
+    }
+  });
+  await new Promise((ok) => helper.listen(0, '127.0.0.1', ok));
+
+  const code = await building;
+  assert.equal(code, 0, 'the app builds');
+  const run = async (name) => {
+    const title = `${name.split(' ')[0]} adds ws`;
+    const agent = await call('agent.start', {
+      workspaceId: w.id,
+      cli: 'claude',
+      task: 'ask for the ws package',
+      title,
+    });
+    agents.set(title, agent.id);
+    await until(async () => (await call('state')).agents.find((a) => a.id === agent.id)?.status === 'needs', 'it asks');
+    const t = Date.now();
+    const out = path.join(results, name.replace(/\W+/g, '-'));
+    const to = [
+      '-destination',
+      `platform=iOS Simulator,name=${name},arch=arm64`,
+      '-resultBundlePath',
+      `${out}.xcresult`,
+    ];
+    const exit = await xcodebuild(`${out}.log`, [...to, 'test-without-building'], {
+      TEST_RUNNER_AP_SERVER: server,
+      TEST_RUNNER_AP_HELPER: `http://127.0.0.1:${helper.address().port}`,
+      TEST_RUNNER_AP_EMAIL: person.email,
+      TEST_RUNNER_AP_PASSWORD: person.password,
+      TEST_RUNNER_AP_AGENT: title,
+    });
+    spawnSync('xcrun', ['xcresulttool', 'export', 'attachments', '--path', `${out}.xcresult`, '--output-path', out]);
+    console.log(`${exit === 0 ? 'ok  ' : 'FAIL'} ${name} (${Date.now() - t} ms)`);
+    if (exit !== 0) failed++;
+  };
+  await Promise.all(devices.map(run));
+} catch (e) {
+  failed++;
+  console.error(e);
+} finally {
+  helper?.close();
+  // The background programs stay alive when the app ends. Here they must end too.
+  const data = env.AGENTICPANE_DATA;
+  const c = await Client.connect(pipePath(data, 'daemon'), readOrMakeSecret(data)).catch(() => null);
+  await c?.call('shutdown', { stopAgents: true }).catch(() => {});
+  c?.close();
+  await Promise.race([app?.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
+  await cloud.close();
+}
+console.log(failed ? `${failed} failed. See ${results}` : 'All passed.');
+fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+process.exit(failed ? 1 : 0);
