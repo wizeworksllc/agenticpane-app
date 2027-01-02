@@ -14,7 +14,7 @@ const set = await stage({ sharp: true });
 let failed = 0;
 try {
   const { app, page } = set.computers[0];
-  page.setDefaultTimeout(60_000);
+  page.setDefaultTimeout(process.env.CI ? 60_000 : 8_000);
   await app.evaluate(({ BrowserWindow, nativeTheme }) => {
     nativeTheme.themeSource = 'dark';
     BrowserWindow.getAllWindows()[0].setContentSize(1440, 810);
@@ -29,6 +29,9 @@ try {
     hide();
     new MutationObserver(hide).observe(document.body, { subtree: true, childList: true, characterData: true });
   }, os.hostname());
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('[data-settings]').getByRole('button', { name: 'Dark', exact: true }).first().click();
+  await page.locator('[data-settings]').getByRole('button', { name: 'Close' }).click();
   await page.waitForTimeout(2500);
 
   const cdp = await page.context().newCDPSession(page);
@@ -61,13 +64,17 @@ try {
   await set.is('Fix the due date on invoices', 'done');
   await mark('done');
   await hold(4);
-  await click('changes', page.locator('footer [data-changes]'));
-  await hold(5);
-  await page.screenshot({ path: path.join(out, 'changes.png') });
-  await mark('close');
-  await page.keyboard.press('Escape');
-  await hold(1);
+  // A big pane covers the changes, so it gets small first.
   await click('small', pane.getByRole('button', { name: 'Make it small again' }));
+  await hold(1);
+  // From the menu of the pane. The box of the branch shows a folder of this computer.
+  await click('menu', pane.getByRole('button', { name: 'More' }));
+  await click('changes', page.getByRole('menuitem', { name: 'Review changes' }));
+  const review = page.locator(`[data-review="${id}"]`);
+  await review.locator('[data-line="add"]').first().waitFor();
+  await mark('diff', review.locator('[data-diff]'));
+  await hold(5);
+  await click('close', review.getByRole('button', { name: 'Back to the panes' }));
   await hold(1.5);
   await click('new', page.getByRole('button', { name: 'New pane' }).first());
   const sheet = page.getByRole('dialog');
