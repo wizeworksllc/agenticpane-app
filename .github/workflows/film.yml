@@ -12,9 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: iphone, device: iPhone 17 Pro }
-          # Its take is good. Put it back to film it again.
-          # - { name: ipad, device: iPad Pro 13-inch (M5) }
+          - { name: mac, film: desk.mjs apps/ios/film/out/mac }
+          # These takes are good. Put one back to film it again.
+          # - { name: iphone, film: film.mjs "iPhone 17 Pro" }
+          # - { name: ipad, film: film.mjs "iPad Pro 13-inch (M5)" }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -27,8 +28,7 @@ jobs:
       - run: node node_modules/electron/install.js
         working-directory: apps/desktop
       - run: pnpm build
-      - run: xcodebuild -version && xcrun simctl list devices available
-      - run: node apps/ios/film/film.mjs "${{ matrix.device }}"
+      - run: node apps/ios/film/${{ matrix.film }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:

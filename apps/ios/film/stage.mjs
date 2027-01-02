@@ -79,7 +79,7 @@ const COMPUTERS = [
 ];
 export const person = { email: 'ada@example.com', password: 'a long test password 1' };
 
-export async function stage({ webDir } = {}) {
+export async function stage({ webDir, sharp = false } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ap-film-')));
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
@@ -172,10 +172,15 @@ export async function stage({ webDir } = {}) {
         ...(windows ? [path.join(gitAt, 'cmd'), `${process.env.SystemRoot}\\System32`] : ['/usr/bin', '/bin']),
       ].join(path.delimiter);
 
-      const app = await _electron.launch({ env, args: [desktop], timeout: 180_000 });
+      const app = await _electron.launch({
+        env,
+        args: [...(sharp ? ['--force-device-scale-factor=2'] : []), desktop],
+        timeout: 180_000,
+      });
       const me = { name: c.name, app, data, home, agents: {} };
       open.push(me);
       const main = await app.firstWindow({ timeout: 180_000 });
+      me.page = main;
       await main.locator('header').first().waitFor({ timeout: 180_000 });
       me.call = (op, args = {}) => main.evaluate(([o, a]) => window.ap.call(o, a), [op, args]);
       const { userCode } = (await me.call('remote.signIn', { server })).signIn;
@@ -211,6 +216,7 @@ export async function stage({ webDir } = {}) {
     await is('Find the slow test', 'done');
 
     return {
+      computers: open,
       server,
       person,
       agents,
