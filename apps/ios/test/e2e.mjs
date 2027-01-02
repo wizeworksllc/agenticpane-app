@@ -149,6 +149,8 @@ try {
     await until(asks, 'it asks');
   };
   const browsers = new Map();
+  // How much Apple had got when this device last started an agent. What came before is not about that agent.
+  const told = new Map();
   const does = {
     '/allow': async (code) => {
       const r = await until(
@@ -163,7 +165,10 @@ try {
       const b = await until(async () => (await status()).browsers.find((x) => x.name === r.name), 'it is allowed');
       browsers.set(r.name.split(' ').at(-1), b.key);
     },
-    '/start': (title) => start(title),
+    '/start': (title) => {
+      told.set(title.split(' ')[0], apple.got.length);
+      return start(title);
+    },
     // The person lets this device type.
     '/type': async (device) => {
       const rights = { see: true, answer: true, type: true, start: true, stop: true, manage: false };
@@ -176,7 +181,7 @@ try {
           'SELECT p.token FROM push p JOIN session s ON s.id = p.session_id WHERE s."userAgent" LIKE $1',
           [`%${device}%`],
         );
-        return apple.got.findLast((g) => rows.some((r) => r.token === g.token));
+        return apple.got.slice(told.get(device)).findLast((g) => rows.some((r) => r.token === g.token));
       };
       const { payload, topic } = await until(mine, 'the alert reaches Apple', 20_000);
       assert.ok(!JSON.stringify(payload).includes('ws'), 'it says nothing of the question');
@@ -284,7 +289,6 @@ try {
   };
   const run = async (name) => {
     const title = `${name.split(' ')[0]} adds ws`;
-    await start(title);
     const t = Date.now();
     const out = path.join(results, name.replace(/\W+/g, '-'));
     const to = [

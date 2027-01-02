@@ -56,6 +56,10 @@ AgenticPane is made by WizeWorks LLC. Claude Code, Codex and GitHub Copilot are 
 
 The first version, for iPhone, iPad and Apple Watch.
 
+## Pictures
+
+Apple asks for the medium iPhone size too. Make it from the large one: `sips -z 2622 1206 <file> --out <folder>`.
+
 ## Other fields
 
 - **Primary category:** Developer Tools. **Secondary:** Productivity

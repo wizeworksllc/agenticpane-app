@@ -196,6 +196,8 @@ final class PairingUITests: XCTestCase {
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     picture(app, "3-code")
     try await tell("/allow", code.label)
+    // Only now: its question ends after a while, and the iPad simulator can stand still for minutes at a password.
+    if env["AP_KEEP"] == nil { try await tell("/start", title) }
 
     let mine = app.buttons["Yes, it is mine"]
     XCTAssertTrue(mine.waitForExistence(timeout: 10))
