@@ -109,6 +109,19 @@ export function AuthScreen({ why }: { why?: string }) {
         />
         {error && <Notice tone="error">{error}</Notice>}
         {sent && <Notice>If this email has an account, a link to choose a new password is on its way.</Notice>}
+        {mode === 'up' && (
+          <p className="text-sm" data-terms>
+            When you make an account, you agree to the{' '}
+            <a className="underline" href="https://agenticpane.com/terms" target="_blank" rel="noreferrer">
+              Terms of Service
+            </a>
+            . Our{' '}
+            <a className="underline" href="https://agenticpane.com/privacy" target="_blank" rel="noreferrer">
+              Privacy Policy
+            </a>{' '}
+            says what we keep.
+          </p>
+        )}
         <Button type="submit" color="primary" disabled={busy}>
           {mode === 'in' ? 'Sign in' : 'Make the account'}
         </Button>

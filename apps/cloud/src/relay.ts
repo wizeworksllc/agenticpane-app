@@ -73,6 +73,12 @@ export class Relay {
       if (ch.computerId === computerId) this.end(ch, CLOSE.signedOut, 'signed out');
   }
 
+  /** The account is gone: close every socket of the person, at once. */
+  dropUser(userId: string) {
+    for (const c of [...this.computers.values()]) if (c.row.user_id === userId) this.drop(c.row.id);
+    for (const ch of [...this.channels.values()]) if (ch.userId === userId) this.end(ch, CLOSE.signedOut, 'signed out');
+  }
+
   /** Signed out sessions lose their sockets within a minute. */
   async checkSessions() {
     for (const c of [...this.computers.values()]) {

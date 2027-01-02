@@ -116,25 +116,16 @@ final class PairingUITests: XCTestCase {
     XCUIDevice.shared.press(.home)
   }
 
-  @MainActor private func signInAndPair(_ app: XCUIApplication, _ title: String) async throws {
-    let email = app.textFields["Email"]
-    XCTAssertTrue(email.waitForExistence(timeout: 20))
-    picture(app, "1-sign-in")
+  @MainActor private func type(_ text: String, in field: XCUIElement, _ app: XCUIApplication) {
     // On a busy Mac the first tap can come before the field listens.
     for _ in 0..<5 {
-      email.tap()
+      field.tap()
       if app.keyboards.firstMatch.waitForExistence(timeout: 3) { break }
     }
-    email.typeText(env["AP_EMAIL"]!)
-    app.secureTextFields["Password"].tap()
-    app.secureTextFields["Password"].typeText("wrong password 123\n")
-    XCTAssertTrue(app.staticTexts["Invalid email or password"].waitForExistence(timeout: 10))
-    app.secureTextFields["Password"].tap()
-    app.secureTextFields["Password"].typeText(env["AP_PASSWORD"]! + "\n")
+    field.typeText(text)
+  }
 
-    let ask = app.buttons["Ask for access"]
-    XCTAssertTrue(ask.waitForExistence(timeout: 20))
-    XCTAssertFalse(app.staticTexts[title].exists)
+  @MainActor private func notNow(_ app: XCUIApplication) {
     // iOS offers to save the password. That is not our window.
     let later = app.buttons["Not Now"]
     if later.waitForExistence(timeout: 8) {
@@ -145,12 +136,68 @@ final class PairingUITests: XCTestCase {
       }
       XCTAssertFalse(later.exists)
     }
+  }
+
+  /// The account goes, from the app itself. A wrong password changes nothing.
+  @MainActor func testDeleteTheAccount() async throws {
+    continueAfterFailure = false
+    guard let server = env["AP_SERVER"], env["AP_KEEP"] == nil else { throw XCTSkip("Start it with node apps/ios/test/e2e.mjs") }
+    let app = XCUIApplication()
+    app.launchEnvironment = ["AP_SERVER": server, "AP_TEST": UUID().uuidString]
+    app.launch()
+    let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+    let email = app.textFields["Email"], password = app.secureTextFields["Password"]
+    func signIn() {
+      XCTAssertTrue(email.waitForExistence(timeout: 20))
+      type("gone-\(device)@example.com", in: email, app)
+      password.tap()
+      password.typeText(env["AP_PASSWORD"]! + "\n")
+    }
+    signIn()
+    let computers = app.buttons["Your computers"]
+    XCTAssertTrue(computers.waitForExistence(timeout: 15))
+    notNow(app)
+    computers.tap()
+    XCTAssertTrue(app.buttons["Delete account"].waitForExistence(timeout: 5))
+    app.buttons["Delete account"].tap()
+    let mine = app.secureTextFields["Your password"]
+    XCTAssertTrue(mine.waitForExistence(timeout: 5))
+    let delete = app.collectionViews.buttons["Delete account"].firstMatch
+    XCTAssertFalse(delete.isEnabled)
+    type("wrong password 123", in: mine, app)
+    delete.tap()
+    XCTAssertTrue(app.staticTexts["This password is not right."].waitForExistence(timeout: 10))
+    picture(app, "m-delete-account")
+    mine.tap()
+    mine.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + env["AP_PASSWORD"]!)
+    delete.tap()
+    signIn()
+    XCTAssertTrue(app.staticTexts["Invalid email or password"].waitForExistence(timeout: 10))
+  }
+
+  @MainActor private func signInAndPair(_ app: XCUIApplication, _ title: String) async throws {
+    let email = app.textFields["Email"]
+    XCTAssertTrue(email.waitForExistence(timeout: 20))
+    picture(app, "1-sign-in")
+    type(env["AP_EMAIL"]!, in: email, app)
+    app.secureTextFields["Password"].tap()
+    app.secureTextFields["Password"].typeText("wrong password 123\n")
+    XCTAssertTrue(app.staticTexts["Invalid email or password"].waitForExistence(timeout: 10))
+    app.secureTextFields["Password"].tap()
+    app.secureTextFields["Password"].typeText(env["AP_PASSWORD"]! + "\n")
+
+    let ask = app.buttons["Ask for access"]
+    XCTAssertTrue(ask.waitForExistence(timeout: 20))
+    XCTAssertFalse(app.staticTexts[title].exists)
+    notNow(app)
     picture(app, "2-computers")
     ask.tap()
     let code = app.staticTexts["code"]
     XCTAssertTrue(code.waitForExistence(timeout: 10))
     picture(app, "3-code")
     try await tell("/allow", code.label)
+    // Only now: its question ends after a while, and the iPad simulator can stand still for minutes at a password.
+    if env["AP_KEEP"] == nil { try await tell("/start", title) }
 
     let mine = app.buttons["Yes, it is mine"]
     XCTAssertTrue(mine.waitForExistence(timeout: 10))
@@ -189,8 +236,13 @@ final class PairingUITests: XCTestCase {
     let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 5)
     picture(app, "c-tapped")
     XCTAssertTrue(keyboard)
-    let word = "hello-from-\(device.lowercased())"
-    for k in word { app.typeText(String(k)) }
+    // Apple shows its tip about sliding only once.
+    let tip = app.buttons["Continue"]
+    if tip.waitForExistence(timeout: 1) { tip.tap() }
+    // The keys on the screen, as a person taps them. typeText makes the keyboard come and go, and can lose a letter.
+    let word = "thequickbrownfoxjumpsoverthelazydog\(device.lowercased())"
+    XCTAssertTrue(app.keys["t"].waitForExistence(timeout: 5))
+    for k in word { app.keys[String(k)].tap() }
     picture(app, "d-typed")
     app.buttons["Enter"].tap()
     // Every letter, and the key from our own bar, reached this agent.

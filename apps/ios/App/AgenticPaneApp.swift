@@ -19,7 +19,7 @@ struct AgenticPaneApp: App {
       Group {
         #if DEBUG
           if ProcessInfo.processInfo.environment["AP_SAMPLE"] != nil {
-            FleetView(fleet: fleet, sample: Sample.machines())
+            FleetView(fleet: fleet, sample: StoreSample.on ? StoreSample.live.machines : Sample.machines())
           } else {
             first
           }
@@ -51,6 +51,8 @@ struct AgenticPaneApp: App {
     var server = Account.server
     var service = "com.agenticpane.app"
     #if DEBUG
+      // XCTest waits a minute at each tap for the end of an animation that the iPad simulator never reports.
+      if ProcessInfo.processInfo.environment["AP_SERVER"] != nil { UIView.setAnimationsEnabled(false) }
       // Only the tests use another server. They also start as a new device each time.
       var env = ProcessInfo.processInfo.environment
       // The Watch starts this app without these, so its test lets us write them down.
